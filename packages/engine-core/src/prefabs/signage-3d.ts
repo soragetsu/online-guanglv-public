@@ -23,69 +23,69 @@ interface CarvedPlaqueSpec {
 const QILOU_PLAQUE_SPECS: CarvedPlaqueSpec[] = [
   {
     id: 'laoyoufen-hero',
-    position: [142.85, 4.95, 8],
+    position: [142.92, 4.76, 8],
     yaw: Math.PI / 2,
-    width: 4.9,
-    height: 1.24,
+    width: 4.8,
+    height: 0.96,
     title: '老友粉',
     subtitle: '三街两巷 · 百年老字号',
     theme: 'lacquer-red',
-    verticalHanging: { offsetSide: 1.05, text: '老友粉', neonHex: '#ff7a2e' },
+    verticalHanging: { offsetSide: 0.88, text: '老友粉', neonHex: '#ff7a2e' },
   },
   {
     id: 'suanye-hero',
-    position: [169.15, 4.95, 0],
+    position: [169.08, 4.76, 0],
     yaw: -Math.PI / 2,
-    width: 4.9,
-    height: 1.24,
+    width: 4.8,
+    height: 0.96,
     title: '八桂酸嘢',
     subtitle: '现拌青芒木瓜 · 邕城风味',
     theme: 'jade-teal',
-    verticalHanging: { offsetSide: -1.05, text: '鲜酸嘢', neonHex: '#34d399' },
+    verticalHanging: { offsetSide: -0.88, text: '鲜酸嘢', neonHex: '#34d399' },
   },
   {
     id: 'liubao-tea',
-    position: [142.85, 4.95, -32],
+    position: [142.92, 4.76, -32],
     yaw: Math.PI / 2,
-    width: 4.9,
-    height: 1.24,
+    width: 4.8,
+    height: 0.96,
     title: '六堡茗茶',
     subtitle: '非遗黑茶 · 骑楼茶寮',
     theme: 'ink-gold',
-    verticalHanging: { offsetSide: 1.05, text: '六堡茶', neonHex: '#fbbf24' },
+    verticalHanging: { offsetSide: 0.88, text: '六堡茶', neonHex: '#fbbf24' },
   },
   {
     id: 'sanjie-arch-sign',
-    position: [142.85, 4.95, 24],
+    position: [142.92, 4.76, 24],
     yaw: Math.PI / 2,
-    width: 5.1,
-    height: 1.28,
+    width: 4.9,
+    height: 0.98,
     title: '三街两巷',
     subtitle: '南宁老城历史文化街区',
     theme: 'lacquer-red',
-    verticalHanging: { offsetSide: 1.05, text: '邕城巷', neonHex: '#ff9f43' },
+    verticalHanging: { offsetSide: 0.88, text: '邕城巷', neonHex: '#ff9f43' },
   },
   {
     id: 'guanglv-wenchuang',
-    position: [169.15, 4.95, 16],
+    position: [169.08, 4.76, 16],
     yaw: -Math.PI / 2,
     width: 4.8,
-    height: 1.22,
+    height: 0.96,
     title: '广旅文创馆',
     subtitle: '壮锦绣球 · 山水好礼',
     theme: 'jade-teal',
-    verticalHanging: { offsetSide: -1.05, text: '广旅礼', neonHex: '#38bdf8' },
+    verticalHanging: { offsetSide: -0.88, text: '广旅礼', neonHex: '#38bdf8' },
   },
   {
     id: 'nanning-hotel-bistro',
-    position: [142.85, 4.95, -8],
+    position: [142.92, 4.76, -8],
     yaw: Math.PI / 2,
     width: 4.8,
-    height: 1.22,
+    height: 0.96,
     title: '小嘟来茶点',
     subtitle: '南宁饭店 · 桂味早茶',
     theme: 'neon-amber',
-    verticalHanging: { offsetSide: 1.05, text: '桂味轩', neonHex: '#f59e0b' },
+    verticalHanging: { offsetSide: 0.88, text: '桂味轩', neonHex: '#f59e0b' },
   },
 ];
 
@@ -283,15 +283,15 @@ export function createQilou3DSignageSuite(styleUnifier: StyleUnifier): THREE.Gro
   QILOU_PLAQUE_SPECS.forEach((spec, idx) => {
     const [px, py, pz] = spec.position;
 
-    // 3D beveled carved timber plaque casing
-    frameBatcher.addBox(spec.width + 0.28, spec.height + 0.24, 0.26, carvedWoodFrameMat, [px, py, pz], {
+    // 3D beveled carved timber plaque casing (strictly y = 4.20..5.35, below 2F window sill y=5.39!)
+    frameBatcher.addBox(spec.width + 0.24, spec.height + 0.16, 0.22, carvedWoodFrameMat, [px, py, pz], {
       rotationY: spec.yaw,
       castShadow: true,
     });
-    frameBatcher.addBox(spec.width + 0.42, 0.12, 0.36, goldTrimMat, [px, py + spec.height * 0.5 + 0.14, pz], {
+    frameBatcher.addBox(spec.width + 0.36, 0.09, 0.30, goldTrimMat, [px, py + spec.height * 0.5 + 0.09, pz], {
       rotationY: spec.yaw,
     });
-    frameBatcher.addBox(spec.width + 0.38, 0.10, 0.32, darkIronMat, [px, py - spec.height * 0.5 - 0.12, pz], {
+    frameBatcher.addBox(spec.width + 0.34, 0.08, 0.28, darkIronMat, [px, py - spec.height * 0.5 - 0.08, pz], {
       rotationY: spec.yaw,
     });
 
@@ -309,43 +309,45 @@ export function createQilou3DSignageSuite(styleUnifier: StyleUnifier): THREE.Gro
     const outX = Math.sin(spec.yaw);
     const outZ = Math.cos(spec.yaw);
     pGeo.rotateY(spec.yaw);
-    pGeo.translate(px + outX * 0.15, py, pz + outZ * 0.15);
+    pGeo.translate(px + outX * 0.13, py, pz + outZ * 0.13);
     plaqueGeos.push(pGeo.toNonIndexed());
     pGeo.dispose();
 
-    // Vertical wrought-iron hanging neon blade sign
+    // Vertical wrought-iron hanging neon blade sign bolted directly onto the structural column pilaster (pz + 3.92)!
     const vh = spec.verticalHanging;
+    const wallMountX = px - outX * 0.30; // anchors cleanly into the 2F structural pilaster
     const bladeX = px + vh.offsetSide;
-    const bladeY = 5.45;
-    const bladeZ = pz + 3.1;
+    const bladeY = 5.60;
+    const bladeZ = pz + 3.92;
+    const bracketSpan = Math.abs(bladeX - wallMountX);
 
-    frameBatcher.addBox(Math.abs(vh.offsetSide) + 0.3, 0.08, 0.08, darkIronMat, [
-      (px + bladeX) * 0.5,
-      bladeY + 1.15,
+    frameBatcher.addBox(bracketSpan, 0.07, 0.07, darkIronMat, [
+      (wallMountX + bladeX) * 0.5,
+      bladeY + 0.96,
       bladeZ,
     ]);
-    frameBatcher.addBox(Math.abs(vh.offsetSide) + 0.3, 0.08, 0.08, darkIronMat, [
-      (px + bladeX) * 0.5,
-      bladeY - 1.15,
+    frameBatcher.addBox(bracketSpan, 0.07, 0.07, darkIronMat, [
+      (wallMountX + bladeX) * 0.5,
+      bladeY - 0.96,
       bladeZ,
     ]);
-    frameBatcher.addBox(0.96, 2.48, 0.16, darkIronMat, [bladeX, bladeY, bladeZ], {
+    frameBatcher.addBox(0.86, 2.24, 0.15, darkIronMat, [bladeX, bladeY, bladeZ], {
       castShadow: true,
     });
 
     const nu0 = idx / 6;
     const nu1 = (idx + 1) / 6;
 
-    const bFront = new THREE.PlaneGeometry(0.86, 2.34);
+    const bFront = new THREE.PlaneGeometry(0.76, 2.10);
     remapPlaneUv(bFront, nu0, 0, nu1, 1);
-    bFront.translate(bladeX, bladeY, bladeZ + 0.095);
+    bFront.translate(bladeX, bladeY, bladeZ + 0.09);
     neonGeos.push(bFront.toNonIndexed());
     bFront.dispose();
 
-    const bBack = new THREE.PlaneGeometry(0.86, 2.34);
+    const bBack = new THREE.PlaneGeometry(0.76, 2.10);
     remapPlaneUv(bBack, nu0, 0, nu1, 1);
     bBack.rotateY(Math.PI);
-    bBack.translate(bladeX, bladeY, bladeZ - 0.095);
+    bBack.translate(bladeX, bladeY, bladeZ - 0.09);
     neonGeos.push(bBack.toNonIndexed());
     bBack.dispose();
   });

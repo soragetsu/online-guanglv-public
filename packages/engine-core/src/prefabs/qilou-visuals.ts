@@ -14,6 +14,19 @@ const QILOU_BLOCKS = [
 const BAY_SIZE = 8.0;
 
 /**
+ * Exact (side, bayZMid) bays occupied by hero 3D carved timber plaques (`signage-3d.ts`),
+ * where the plaque fascia replaces the 2F balcony balustrade to prevent ANY railing/plaque clipping.
+ */
+const HERO_PLAQUE_BAY_KEYS = new Set<string>([
+  '-1:8',   // 老友粉
+  '1:0',    // 八桂酸嘢
+  '-1:-32', // 六堡茗茶
+  '-1:24',  // 三街两巷
+  '1:16',   // 广旅文创馆
+  '-1:-8',  // 小嘟来茶点
+]);
+
+/**
  * Creates a sculpted semicircular Lingnan Qilou colonnade arch spandrel spanning an 8m bay
  * along local Z (`z ∈ [-3.68, +3.68]`), extruded along local X (`depth = 0.62m`).
  */
@@ -87,8 +100,8 @@ export function createSculptedLanternGeometries(): {
   trimParts.push(botCap.toNonIndexed());
   botCap.dispose();
 
-  const rod = new THREE.CylinderGeometry(0.015, 0.015, 0.42, 5);
-  rod.translate(0, 0.56, 0);
+  const rod = new THREE.CylinderGeometry(0.015, 0.015, 0.32, 5);
+  rod.translate(0, 0.50, 0);
   trimParts.push(rod.toNonIndexed());
   rod.dispose();
 
@@ -243,21 +256,25 @@ export function createLingnanQilouDetailLayer(styleUnifier: StyleUnifier): THREE
         });
 
         // 2. Hollow Carved 2F Lingnan Balcony Balustrade (镂空花格栏杆)
-        const railX = colX + outDir * 0.62;
-        // Top handrail & bottom curb
-        batcher.addBox(0.14, 0.11, BAY_SIZE - 0.6, carvedTimberMat, [railX, 5.42, bayZMid], {
-          castShadow: true,
-        });
-        batcher.addBox(0.16, 0.12, BAY_SIZE - 0.6, moldedCorniceMat, [railX, 4.72, bayZMid]);
-        // Slender hollow balustrade spindles (creates crisp silhouette + AO crevices!)
-        for (let b = -3; b <= 3; b++) {
-          const bz = bayZMid + b * 1.02;
-          batcher.addBox(0.07, 0.62, 0.08, glazedTileMat, [railX, 5.07, bz]);
+        //    Skipped on the 6 hero plaque bays so balustrades/medallions NEVER clip through 3D plaques!
+        const hasHeroPlaque = blk.id === 'north' && HERO_PLAQUE_BAY_KEYS.has(`${side}:${bayZMid}`);
+        if (!hasHeroPlaque) {
+          const railX = colX + outDir * 0.62;
+          // Top handrail & bottom curb
+          batcher.addBox(0.14, 0.11, BAY_SIZE - 0.6, carvedTimberMat, [railX, 5.36, bayZMid], {
+            castShadow: true,
+          });
+          batcher.addBox(0.16, 0.12, BAY_SIZE - 0.6, moldedCorniceMat, [railX, 4.72, bayZMid]);
+          // Slender hollow balustrade spindles (creates crisp silhouette + AO crevices!)
+          for (let b = -3; b <= 3; b++) {
+            const bz = bayZMid + b * 1.02;
+            batcher.addBox(0.07, 0.56, 0.08, glazedTileMat, [railX, 5.04, bz]);
+          }
+          // Refined Lingnan fretwork emblem centered cleanly inside the balustrade span
+          batcher.addBox(0.06, 0.24, 0.24, brassGoldMat, [railX + outDir * 0.02, 5.04, bayZMid], {
+            rotationY: 0,
+          });
         }
-        // Decorative Lingnan circular/diamond fretwork ring in balustrade center
-        batcher.addBox(0.08, 0.38, 0.38, brassGoldMat, [railX + outDir * 0.02, 5.07, bayZMid], {
-          rotationY: 0,
-        });
 
         // 3. Recessed Wooden Window Hoods, Louver Shutters & Manchurian Stained Transoms (满洲窗)
         const winFaceX = colX + outDir * 0.54;
@@ -290,8 +307,8 @@ export function createLingnanQilouDetailLayer(styleUnifier: StyleUnifier): THREE
         batcher.addBox(0.22, 0.24, 0.64, brassGoldMat, [colX + outDir * 0.34, topY + 0.82, bayZMid]);
 
         // Wrought-iron lantern bracket mounted cleanly under arch crown
-        batcher.addBox(0.55, 0.05, 0.05, wroughtIronMat, [colX + outDir * 0.32, 3.92, bayZMid]);
-        lanternPositions.push([colX + outDir * 0.56, 3.44, bayZMid]);
+        batcher.addBox(0.55, 0.05, 0.05, wroughtIronMat, [colX + outDir * 0.32, 3.96, bayZMid]);
+        lanternPositions.push([colX + outDir * 0.56, 3.56, bayZMid]);
       }
     }
   }

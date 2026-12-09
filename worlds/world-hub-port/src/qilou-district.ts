@@ -299,7 +299,8 @@ export function buildEastQilouDistrict(
       const furnX = side === -1 ? 146.4 : 165.6;
       if (blk.id === 'north') {
         // Carefully curated rhythm across the 20 bays of the flagship Golden Route block!
-        const lampBays = [1, 6, 11, 16];
+        // Keep lamp bays clear of hero 3D plaque & vertical blade sign bays (z = -32, -8, 0, +8, +16, +24)!
+        const lampBays = [1, 6, 11, 19];
         const benchBays = [3, 8, 13, 18];
         const lightboxBays = side === -1 ? [4, 12, 17] : [9, 17];
         for (const bIdx of lampBays) {

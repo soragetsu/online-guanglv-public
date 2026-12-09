@@ -152,14 +152,16 @@ export class RenderPipeline {
     if (this.qualityTier !== 'low') {
       n8aoPass = new N8AOPostPass(scene, camera, this.width, this.height);
       const cfg = n8aoPass.configuration;
-      cfg.aoRadius = 2.6;
-      cfg.distanceFalloff = 0.85;
-      cfg.intensity = 3.6;
+      // Tight contact-shadow radius + steep depth falloff eliminates screen-space halos around
+      // the foreground character & street poles while keeping crisp ground/wheel/building AO!
+      cfg.aoRadius = 1.05;
+      cfg.distanceFalloff = 1.6;
+      cfg.intensity = 1.85;
       // Rich deep Guangxi teal-slate contact shadow color
       cfg.color = new THREE.Color(0x0b1c28);
       cfg.halfRes = true;
-      cfg.aoSamples = this.qualityTier === 'high' ? 8 : 6;
-      cfg.denoiseSamples = 4;
+      cfg.aoSamples = this.qualityTier === 'high' ? 10 : 6;
+      cfg.denoiseSamples = this.qualityTier === 'high' ? 6 : 4;
       cfg.denoiseRadius = 8;
       cfg.denoiseIterations = 1;
       cfg.gammaCorrection = false;
