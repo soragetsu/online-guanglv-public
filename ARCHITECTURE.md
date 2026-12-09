@@ -98,21 +98,22 @@ online-guanglv/
 
 > **铁律**：必须先在主工作区（`main` 分支）完成 **Phase 1 底座 + `worlds/_template` + 隧道转场原型** 并提交封版（tag `v0.1-base`），**然后再开 Worktree**，这样所有工作树都会继承同一套锁定的接口契约！
 
-推荐目录布局（避免把 worktree 建在主仓库目录内部）：
+推荐目录布局（全部收纳于主项目 `.worktrees/` 内，并已通过 `.gitignore`、`pnpm-workspace.yaml` 与 Vite `watch.ignored` 彻底隔离）：
 ```text
-D:\dh\
-├── 网上广旅\                  # main 分支：底座维护、合并集成、联调部署
-├── 网上广旅-wt-hub\           # feat/world-hub-port：专攻“广旅出发港”主世界
-├── 网上广旅-wt-world-a\       # feat/world-xxx-a：AI/成员 A 专攻产业世界 A
-└── 网上广旅-wt-world-b\       # feat/world-xxx-b：AI/成员 B 专攻产业世界 B
+D:\dh\网上广旅\
+├── (主工作区)                  # main 分支：底座维护、合并集成、联调部署
+└── .worktrees\
+    ├── wt-hub\                # feat/world-hub-port：专攻“广旅总部活力城”主世界
+    ├── wt-world-a\            # feat/world-a：AI/成员 A 专攻产业世界 A
+    └── wt-world-b\            # feat/world-b：AI/成员 B 专攻产业世界 B
 ```
 
 常用命令参考：
 ```powershell
-# 1. 在 D:\dh\网上广旅 完成底座首次提交后，创建并行工作树：
-git worktree add ../网上广旅-wt-hub -b feat/world-hub-port
-git worktree add ../网上广旅-wt-world-a -b feat/world-a
-git worktree add ../网上广旅-wt-world-b -b feat/world-b
+# 1. 在 D:\dh\网上广旅 创建并行工作树（全部收纳于 .worktrees/）：
+git worktree add .worktrees/wt-hub -b feat/world-hub-port
+git worktree add .worktrees/wt-world-a -b feat/world-a
+git worktree add .worktrees/wt-world-b -b feat/world-b
 
 # 2. 每个工作树只修改自己负责的 worlds/world-xxx 目录，绝不随意改动 packages/engine-core
 # 3. 每天把 main 的底座更新 rebase/merge 到各工作树，完成后合回 main 并在 worlds/registry.ts 注册即可上线
