@@ -13,6 +13,8 @@ export interface SeatSpot {
   facingYaw: number;
   /** Safe standing exit distance forward along facing direction (meters) */
   exitOffsetM?: number;
+  /** True for benches with backrests (nudges torso slightly forward off backrest); false for backless stools/logs */
+  hasBackrest?: boolean;
 }
 
 export interface SeatSystemTelemetry {
@@ -34,7 +36,8 @@ export interface CitySeatController {
     seatTopY: number,
     facingYaw: number,
     benchLength: number,
-    seatCount?: number
+    seatCount?: number,
+    hasBackrest?: boolean
   ) => void;
   update: (dt: number, player: PlayerAvatarActor, isOnFoot: boolean) => void;
   sitAtNearest: () => boolean;
@@ -96,13 +99,16 @@ export function createCitySeatSystem(): CitySeatController {
 
   const updatePromptDom = () => {
     if (!promptEl) return;
+    const fOccupied = hasHigherPriorityEngineAction();
+    // Lift seat pill cleanly above the engine's bottom-center [F] interactable bar when both are visible (ZERO overlap!)
+    promptEl.style.bottom = fOccupied ? '148px' : '92px';
+
     if (activeSeat) {
       promptEl.style.display = 'inline-flex';
       promptEl.innerHTML = `<span style="background:#14b8a6;color:#042f2e;padding:2px 8px;border-radius:999px;font-weight:900">休憩中</span><span>${activeSeat.label} · 按 WASD / 空格 / C / F 起身</span>`;
       return;
     }
     if (nearestSeat && isCurrentlyOnFoot) {
-      const fOccupied = hasHigherPriorityEngineAction();
       const keyLabel = fOccupied ? 'C' : 'F / C';
       promptEl.style.display = 'inline-flex';
       promptEl.innerHTML = `<span style="background:#f59e0b;color:#1c1917;padding:2px 8px;border-radius:999px;font-weight:900">${keyLabel}</span><span>坐下休息 · ${nearestSeat.label}</span>`;
@@ -112,11 +118,12 @@ export function createCitySeatSystem(): CitySeatController {
   };
 
   const computeSeatedPose = (seat: SeatSpot): [number, number, number] => {
-    // Nudge 0.14m forward off backrests so torso rests cleanly against (never clipping through) wooden backs!
+    // Only nudge forward on backrest benches; keep backless stools/picnic benches/logs centered so player never clips tables!
+    const nudge = seat.hasBackrest !== false ? 0.13 : 0;
     const fwdX = -Math.sin(seat.facingYaw);
     const fwdZ = -Math.cos(seat.facingYaw);
     const seatedRootY = Math.max(0.08, seat.seatTopY - 0.28);
-    return [seat.x + fwdX * 0.14, seatedRootY, seat.z + fwdZ * 0.14];
+    return [seat.x + fwdX * nudge, seatedRootY, seat.z + fwdZ * nudge];
   };
 
   const sitOn = (seat: SeatSpot, player: PlayerAvatarActor) => {
@@ -236,13 +243,14 @@ export function createCitySeatSystem(): CitySeatController {
     seatTopY: number,
     facingYaw: number,
     benchLength: number,
-    seatCount = 2
+    seatCount = 2,
+    hasBackrest = true
   ) => {
     // Bench right vector perpendicular to facingYaw (Three.js forward is (-sin, -cos), right is (cos, -sin))
     const rightX = Math.cos(facingYaw);
     const rightZ = -Math.sin(facingYaw);
     if (seatCount <= 1) {
-      seats.push({ id: `${idPrefix}-0`, label, x: cx, z: cz, seatTopY, facingYaw });
+      seats.push({ id: `${idPrefix}-0`, label, x: cx, z: cz, seatTopY, facingYaw, hasBackrest });
       return;
     }
     const span = Math.max(0.7, benchLength * 0.56);
@@ -255,6 +263,7 @@ export function createCitySeatSystem(): CitySeatController {
         z: cz + rightZ * t * span,
         seatTopY,
         facingYaw,
+        hasBackrest,
       });
     }
   };

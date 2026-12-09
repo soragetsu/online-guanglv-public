@@ -312,7 +312,8 @@ export function buildPlazaSkyAndCorridors(
     urbanBatcher.addCylinder(0.035, 0.035, 1.15, 6, mats.darkMetalMat, ftWorld(-1.62, 1.88, sz));
   }
   for (const [sIdx, sz] of [-1.25, -0.05].entries()) {
-    const [sx, , szz] = ftWorld(-2.15, 0, sz);
+    // Generous 0.72m distance from counter edge (-1.70) so character sits comfortably without touching the truck!
+    const [sx, , szz] = ftWorld(-2.42, 0, sz);
     urbanBatcher.addCylinder(0.28, 0.28, 0.1, 10, mats.woodMat, [sx, 0.64, szz]);
     urbanBatcher.addCylinder(0.06, 0.08, 0.46, 6, mats.darkMetalMat, [sx, 0.38, szz]);
     seats.registerSeat({
@@ -322,7 +323,8 @@ export function buildPlazaSkyAndCorridors(
       z: szz,
       seatTopY: 0.69,
       facingYaw: ftYaw - Math.PI / 2,
-      exitOffsetM: -0.78,
+      exitOffsetM: -0.82,
+      hasBackrest: false,
     });
   }
 
@@ -460,10 +462,10 @@ export function buildPlazaSkyAndCorridors(
   // 3. SOUTH BOULEVARD, QILOU BACKSTREET & BUS SHELTERS ENRICHMENT
   // =========================================================================
 
-  // 3A. 4 Modern Glass Bus Shelters on Paved Stone Platforms with Grounded Bench Legs & Transit Signposts
+  // 3A. 4 Modern Glass Bus Shelters centered cleanly MIDWAY between Royal Palms (x=-60/-36 & x=84/108 -> ZERO tree clipping!)
   const busShelters: Array<{ id: string; x: number; z: number; yaw: number }> = [
-    { id: 'bus-shelter-minzu-w', x: -58, z: 79.5, yaw: Math.PI },
-    { id: 'bus-shelter-minzu-e', x: 108, z: 79.5, yaw: Math.PI },
+    { id: 'bus-shelter-minzu-w', x: -48, z: 79.5, yaw: Math.PI },
+    { id: 'bus-shelter-minzu-e', x: 96, z: 79.5, yaw: Math.PI },
     { id: 'bus-shelter-south-w', x: -14.5, z: 152, yaw: Math.PI / 2 },
     { id: 'bus-shelter-south-e', x: 14.5, z: 152, yaw: -Math.PI / 2 },
   ];
@@ -626,15 +628,15 @@ export function buildPlazaSkyAndCorridors(
     });
   }
 
-  // 3C. Low Shrub Flower Hedges along South Blvd & Minzu Blvd edges (zero road intrusion!)
+  // 3C. Low Shrub Flower Hedges along South Blvd & Minzu Blvd edges (strictly clear of bus shelters & palms!)
   const hedgeRuns: Array<[number, number, number, number]> = [
     [-16, 112, 1.2, 20],
     [-16, 178, 1.2, 22],
     [16, 112, 1.2, 20],
     [16, 178, 1.2, 22],
-    [-40, 81, 20, 1.2],
+    [-28, 81, 14, 1.2],
     [40, 81, 20, 1.2],
-    [104, 81, 18, 1.2],
+    [118, 81, 14, 1.2],
     [206, 81, 24, 1.2],
   ];
   hedgeRuns.forEach(([hx, hz, hw, hd], idx) => {

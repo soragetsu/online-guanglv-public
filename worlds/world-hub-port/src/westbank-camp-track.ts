@@ -190,7 +190,7 @@ export function buildWestbankCampAndTrack(
         });
       }
       const facingYaw = side === 1 ? c.yaw : c.yaw + Math.PI;
-      seats.registerBenchSeats(`${c.id}-bench-${side}`, '西岸露营天幕野餐座', bx, bzz, 0.68, facingYaw, 2.6, 2);
+      seats.registerBenchSeats(`${c.id}-bench-${side}`, '西岸露营天幕野餐座', bx, bzz, 0.68, facingYaw, 2.6, 2, false);
     }
 
     // Adjacent glamping A-frame / bell tent offset cleanly outside canopy
@@ -258,7 +258,7 @@ export function buildWestbankCampAndTrack(
     });
     // Facing inward toward campfire (fireX - lx, fireZ - lz)
     const facingYaw = Math.atan2(-(fireX - lx), -(fireZ - lz));
-    seats.registerBenchSeats(`westbank-campfire-log-${i}`, '西岸露营篝火原木座', lx, lz, 0.58, facingYaw, 2.6, 2);
+    seats.registerBenchSeats(`westbank-campfire-log-${i}`, '西岸露营篝火原木座', lx, lz, 0.58, facingYaw, 2.6, 2, false);
   }
 
   // 3. Flower Meadow Strip + 3 Scenic Rotating Windmills (x ∈ [-302, -252], z ∈ [-118, -86])
