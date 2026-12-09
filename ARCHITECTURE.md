@@ -96,14 +96,17 @@ online-guanglv/
 
 ## 六、Git Worktree 并行开发规范（给 2 人 + 多 AI 窗口）
 
-> **铁律**：必须先在主工作区（`main` 分支）完成 **Phase 1 底座 + `worlds/_template` + 隧道转场原型** 并提交封版（tag `v0.1-base`），**然后再开 Worktree**，这样所有工作树都会继承同一套锁定的接口契约！
+> **最高协作铁律（同步见根目录 `AGENTS.md`）**：
+> 1. **严禁直接在 `main` 主工作区开发新功能**：所有功能、优化与实验改动均须在 `.worktrees/<工作树名>` 的独立分支（`feat/*` / `fix/*`）上进行；
+> 2. **先方案后动手**：中大型改动必须先提交方案获项目负责人确认后再开工；
+> 3. **未验收绝对禁止合并**：工作树完成后仅限在自身分支提交与独立预览自测；**未经项目负责人明确验收通过前，严禁将任何分支合并回 `main`、严禁推送 `main`、严禁执行线上部署**！
 
 推荐目录布局（全部收纳于主项目 `.worktrees/` 内，并已通过 `.gitignore`、`pnpm-workspace.yaml` 与 Vite `watch.ignored` 彻底隔离）：
 ```text
 D:\dh\网上广旅\
-├── (主工作区)                  # main 分支：底座维护、合并集成、联调部署
+├── (主工作区)                  # main 分支：仅维护底座封版、准则同步、验收后合并集成与部署
 └── .worktrees\
-    ├── wt-hub\                # feat/world-hub-port：专攻“广旅总部活力城”主世界
+    ├── wt-hub\                # feat/world-hub-port：主世界场景与交互充实
     ├── wt-world-a\            # feat/world-a：AI/成员 A 专攻产业世界 A
     └── wt-world-b\            # feat/world-b：AI/成员 B 专攻产业世界 B
 ```
@@ -115,6 +118,6 @@ git worktree add .worktrees/wt-hub -b feat/world-hub-port
 git worktree add .worktrees/wt-world-a -b feat/world-a
 git worktree add .worktrees/wt-world-b -b feat/world-b
 
-# 2. 每个工作树只修改自己负责的 worlds/world-xxx 目录，绝不随意改动 packages/engine-core
-# 3. 每天把 main 的底座更新 rebase/merge 到各工作树，完成后合回 main 并在 worlds/registry.ts 注册即可上线
+# 2. 每个工作树只修改自身负责的模块范围，严禁私自跨线修改无关模块
+# 3. 完成后仅在各自工作树分支提交并交付预览，待项目负责人明确验收通过后，再统一合并回 main 并同步各工作树
 ```
