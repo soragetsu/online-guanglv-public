@@ -37,6 +37,7 @@ export interface HudOverlayProps {
   onChangePhotoPose: (pose: PhotoPoseId) => void;
   onChangePhotoFov: (fov: number) => void;
   onChangeTimeOfDay?: (preset: TimeOfDayId) => void;
+  onToggleTiltShift?: () => void;
   onCloseExhibition: () => void;
   onStampEarned: () => void;
   // Unified Identity, Wardrobe, Economy & Multiplayer handlers
@@ -89,6 +90,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   onChangePhotoPose,
   onChangePhotoFov,
   onChangeTimeOfDay,
+  onToggleTiltShift,
   onCloseExhibition,
   onStampEarned,
   onOpenWardrobe,
@@ -143,6 +145,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   const bgmMuted = useHudStore((s) => s.bgmMuted);
   const bgmTrackName = useHudStore((s) => s.bgmTrackName);
   const timeOfDay = useHudStore((s) => s.timeOfDay);
+  const tiltShiftEnabled = useHudStore((s) => s.tiltShiftEnabled);
   const toastMessage = useHudStore((s) => s.toastMessage);
   const touchVisible = useHudStore((s) => s.touchControlsVisible);
   const toggleTouchControls = useHudStore((s) => s.toggleTouchControls);
@@ -353,6 +356,21 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 <span className="hidden sm:inline">
                   {timeOfDay === 'day' ? '晴昼' : timeOfDay === 'golden' ? '暖金' : '日落'}
                 </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleTiltShift}
+                title="开关微缩移轴景深（Tilt-Shift 沙盘效果）"
+                className={[
+                  'flex h-8 cursor-pointer items-center gap-1 rounded-full px-2 text-xs font-bold transition',
+                  tiltShiftEnabled
+                    ? 'bg-teal-700 text-white shadow-xs'
+                    : 'text-teal-900 hover:bg-teal-600/12',
+                ].join(' ')}
+              >
+                <span>🎞️</span>
+                <span className="hidden sm:inline">移轴</span>
               </button>
 
               <button

@@ -645,6 +645,16 @@ export const App: React.FC = () => {
     [showToast]
   );
 
+  const handleToggleTiltShift = useCallback(() => {
+    const eng = engineRef.current;
+    if (!eng) return;
+    const next = !useHudStore.getState().tiltShiftEnabled;
+    eng.audio.playUiConfirm();
+    eng.setTiltShiftEnabled(next);
+    useHudStore.getState().setTiltShiftEnabled(next);
+    showToast(next ? '已开启微缩移轴景深（沙盘效果）' : '已关闭移轴景深');
+  }, [showToast]);
+
   const handleCloseExhibition = useCallback(() => {
     useHudStore.getState().setExhibitionOpen(false);
     engineRef.current?.setModalOpen(false);
@@ -966,6 +976,7 @@ export const App: React.FC = () => {
         onChangePhotoPose={handleChangePhotoPose}
         onChangePhotoFov={handleChangePhotoFov}
         onChangeTimeOfDay={handleChangeTimeOfDay}
+        onToggleTiltShift={handleToggleTiltShift}
         onCloseExhibition={handleCloseExhibition}
         onStampEarned={handleStampEarned}
         onOpenWardrobe={handleOpenWardrobe}

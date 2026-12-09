@@ -107,6 +107,7 @@ export interface HudStoreState {
   photoGridVisible: boolean;
   photoFov: number;
   timeOfDay: TimeOfDayId;
+  tiltShiftEnabled: boolean;
   exhibitionOpen: boolean;
   activeMiniGame: ActiveMiniGameSession | null;
   miniGameHubOpen: boolean;
@@ -151,6 +152,7 @@ export interface HudStoreState {
   togglePhotoGrid: () => void;
   setPhotoFov: (fov: number) => void;
   setTimeOfDay: (preset: TimeOfDayId) => void;
+  setTiltShiftEnabled: (enabled: boolean) => void;
   setExhibitionOpen: (open: boolean) => void;
   setActiveMiniGame: (session: ActiveMiniGameSession | null) => void;
   setMiniGameHubOpen: (open: boolean, tab?: 'games' | 'dex' | 'garage') => void;
@@ -279,6 +281,7 @@ export const useHudStore = create<HudStoreState>((set) => ({
   photoGridVisible: true,
   photoFov: 54,
   timeOfDay: 'day',
+  tiltShiftEnabled: false,
   exhibitionOpen: false,
   activeMiniGame: null,
   miniGameHubOpen: false,
@@ -338,6 +341,7 @@ export const useHudStore = create<HudStoreState>((set) => ({
   togglePhotoGrid: () => set((s) => ({ photoGridVisible: !s.photoGridVisible })),
   setPhotoFov: (photoFov) => set({ photoFov }),
   setTimeOfDay: (timeOfDay) => set({ timeOfDay }),
+  setTiltShiftEnabled: (tiltShiftEnabled) => set({ tiltShiftEnabled }),
   setExhibitionOpen: (exhibitionOpen) => set({ exhibitionOpen }),
   setActiveMiniGame: (activeMiniGame) => set({ activeMiniGame }),
   setMiniGameHubOpen: (miniGameHubOpen, tab) =>

@@ -488,6 +488,14 @@ export class GuanglvEngine {
     return this.styleUnifier.getTimeOfDay();
   }
 
+  public setTiltShiftEnabled(enabled: boolean): void {
+    this.renderPipeline.setTiltShiftEnabled(enabled);
+  }
+
+  public isTiltShiftEnabled(): boolean {
+    return this.renderPipeline.isTiltShiftEnabled();
+  }
+
   public async setAvatarAppearance(avatar: AvatarConfig, nickname?: string): Promise<void> {
     await this.player.setAppearance(this.assetKit, avatar, nickname);
     if (avatar.vehiclePaint) {

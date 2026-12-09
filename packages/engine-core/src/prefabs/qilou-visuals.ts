@@ -28,12 +28,14 @@ const HERO_PLAQUE_BAY_KEYS = new Set<string>([
 
 /**
  * Creates a sculpted semicircular Lingnan Qilou colonnade arch spandrel spanning an 8m bay
- * along local Z (`z ∈ [-3.68, +3.68]`), extruded along local X (`depth = 0.62m`).
+ * along local Z (`z ∈ [-3.64, +3.64]`), extruded along local X (`depth = 0.60m + 0.02m bevel = 0.64m`,
+ * flush with columns) and stopping strictly at `y = 3.12 + 0.84 = 3.96m` RIGHT UNDERNEATH the
+ * timber arcade fascia beam (`y ∈ [3.96, 4.38]`) — ZERO Z-fighting across the entire arcade!
  */
 function createQilouArchSpandrelGeometry(): THREE.BufferGeometry {
-  const halfSpan = 3.68;
-  const archH = 1.26;
-  const archR = 3.25;
+  const halfSpan = 3.64;
+  const archH = 0.84;
+  const archR = 3.22;
   const shape = new THREE.Shape();
   // Outer top rectangle corners (u = Z along street, v = Y height)
   shape.moveTo(-halfSpan, archH);
@@ -46,22 +48,22 @@ function createQilouArchSpandrelGeometry(): THREE.BufferGeometry {
   for (let i = 0; i <= segs; i++) {
     const theta = (i / segs) * Math.PI;
     const u = Math.cos(theta) * archR;
-    const v = Math.sin(theta) * 0.92;
+    const v = Math.sin(theta) * 0.66;
     shape.lineTo(u, v);
   }
   shape.lineTo(-halfSpan, 0);
   shape.closePath();
 
   const extrude = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.64,
+    depth: 0.60,
     bevelEnabled: true,
-    bevelThickness: 0.04,
-    bevelSize: 0.04,
+    bevelThickness: 0.02,
+    bevelSize: 0.02,
     bevelSegments: 1,
     curveSegments: 12,
   });
   // Center depth along Z then rotate Y so span runs along world Z and thickness along world X
-  extrude.translate(0, 0, -0.32);
+  extrude.translate(0, 0, -0.30);
   extrude.rotateY(Math.PI / 2);
   extrude.computeVertexNormals();
   return extrude;
@@ -243,15 +245,15 @@ export function createLingnanQilouDetailLayer(styleUnifier: StyleUnifier): THREE
         const bayHeight = i % 3 === 0 ? 7.8 : i % 3 === 1 ? 6.6 : 7.2;
         const topY = 4.4 + bayHeight;
 
-        // 1. TRUE Curved Lingnan Colonnade Arch Vault spanning the 8m bay!
+        // 1. TRUE Curved Lingnan Colonnade Arch Vault spanning the 8m bay (y = 3.12..3.96, zero beam overlap!)
         batcher.add(
           archGeo,
           archPlasterMat,
           { position: [colX, 3.12, bayZMid] },
           { cast: true, receive: true }
         );
-        // Sculpted keystone ornament at arch crown
-        batcher.addBox(0.76, 0.34, 0.38, moldedCorniceMat, [colX + outDir * 0.04, 4.18, bayZMid], {
+        // Sculpted keystone ornament proudly mounted on the front face of the arch crown (below y=3.96!)
+        batcher.addBox(0.14, 0.24, 0.34, moldedCorniceMat, [colX + outDir * 0.34, 3.84, bayZMid], {
           castShadow: true,
         });
 

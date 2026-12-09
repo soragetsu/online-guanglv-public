@@ -5,9 +5,11 @@ import {
   EffectComposer,
   EffectPass,
   HueSaturationEffect,
+  KernelSize,
   RenderPass,
   SMAAEffect,
   SMAAPreset,
+  TiltShiftEffect,
   ToneMappingEffect,
   ToneMappingMode,
   VignetteEffect,
@@ -22,6 +24,7 @@ export interface RenderPipelineDiagnostics {
   aoEnabled: boolean;
   bloomEnabled: boolean;
   smaaEnabled: boolean;
+  tiltShiftEnabled: boolean;
   toneMappingMode: string;
 }
 
@@ -43,6 +46,7 @@ export class RenderPipeline {
   private activeScene: THREE.Scene | null = null;
   private activeCamera: THREE.Camera | null = null;
   private qualityTier: VisualQualityTier;
+  private tiltShiftEnabled = false;
   private enabled = true;
   private width: number;
   private height: number;
@@ -80,6 +84,18 @@ export class RenderPipeline {
   public setQualityTier(tier: VisualQualityTier): void {
     if (this.qualityTier === tier) return;
     this.qualityTier = tier;
+    if (this.activeScene && this.activeCamera) {
+      this.rebuildComposer(this.activeScene, this.activeCamera);
+    }
+  }
+
+  public isTiltShiftEnabled(): boolean {
+    return this.tiltShiftEnabled;
+  }
+
+  public setTiltShiftEnabled(enabled: boolean): void {
+    if (this.tiltShiftEnabled === enabled) return;
+    this.tiltShiftEnabled = enabled;
     if (this.activeScene && this.activeCamera) {
       this.rebuildComposer(this.activeScene, this.activeCamera);
     }
@@ -197,14 +213,25 @@ export class RenderPipeline {
         this.qualityTier === 'low' ? SMAAPreset.LOW : SMAAPreset.MEDIUM,
     });
 
-    const finalEffectPass = new EffectPass(
-      camera,
-      bloom,
-      toneMapping,
-      hueSaturation,
-      vignette,
-      smaa
-    );
+    const effects = this.tiltShiftEnabled
+      ? [
+          bloom,
+          new TiltShiftEffect({
+            offset: -0.05,
+            rotation: 0,
+            focusArea: 0.44,
+            feather: 0.28,
+            kernelSize: KernelSize.MEDIUM,
+            resolutionScale: 0.5,
+          }),
+          toneMapping,
+          hueSaturation,
+          vignette,
+          smaa,
+        ]
+      : [bloom, toneMapping, hueSaturation, vignette, smaa];
+
+    const finalEffectPass = new EffectPass(camera, ...effects);
     composer.addPass(finalEffectPass);
 
     this.composer = composer;
@@ -248,6 +275,7 @@ export class RenderPipeline {
       aoEnabled: this.n8aoPass !== null && this.isEnabled(),
       bloomEnabled: this.bloomEffect !== null && this.isEnabled(),
       smaaEnabled: this.finalEffectPass !== null && this.isEnabled(),
+      tiltShiftEnabled: this.tiltShiftEnabled && this.isEnabled(),
       toneMappingMode: 'ACES_FILMIC',
     };
   }
