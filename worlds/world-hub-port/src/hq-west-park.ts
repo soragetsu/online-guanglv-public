@@ -6,6 +6,7 @@ import {
   type SpatialRegistry,
   type StyleUnifier,
 } from '@guanglv/engine-core';
+import type { CitySeatController } from './seat-system';
 
 export interface HqWestParkResult {
   parkTrees: Array<[number, number, number]>;
@@ -29,6 +30,7 @@ export function buildHqWestCulturalPark(
   physics: PhysicsWorld,
   styleUnifier: StyleUnifier,
   spatial: SpatialRegistry,
+  seats: CitySeatController,
   addFramedSign: (
     id: string,
     x: number,
@@ -211,14 +213,16 @@ export function buildHqWestCulturalPark(
     hardBlocker: true,
   });
 
-  // Spectator bleacher bench on east side of court (-94.8, -4)
-  urbanBatcher.addBox(1.1, 0.45, 7.6, mats.woodMat, [courtX + 11.2, 0.25, courtZ], { castShadow: true });
-  urbanBatcher.addBox(0.65, 0.85, 7.6, mats.woodMat, [courtX + 11.7, 0.45, courtZ], { castShadow: true });
-  physics.addStaticBox([courtX + 11.4, 0.5, courtZ], [0.75, 0.5, 3.8]);
-  spatial.registerBox('westpark-bleacher', 'bench', [courtX + 11.4, 0.5, courtZ], [1.5, 1.0, 7.6], {
+  // Ergonomic spectator bleacher bench on east side of court (-94.8, -4) — 3 SITTABLE court-facing seats!
+  urbanBatcher.addBox(0.75, 0.54, 7.6, mats.woodMat, [courtX + 11.1, 0.27, courtZ], { castShadow: true });
+  urbanBatcher.addBox(0.68, 0.98, 7.6, mats.woodMat, [courtX + 11.82, 0.49, courtZ], { castShadow: true });
+  physics.addStaticBox([courtX + 11.82, 0.5, courtZ], [0.36, 0.5, 3.8]);
+  spatial.registerBox('westpark-bleacher', 'bench', [courtX + 11.5, 0.5, courtZ], [1.5, 1.0, 7.6], {
     hasCollider: true,
     hardBlocker: true,
   });
+  // Faces west (-X) toward the basketball court -> Three.js yaw = +PI/2 faces -X!
+  seats.registerBenchSeats('westpark-bball-bleacher', '街头篮球场观赛看台', courtX + 11.1, courtZ, 0.56, Math.PI / 2, 6.2, 3);
 
   // 2. Guanglv Cultural Market Pop-Up Pavilions (文创市集快闪篷: z ∈ [16, 36], x ∈ [-118, -92])
   urbanBatcher.addBox(30, 0.12, 24, mats.plazaWarmMat, [-105, 0.06, 26]);

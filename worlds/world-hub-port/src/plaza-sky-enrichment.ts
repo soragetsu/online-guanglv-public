@@ -8,6 +8,7 @@ import {
   type StaticCC0Placement,
   type StyleUnifier,
 } from '@guanglv/engine-core';
+import type { CitySeatController } from './seat-system';
 
 export interface HotAirBalloonAgent {
   group: THREE.Group;
@@ -52,6 +53,7 @@ export function buildPlazaSkyAndCorridors(
   physics: PhysicsWorld,
   styleUnifier: StyleUnifier,
   spatial: SpatialRegistry,
+  seats: CitySeatController,
   addFramedSign: (
     id: string,
     x: number,
@@ -145,95 +147,105 @@ export function buildPlazaSkyAndCorridors(
   urbanBatcher.addBox(10.2, 0.16, 0.26, mats.goldMat, [-16.4, 4.36, canopyZ + 6.3]);
   urbanBatcher.addBox(0.24, 0.16, 12.8, mats.tealMat, [-11.35, 4.36, canopyZ]);
 
-  // 1C. Two Architectural Timber-Pergola Plaza Seating Lounges at (-48, 32) & (52, 34)
-  const lounges: Array<{ id: string; x: number; z: number; yaw: number }> = [
-    { id: 'plaza-lounge-west', x: -48, z: 32, yaw: 0.25 },
-    { id: 'plaza-lounge-east', x: 52, z: 34, yaw: -0.25 },
+  // 1C. Two Walk-In Architectural Timber-Pergola Plaza Lounges at (-48, 32) & (52, 34)
+  //     Uses exact Three.js Y-axis rotation: world = (cx + lx*cos + lz*sin, ly, cz - lx*sin + lz*cos)
+  //     Zero interior air-wall: individual post & table colliders so players walk right in & sit down!
+  const lounges: Array<{ id: string; label: string; x: number; z: number; yaw: number }> = [
+    { id: 'plaza-lounge-west', label: '总部广场西侧凉亭', x: -48, z: 32, yaw: 0.25 },
+    { id: 'plaza-lounge-east', label: '总部广场东侧凉亭', x: 52, z: 34, yaw: -0.25 },
   ];
   for (const lg of lounges) {
     const cos = Math.cos(lg.yaw);
     const sin = Math.sin(lg.yaw);
     const localToWorld = (lx: number, ly: number, lz: number): [number, number, number] => [
-      lg.x + lx * cos - lz * sin,
+      lg.x + lx * cos + lz * sin,
       ly,
-      lg.z + lx * sin + lz * cos,
+      lg.z - lx * sin + lz * cos,
     ];
 
-    // Stepped stone border + warm wooden terrace deck
-    urbanBatcher.addBox(6.8, 0.12, 5.2, mats.curbMat, [lg.x, 0.14, lg.z], { rotationY: lg.yaw });
-    urbanBatcher.addBox(6.3, 0.14, 4.7, mats.woodMat, [lg.x, 0.24, lg.z], { rotationY: lg.yaw });
+    // Walkable low stepped stone border + warm wooden terrace deck (top surface y = 0.24m)
+    urbanBatcher.addBox(7.8, 0.1, 6.2, mats.curbMat, [lg.x, 0.13, lg.z], { rotationY: lg.yaw });
+    urbanBatcher.addBox(7.2, 0.12, 5.6, mats.woodMat, [lg.x, 0.18, lg.z], { rotationY: lg.yaw });
 
-    // 4 solid timber pergola posts + stone plinth collars + overhead perimeter ring beams
-    for (const lx of [-2.75, 2.75]) {
-      for (const lz of [-1.95, 1.95]) {
-        urbanBatcher.addBox(0.36, 0.34, 0.36, mats.curbMat, localToWorld(lx, 0.42, lz), {
-          rotationY: lg.yaw,
-        });
-        urbanBatcher.addBox(0.22, 2.95, 0.22, mats.woodMat, localToWorld(lx, 1.85, lz), {
+    // 4 solid timber pergola corner posts (with individual post colliders — wide open entry on all 4 sides!)
+    for (const lx of [-3.15, 3.15]) {
+      for (const lz of [-2.35, 2.35]) {
+        const [px, , pz] = localToWorld(lx, 0, lz);
+        urbanBatcher.addBox(0.4, 0.32, 0.4, mats.curbMat, [px, 0.36, pz], { rotationY: lg.yaw });
+        urbanBatcher.addBox(0.24, 3.1, 0.24, mats.woodMat, [px, 1.92, pz], {
           rotationY: lg.yaw,
           castShadow: true,
         });
+        physics.addStaticBox([px, 1.8, pz], [0.22, 1.8, 0.22], lg.yaw);
+        spatial.registerBox(`${lg.id}-post-${lx}-${lz}`, 'pavilion', [px, 1.8, pz], [0.46, 3.6, 0.46], {
+          hasCollider: true,
+          hardBlocker: true,
+        });
       }
     }
-    // Perimeter pergola fascia beams
-    for (const lz of [-1.95, 1.95]) {
-      urbanBatcher.addBox(6.0, 0.24, 0.22, mats.tealMat, localToWorld(0, 3.24, lz), {
+
+    // Perimeter pergola fascia beams (exact rotation match -> crisp aligned corners!)
+    for (const lz of [-2.35, 2.35]) {
+      urbanBatcher.addBox(6.8, 0.24, 0.24, mats.tealMat, localToWorld(0, 3.44, lz), {
         rotationY: lg.yaw,
         castShadow: true,
       });
     }
-    for (const lx of [-2.75, 2.75]) {
-      urbanBatcher.addBox(0.22, 0.24, 4.3, mats.tealMat, localToWorld(lx, 3.24, 0), {
+    for (const lx of [-3.15, 3.15]) {
+      urbanBatcher.addBox(0.24, 0.24, 5.1, mats.tealMat, localToWorld(lx, 3.44, 0), {
         rotationY: lg.yaw,
         castShadow: true,
       });
     }
-    // Slatted wooden shade louvers
-    for (let s = -1.6; s <= 1.61; s += 0.64) {
-      urbanBatcher.addBox(5.6, 0.1, 0.18, mats.woodMat, localToWorld(0, 3.38, s), {
+    // Slatted wooden shade louvers spanning along X inside the teal frame
+    for (let s = -1.92; s <= 1.93; s += 0.64) {
+      urbanBatcher.addBox(6.4, 0.1, 0.2, mats.woodMat, localToWorld(0, 3.58, s), {
         rotationY: lg.yaw,
         castShadow: true,
       });
     }
 
-    // Real wooden café table with 4 grounded legs + tabletop small planter
-    urbanBatcher.addBox(2.2, 0.1, 1.0, mats.woodMat, localToWorld(0, 0.96, 0), {
+    // Ergonomic center café table (top y = 1.06m = 0.82m above deck y=0.24m) + exact table-only collider
+    urbanBatcher.addBox(2.8, 0.1, 1.15, mats.woodMat, localToWorld(0, 1.01, 0), {
       rotationY: lg.yaw,
       castShadow: true,
     });
-    for (const tx of [-0.88, 0.88]) {
-      for (const tz of [-0.36, 0.36]) {
-        urbanBatcher.addBox(0.1, 0.64, 0.1, mats.darkMetalMat, localToWorld(tx, 0.62, tz), {
+    for (const tx of [-1.1, 1.1]) {
+      for (const tz of [-0.42, 0.42]) {
+        urbanBatcher.addBox(0.1, 0.72, 0.1, mats.darkMetalMat, localToWorld(tx, 0.6, tz), {
           rotationY: lg.yaw,
         });
       }
     }
-    urbanBatcher.addCylinder(0.18, 0.14, 0.22, 8, mats.tealMat, localToWorld(0, 1.12, 0));
-    urbanBatcher.addCylinder(0.22, 0.16, 0.22, 8, hedgeGreenMat, localToWorld(0, 1.3, 0));
-
-    // Symmetric pair of grounded wooden benches with backrests facing the table
-    for (const side of [-1, 1]) {
-      const bz = side * 1.12;
-      urbanBatcher.addBox(2.2, 0.1, 0.48, mats.woodMat, localToWorld(0, 0.68, bz), {
-        rotationY: lg.yaw,
-        castShadow: true,
-      });
-      urbanBatcher.addBox(2.2, 0.42, 0.08, mats.woodMat, localToWorld(0, 0.96, bz + side * 0.2), {
-        rotationY: lg.yaw,
-        castShadow: true,
-      });
-      for (const bx of [-0.85, 0.85]) {
-        urbanBatcher.addBox(0.1, 0.38, 0.42, mats.darkMetalMat, localToWorld(bx, 0.48, bz), {
-          rotationY: lg.yaw,
-        });
-      }
-    }
-
-    physics.addStaticBox([lg.x, 1.2, lg.z], [2.9, 1.2, 2.1], lg.yaw);
-    spatial.registerBox(lg.id, 'pavilion', [lg.x, 1.6, lg.z], [6.2, 3.4, 4.8], {
+    urbanBatcher.addCylinder(0.18, 0.14, 0.22, 8, mats.tealMat, localToWorld(0, 1.16, 0));
+    urbanBatcher.addCylinder(0.24, 0.16, 0.22, 8, hedgeGreenMat, localToWorld(0, 1.34, 0));
+    physics.addStaticBox([lg.x, 0.66, lg.z], [1.4, 0.42, 0.58], lg.yaw);
+    spatial.registerBox(`${lg.id}-table`, 'bench', [lg.x, 0.66, lg.z], [2.8, 0.84, 1.2], {
       hasCollider: true,
       hardBlocker: true,
     });
+
+    // Two generous ergonomic 2-person wooden benches facing the table (seat top y = 0.76m = 0.52m above deck!)
+    for (const side of [-1, 1]) {
+      const bz = side * 1.48; // 0.58m comfortable legroom gap between table edge (0.58) & bench edge (1.16)
+      const [bx, , bzz] = localToWorld(0, 0, bz);
+      urbanBatcher.addBox(2.7, 0.12, 0.64, mats.woodMat, [bx, 0.7, bzz], {
+        rotationY: lg.yaw,
+        castShadow: true,
+      });
+      urbanBatcher.addBox(2.7, 0.46, 0.1, mats.woodMat, localToWorld(0, 1.02, bz + side * 0.28), {
+        rotationY: lg.yaw,
+        castShadow: true,
+      });
+      for (const lx of [-1.05, 1.05]) {
+        urbanBatcher.addBox(0.12, 0.44, 0.54, mats.darkMetalMat, localToWorld(lx, 0.46, bz), {
+          rotationY: lg.yaw,
+        });
+      }
+      // Side=+1 sits at +Z looking toward -Z (facingYaw = lg.yaw); Side=-1 sits at -Z looking toward +Z (lg.yaw + PI)
+      const facingYaw = side === 1 ? lg.yaw : lg.yaw + Math.PI;
+      seats.registerBenchSeats(`${lg.id}-bench-${side}`, lg.label, bx, bzz, 0.76, facingYaw, 2.7, 2);
+    }
   }
 
   // 1D. Detailed Retro Guanglv Coffee & Creative Pop-Up Food Truck at (42, 18)
@@ -299,9 +311,19 @@ export function buildPlazaSkyAndCorridors(
   for (const sz of [-1.95, 0.65]) {
     urbanBatcher.addCylinder(0.035, 0.035, 1.15, 6, mats.darkMetalMat, ftWorld(-1.62, 1.88, sz));
   }
-  for (const sz of [-1.25, -0.05]) {
-    urbanBatcher.addCylinder(0.22, 0.22, 0.08, 10, mats.woodMat, ftWorld(-2.05, 0.78, sz));
-    urbanBatcher.addCylinder(0.05, 0.07, 0.62, 6, mats.darkMetalMat, ftWorld(-2.05, 0.44, sz));
+  for (const [sIdx, sz] of [-1.25, -0.05].entries()) {
+    const [sx, , szz] = ftWorld(-2.15, 0, sz);
+    urbanBatcher.addCylinder(0.28, 0.28, 0.1, 10, mats.woodMat, [sx, 0.64, szz]);
+    urbanBatcher.addCylinder(0.06, 0.08, 0.46, 6, mats.darkMetalMat, [sx, 0.38, szz]);
+    seats.registerSeat({
+      id: `coffee-truck-stool-${sIdx}`,
+      label: '广旅咖啡快闪车吧台凳',
+      x: sx,
+      z: szz,
+      seatTopY: 0.69,
+      facingYaw: ftYaw - Math.PI / 2,
+      exitOffsetM: -0.78,
+    });
   }
 
   // 4 full tires + white hubcaps
@@ -474,25 +496,32 @@ export function buildPlazaSkyAndCorridors(
       castShadow: false,
     });
 
-    // Grounded wooden waiting bench with real steel legs & backrest!
-    urbanBatcher.addBox(3.4, 0.1, 0.48, mats.woodMat, shPos(0, 0.62, -0.34), {
+    // Grounded ergonomic wooden waiting bench (seat top y = 0.72m = 0.54m above stone platform y = 0.18m!)
+    const [benchX, , benchZ] = shPos(0, 0, -0.24);
+    urbanBatcher.addBox(3.6, 0.12, 0.62, mats.woodMat, [benchX, 0.66, benchZ], {
       rotationY: sh.yaw,
       castShadow: true,
     });
-    urbanBatcher.addBox(3.4, 0.32, 0.08, mats.woodMat, shPos(0, 0.88, -0.56), { rotationY: sh.yaw });
-    for (const bx of [-1.4, 0, 1.4]) {
-      urbanBatcher.addBox(0.08, 0.42, 0.4, mats.darkMetalMat, shPos(bx, 0.38, -0.34), {
+    urbanBatcher.addBox(3.6, 0.36, 0.08, mats.woodMat, shPos(0, 0.94, -0.54), { rotationY: sh.yaw });
+    for (const bx of [-1.45, 0, 1.45]) {
+      urbanBatcher.addBox(0.09, 0.44, 0.5, mats.darkMetalMat, shPos(bx, 0.38, -0.24), {
         rotationY: sh.yaw,
       });
     }
+    // Facing +Z local (toward street!) -> Three.js forward -Z rotated by (sh.yaw + PI) faces +Z local!
+    seats.registerBenchSeats(`${sh.id}-bench`, '公交候车亭长椅', benchX, benchZ, 0.72, sh.yaw + Math.PI, 3.6, 2);
 
-    // Standalone grounded bus-stop signpost beside the shelter (pole + circular finial + route board)
+    // Standalone grounded bus-stop signpost beside the shelter
     urbanBatcher.addCylinder(0.055, 0.07, 2.75, 6, mats.darkMetalMat, shPos(3.05, 1.52, 0.15));
     urbanBatcher.addBox(0.56, 0.88, 0.12, mats.tealMat, shPos(3.05, 2.38, 0.15), { rotationY: sh.yaw });
     urbanBatcher.addBox(0.46, 0.52, 0.14, mats.whiteLineMat, shPos(3.05, 2.32, 0.15), { rotationY: sh.yaw });
     urbanBatcher.addBox(0.62, 0.12, 0.16, mats.goldMat, shPos(3.05, 2.86, 0.15), { rotationY: sh.yaw });
 
-    physics.addStaticBox([sh.x, 1.4, sh.z], [2.85, 1.4, 1.05], sh.yaw);
+    // Collider ONLY on rear glass wall + signpost so players walk right into the shelter and sit on the bench!
+    const [wallX, , wallZ] = shPos(0, 1.45, -0.78);
+    physics.addStaticBox([wallX, 1.45, wallZ], [2.5, 1.45, 0.16], sh.yaw);
+    const [poleX, , poleZ] = shPos(3.05, 1.45, 0.15);
+    physics.addStaticCylinder([poleX, 1.45, poleZ], 1.45, 0.16);
     const sx = Math.abs(cos) * 5.7 + Math.abs(sin) * 2.1;
     const sz = Math.abs(sin) * 5.7 + Math.abs(cos) * 2.1;
     spatial.registerBox(sh.id, 'pavilion', [sh.x, 1.4, sh.z], [sx, 2.8, sz], {
@@ -501,24 +530,42 @@ export function buildPlazaSkyAndCorridors(
     });
   }
 
-  // 3B. Detailed 2-Story Lingnan Shophouses along South Blvd (x = ±27) & Qilou Backstreet (x = 94 / 228)
-  //     Complete architectural articulation: granite plinth, ground storefront windows & doors,
-  //     2F belt cornice, framed 2F windows on BOTH street & side facades, overhanging tiled eaves & gable crest!
+  // 3B. Detailed 2-Story Lingnan Shophouses — ONLY where generous >= 12m building-to-building clearance exists!
+  //     (Removed cramped qilou-back-w* that previously crowded CC0 building doors at x=112!)
   const courtyards: Array<{ id: string; x: number; z: number; w: number; d: number; h: number }> = [
-    { id: 'south-court-w1', x: -27, z: 102, w: 10, d: 14, h: 6.4 },
-    { id: 'south-court-w2', x: -27, z: 148, w: 10, d: 14, h: 6.0 },
-    { id: 'south-court-w3', x: -27, z: 200, w: 10, d: 14, h: 6.6 },
-    { id: 'south-court-e1', x: 27, z: 102, w: 10, d: 14, h: 6.2 },
-    { id: 'south-court-e2', x: 27, z: 148, w: 10, d: 14, h: 6.4 },
-    { id: 'south-court-e3', x: 27, z: 200, w: 10, d: 14, h: 6.0 },
-    { id: 'qilou-back-w1', x: 94, z: -86, w: 9, d: 16, h: 5.8 },
-    { id: 'qilou-back-w2', x: 94, z: -42, w: 9, d: 16, h: 6.2 },
-    { id: 'qilou-back-w3', x: 94, z: 4, w: 9, d: 16, h: 6.0 },
-    { id: 'qilou-back-w4', x: 94, z: 116, w: 9, d: 16, h: 6.0 },
-    { id: 'qilou-back-e1', x: 228, z: -76, w: 10, d: 18, h: 6.4 },
-    { id: 'qilou-back-e2', x: 228, z: -12, w: 10, d: 18, h: 6.0 },
-    { id: 'qilou-back-e3', x: 228, z: 116, w: 10, d: 18, h: 6.2 },
+    { id: 'south-court-w1', x: -25.5, z: 102, w: 8.8, d: 13.5, h: 6.4 },
+    { id: 'south-court-w2', x: -25.5, z: 148, w: 8.8, d: 13.5, h: 6.0 },
+    { id: 'south-court-w3', x: -25.5, z: 200, w: 8.8, d: 13.5, h: 6.6 },
+    { id: 'south-court-e1', x: 25.5, z: 102, w: 8.8, d: 13.5, h: 6.2 },
+    { id: 'south-court-e2', x: 25.5, z: 148, w: 8.8, d: 13.5, h: 6.4 },
+    { id: 'south-court-e3', x: 25.5, z: 200, w: 8.8, d: 13.5, h: 6.0 },
+    { id: 'qilou-back-e1', x: 232, z: -76, w: 10, d: 18, h: 6.4 },
+    { id: 'qilou-back-e2', x: 232, z: -12, w: 10, d: 18, h: 6.0 },
+    { id: 'qilou-back-e3', x: 232, z: 116, w: 10, d: 18, h: 6.2 },
   ];
+
+  // Open Pocket-Park Benches & Planters along Qilou West Backstreet (x = 92, generous clearance from x=112 doors!)
+  for (const [pIdx, pz] of [-84, -40, 6, 116].entries()) {
+    urbanBatcher.addBox(3.4, 0.12, 0.64, mats.woodMat, [92.5, 0.62, pz], {
+      rotationY: Math.PI / 2,
+      castShadow: true,
+    });
+    urbanBatcher.addBox(3.4, 0.42, 0.08, mats.woodMat, [92.82, 0.92, pz], {
+      rotationY: Math.PI / 2,
+      castShadow: true,
+    });
+    for (const lz of [-1.3, 1.3]) {
+      urbanBatcher.addBox(0.54, 0.44, 0.12, mats.darkMetalMat, [92.5, 0.36, pz + lz]);
+    }
+    urbanBatcher.addBox(1.8, 0.48, 1.8, mats.curbMat, [92.5, 0.36, pz + 3.4], { castShadow: true });
+    corridorFlowers.push([92.5, 0.64, pz + 3.4]);
+    physics.addStaticBox([92.5, 0.42, pz + 3.4], [0.95, 0.42, 0.95]);
+    spatial.registerBox(`qilou-pocket-planter-${pIdx}`, 'planter', [92.5, 0.42, pz + 3.4], [1.9, 0.84, 1.9], {
+      hasCollider: true,
+      hardBlocker: true,
+    });
+    seats.registerBenchSeats(`qilou-pocket-bench-${pIdx}`, '街角口袋公园长椅', 92.5, pz, 0.68, Math.PI / 2, 3.4, 2);
+  }
   for (const cy of courtyards) {
     const hw = cy.w * 0.5;
     const hd = cy.d * 0.5;

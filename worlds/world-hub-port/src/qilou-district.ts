@@ -5,6 +5,7 @@ import {
   type SpatialRegistry,
   type StyleUnifier,
 } from '@guanglv/engine-core';
+import type { CitySeatController } from './seat-system';
 
 export interface QilouSignSpec {
   x: number;
@@ -44,6 +45,7 @@ export function buildEastQilouDistrict(
   physics: PhysicsWorld,
   styleUnifier: StyleUnifier,
   spatial: SpatialRegistry,
+  seats: CitySeatController,
   addFramedSign: (
     x: number,
     y: number,
@@ -324,12 +326,24 @@ export function buildEastQilouDistrict(
         ]);
       }
     }
-    for (const ox of [-0.7, 0.7]) {
-      urbanBatcher.addCylinder(0.22, 0.22, 0.42, 8, qilouCreamMat, [
-        sx + ox * cos + 0.95 * sin,
-        0.42,
-        bayMidZ - ox * sin + 0.95 * cos,
-      ]);
+    // 2 ergonomic round wooden stools in front of each Qilou food/tea stall — ALL SITTABLE!
+    const stallSeatName =
+      id === 'laoyoufen' ? '老友粉摊圆凳' : id === 'suanye' ? '酸嘢摊圆凳' : '六堡茶摊圆凳';
+    for (const [sIdx, ox] of [-0.78, 0.78].entries()) {
+      const stX = sx + ox * cos + 1.05 * sin;
+      const stZ = bayMidZ - ox * sin + 1.05 * cos;
+      urbanBatcher.addCylinder(0.28, 0.25, 0.52, 10, qilouCreamMat, [stX, 0.48, stZ]);
+      // Face toward the stall counter: West stall (side=-1, x=139.5) sits at x=140.55 facing -X (+PI/2); East stall faces +X (-PI/2)
+      const facingYaw = side === -1 ? Math.PI / 2 : -Math.PI / 2;
+      seats.registerSeat({
+        id: `qilou-stall-stool-${id}-${sIdx}`,
+        label: stallSeatName,
+        x: stX,
+        z: stZ,
+        seatTopY: 0.74,
+        facingYaw,
+        exitOffsetM: -0.75,
+      });
     }
 
     // Lively tabletop props per specialty stall (batched -> 0 extra Draw Calls!)

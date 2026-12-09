@@ -6,6 +6,7 @@ import {
   type SpatialRegistry,
   type StyleUnifier,
 } from '@guanglv/engine-core';
+import type { CitySeatController } from './seat-system';
 
 export interface WestbankBuildResult {
   windmillHubs: THREE.Object3D[];
@@ -34,6 +35,7 @@ export function buildWestbankCampAndTrack(
   physics: PhysicsWorld,
   styleUnifier: StyleUnifier,
   spatial: SpatialRegistry,
+  seats: CitySeatController,
   addFramedSign: (
     id: string,
     x: number,
@@ -124,54 +126,75 @@ export function buildWestbankCampAndTrack(
     const s = c.scale ?? 1.0;
     const cos = Math.cos(c.yaw);
     const sin = Math.sin(c.yaw);
+    // Exact Three.js Y-axis rotation: world = (cx + lx*cos + lz*sin, ly, cz - lx*sin + lz*cos)
+    const cWorld = (lx: number, ly: number, lz: number): [number, number, number] => [
+      c.x + lx * cos + lz * sin,
+      ly,
+      c.z - lx * sin + lz * cos,
+    ];
 
-    // Wooden deck floor
-    urbanBatcher.addBox(7.2 * s, 0.16, 6.4 * s, mats.woodMat, [c.x, 0.08, c.z], {
+    // Walkable wooden deck floor (top surface y = 0.16m)
+    urbanBatcher.addBox(7.8 * s, 0.16, 6.8 * s, mats.woodMat, [c.x, 0.08, c.z], {
       rotationY: c.yaw,
     });
 
-    // 4 slender steel canopy corner poles + matching colliders
-    const pxOff = 2.9 * s;
-    const pzOff = 2.5 * s;
+    // 4 slender steel canopy corner poles + individual pole colliders (walk right inside!)
+    const pxOff = 3.25 * s;
+    const pzOff = 2.75 * s;
     for (const lx of [-pxOff, pxOff]) {
       for (const lz of [-pzOff, pzOff]) {
-        const wx = c.x + lx * cos - lz * sin;
-        const wz = c.z + lx * sin + lz * cos;
-        urbanBatcher.addCylinder(0.06, 0.07, 3.0, 6, mats.darkMetalMat, [wx, 1.58, wz]);
+        const [wx, , wz] = cWorld(lx, 0, lz);
+        urbanBatcher.addCylinder(0.07, 0.08, 3.25, 6, mats.darkMetalMat, [wx, 1.72, wz]);
+        physics.addStaticCylinder([wx, 1.7, wz], 1.7, 0.16);
+        spatial.registerBox(`${c.id}-pole-${lx.toFixed(1)}-${lz.toFixed(1)}`, 'pavilion', [wx, 1.7, wz], [0.32, 3.4, 0.32], {
+          hasCollider: true,
+          hardBlocker: true,
+        });
       }
     }
     // White pitched glamping sail roof
     urbanBatcher.add(
       roofPyramidGeo,
       canopyWhiteMat,
-      { position: [c.x, 3.68, c.z], rotation: [0, c.yaw, 0], scale: [s, 1, s * 0.88] },
+      { position: [c.x, 3.92, c.z], rotation: [0, c.yaw, 0], scale: [s * 1.06, 1, s * 0.94] },
       { cast: true, receive: true }
     );
 
-    // Cozy camping picnic table & 2 benches inside canopy
-    urbanBatcher.addBox(2.2, 0.12, 1.05, mats.woodMat, [c.x, 0.84, c.z], {
+    // Ergonomic camping picnic table (top y = 0.98m = 0.82m above deck) + table-only collider
+    urbanBatcher.addBox(2.6, 0.12, 1.12, mats.woodMat, [c.x, 0.92, c.z], {
       rotationY: c.yaw,
       castShadow: true,
     });
-    urbanBatcher.addBox(1.8, 0.72, 0.16, mats.darkMetalMat, [c.x, 0.44, c.z], {
-      rotationY: c.yaw,
-    });
-    for (const side of [-0.95, 0.95]) {
-      const bx = c.x - sin * side;
-      const bz = c.z + cos * side;
-      urbanBatcher.addBox(2.0, 0.1, 0.38, mats.woodMat, [bx, 0.52, bz], { rotationY: c.yaw });
+    for (const lx of [-1.0, 1.0]) {
+      urbanBatcher.addBox(0.14, 0.72, 0.88, mats.darkMetalMat, cWorld(lx, 0.52, 0), {
+        rotationY: c.yaw,
+      });
     }
-
-    // Matching collider for canopy core (table + poles envelope)
-    physics.addStaticBox([c.x, 1.2, c.z], [2.4 * s, 1.2, 2.1 * s], c.yaw);
-    spatial.registerBox(c.id, 'pavilion', [c.x, 1.8, c.z], [6.0 * s, 3.6, 5.2 * s], {
+    physics.addStaticBox([c.x, 0.56, c.z], [1.3, 0.42, 0.56], c.yaw);
+    spatial.registerBox(`${c.id}-table`, 'bench', [c.x, 0.56, c.z], [2.6, 0.84, 1.14], {
       hasCollider: true,
       hardBlocker: true,
     });
 
-    // Adjacent glamping A-frame / bell tent offset to the side
-    const tx = c.x + cos * (5.6 * s);
-    const tz = c.z + sin * (5.6 * s);
+    // 2 generous ergonomic picnic benches (seat top y = 0.68m = 0.52m above deck, depth 0.60m) — ALL SITTABLE!
+    for (const side of [-1, 1]) {
+      const bz = side * 1.42;
+      const [bx, , bzz] = cWorld(0, 0, bz);
+      urbanBatcher.addBox(2.6, 0.12, 0.6, mats.woodMat, [bx, 0.62, bzz], {
+        rotationY: c.yaw,
+        castShadow: true,
+      });
+      for (const lx of [-0.95, 0.95]) {
+        urbanBatcher.addBox(0.12, 0.42, 0.46, mats.darkMetalMat, cWorld(lx, 0.36, bz), {
+          rotationY: c.yaw,
+        });
+      }
+      const facingYaw = side === 1 ? c.yaw : c.yaw + Math.PI;
+      seats.registerBenchSeats(`${c.id}-bench-${side}`, '西岸露营天幕野餐座', bx, bzz, 0.68, facingYaw, 2.6, 2);
+    }
+
+    // Adjacent glamping A-frame / bell tent offset cleanly outside canopy
+    const [tx, , tz] = cWorld(6.1 * s, 0, 0);
     if (tx > -304 && tx < -247) {
       urbanBatcher.add(
         tentPrismGeo,
@@ -179,7 +202,7 @@ export function buildWestbankCampAndTrack(
         { position: [tx, 1.18, tz], rotation: [0, c.yaw + 0.3, 0], scale: [s, 1, s] },
         { cast: true, receive: true }
       );
-      urbanBatcher.addBox(1.1, 1.4, 0.12, canopyWhiteMat, [tx - sin * 1.45, 0.72, tz + cos * 1.45], {
+      urbanBatcher.addBox(1.1, 1.4, 0.12, canopyWhiteMat, [tx + Math.sin(c.yaw + 0.3) * 1.45, 0.72, tz + Math.cos(c.yaw + 0.3) * 1.45], {
         rotationY: c.yaw + 0.3,
       });
       physics.addStaticCylinder([tx, 1.0, tz], 1.0, 1.65 * s);
@@ -225,19 +248,17 @@ export function buildWestbankCampAndTrack(
   campfireGlow.position.set(fireX, 0.78, fireZ);
   scene.add(campfireGlow);
 
-  // 4 surrounding wooden log benches around the campfire
+  // 4 surrounding ergonomic wooden log benches around the campfire (seat top y = 0.56m) — ALL SITTABLE!
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    const lx = fireX + Math.cos(a) * 4.4;
-    const lz = fireZ + Math.sin(a) * 4.4;
-    urbanBatcher.addCylinder(0.24, 0.26, 2.3, 8, mats.woodMat, [lx, 0.3, lz], {
+    const lx = fireX + Math.cos(a) * 4.5;
+    const lz = fireZ + Math.sin(a) * 4.5;
+    urbanBatcher.addCylinder(0.28, 0.3, 2.6, 8, mats.woodMat, [lx, 0.3, lz], {
       rotation: [Math.PI / 2, 0, -a],
     });
-    physics.addStaticBox([lx, 0.35, lz], [1.15, 0.35, 0.32], -a + Math.PI / 2);
-    spatial.registerBox(`westbank-logbench-${i}`, 'bench', [lx, 0.35, lz], [1.8, 0.7, 1.8], {
-      hasCollider: true,
-      hardBlocker: true,
-    });
+    // Facing inward toward campfire (fireX - lx, fireZ - lz)
+    const facingYaw = Math.atan2(-(fireX - lx), -(fireZ - lz));
+    seats.registerBenchSeats(`westbank-campfire-log-${i}`, '西岸露营篝火原木座', lx, lz, 0.58, facingYaw, 2.6, 2);
   }
 
   // 3. Flower Meadow Strip + 3 Scenic Rotating Windmills (x ∈ [-302, -252], z ∈ [-118, -86])

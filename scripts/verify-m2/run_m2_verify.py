@@ -409,6 +409,40 @@ def main() -> None:
         page.keyboard.press("KeyF")
         time.sleep(0.35)
 
+        # Test real city-wide sitting system: walk into West Plaza Pergola Lounge -> press F to sit -> capture shot -> press W to stand!
+        page.evaluate("() => window.__guanglvEngine.player.teleport([-47.5, 0.3, 33.4], 0)")
+        time.sleep(0.35)
+        page.keyboard.press("KeyF")
+        time.sleep(0.4)
+        seat_while_sitting = page.evaluate("() => window.__guanglvHubM2.getSeatTelemetry()")
+
+        # Capture close-up proof of player genuinely sitting inside the fixed aligned pergola lounge!
+        pause_engine_raf(page)
+        set_camera_pose(page, {
+            "timeOfDay": "day",
+            "pos": [-52.5, 2.5, 38.0],
+            "lookAt": [-48.0, 1.3, 32.0],
+            "fov": 52.0,
+        })
+        time.sleep(0.15)
+        page.screenshot(path=str(shots_dir / "fix05-pergola-aligned-and-seated.png"))
+
+        # Capture proof of cleared Qilou West Backstreet (no cramped box against CC0 doors!)
+        set_camera_pose(page, {
+            "timeOfDay": "day",
+            "pos": [94.0, 2.4, 24.0],
+            "lookAt": [104.0, 3.2, -16.0],
+            "fov": 54.0,
+        })
+        time.sleep(0.15)
+        page.screenshot(path=str(shots_dir / "fix06-backstreet-cleared-pocket-park.png"))
+        resume_engine_raf(page)
+        time.sleep(0.2)
+
+        page.keyboard.press("KeyW")
+        time.sleep(0.3)
+        seat_after_stand = page.evaluate("() => window.__guanglvHubM2.getSeatTelemetry()")
+
         browser.close()
 
     # Build M0 vs M2 Before/After comparison collage for the key density-upgraded cameras
@@ -468,6 +502,10 @@ def main() -> None:
         "hornReactionsTotal": horn_qilou.get("hornReactionsCount"),
         "interactablesCount": len(interactable_checks),
         "allInteractablesDetected": report["allInteractablesDetected"],
+        "seatsTotal": seat_while_sitting.get("totalSeats"),
+        "satSuccessfully": seat_while_sitting.get("isSeated"),
+        "seatedLabel": seat_while_sitting.get("activeSeatLabel"),
+        "stoodUpSuccessfully": not seat_after_stand.get("isSeated"),
         "pageErrors": len(page_errors),
         "asset404s": len(asset_404s),
     }, indent=2, ensure_ascii=False))

@@ -47,6 +47,11 @@ import {
 } from './plaza-sky-enrichment';
 import { buildEastQilouDistrict, type QilouDistrictResult } from './qilou-district';
 import {
+  createCitySeatSystem,
+  type CitySeatController,
+  type SeatSystemTelemetry,
+} from './seat-system';
+import {
   buildWestbankCampAndTrack,
   type WestbankBuildResult,
 } from './westbank-camp-track';
@@ -64,6 +69,9 @@ export interface HubM2Diagnostics {
   parkedCarsCount: number;
   getNpcTelemetry: () => NpcCrowdTelemetry;
   triggerHornTest: (origin?: [number, number, number]) => number;
+  getSeatTelemetry: () => SeatSystemTelemetry;
+  sitAtNearest: () => boolean;
+  standUp: () => void;
 }
 
 declare global {
@@ -193,6 +201,7 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
   private instancedBeaconMeta: Array<{ x: number; baseY: number; z: number; phase: number }> = [];
   private readonly beaconDummy = new THREE.Object3D();
   private npcCrowd: NpcCrowdController | null = null;
+  private seatSystem: CitySeatController | null = null;
   private aiCruisers: AiCruiserAgent[] = [];
   private cloudsMesh: THREE.Object3D | null = null;
   private updateFlagsFn: ((elapsedSec: number) => void) | null = null;
@@ -224,6 +233,8 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
     this.portals = [];
     this.npcCrowd?.dispose();
     this.npcCrowd = null;
+    this.seatSystem?.dispose();
+    this.seatSystem = createCitySeatSystem();
     this.aiCruisers = [];
     this.extraBeacons = [];
     this.instancedBeacons = null;
@@ -805,6 +816,7 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
       physics,
       styleUnifier,
       spatial,
+      this.seatSystem,
       (x, y, z, w, h, yaw, title, sub, bgHex, withPoles = false) => {
         addFramedSign(
           `qilou-sign-${x}-${z}`,
@@ -1016,6 +1028,7 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
       physics,
       styleUnifier,
       spatial,
+      this.seatSystem,
       addTextFramedSign,
       {
         plazaWarmMat,
@@ -1035,6 +1048,7 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
       physics,
       styleUnifier,
       spatial,
+      this.seatSystem,
       addTextFramedSign,
       {
         plazaWarmMat,
@@ -1054,6 +1068,7 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
       physics,
       styleUnifier,
       spatial,
+      this.seatSystem,
       addTextFramedSign,
       {
         plazaWarmMat,
@@ -1104,31 +1119,37 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
     const addBenchAndBin = (id: string, x: number, z: number, yaw: number) => {
       const cos = Math.cos(yaw);
       const sin = Math.sin(yaw);
-      urbanBatcher.addBox(2.2, 0.14, 0.68, woodMat, [x, 0.55, z], { rotationY: yaw, castShadow: true });
-      urbanBatcher.addBox(2.2, 0.52, 0.12, woodMat, [x - sin * 0.28, 0.88, z - cos * 0.28], {
+      // Ergonomic full-size city bench (2.45m wide x 0.70m deep, seat top y = 0.64m) — ALL SITTABLE!
+      urbanBatcher.addBox(2.45, 0.14, 0.7, woodMat, [x, 0.57, z], { rotationY: yaw, castShadow: true });
+      urbanBatcher.addBox(2.45, 0.52, 0.12, woodMat, [x - sin * 0.31, 0.9, z - cos * 0.31], {
         rotationY: yaw,
         castShadow: true,
       });
-      for (const leg of [-0.85, 0.85]) {
+      for (const leg of [-0.95, 0.95]) {
         urbanBatcher.addBox(0.14, 0.52, 0.62, darkMetalMat, [x + cos * leg, 0.28, z - sin * leg], {
           rotationY: yaw,
         });
       }
-      const bx = x + cos * 1.65;
-      const bz = z - sin * 1.65;
+      const bx = x + cos * 1.75;
+      const bz = z - sin * 1.75;
       urbanBatcher.addBox(0.75, 0.92, 0.46, tealMat, [bx, 0.5, bz], { rotationY: yaw, castShadow: true });
       urbanBatcher.addBox(0.8, 0.1, 0.5, darkMetalMat, [bx, 0.98, bz], { rotationY: yaw });
 
-      // Unified bench + trash bin collider!
+      // Collider on trash bin + backrest spine so players can approach closely from front & sit cleanly!
+      physics.addStaticBox([bx, 0.52, bz], [0.42, 0.52, 0.28], yaw);
+      physics.addStaticBox([x - sin * 0.31, 0.58, z - cos * 0.31], [1.22, 0.58, 0.12], yaw);
       const cx = x + cos * 0.45;
       const cz = z - sin * 0.45;
-      physics.addStaticBox([cx, 0.55, cz], [1.65, 0.55, 0.45], yaw);
-      const sx = Math.abs(cos) * 3.3 + Math.abs(sin) * 0.9;
-      const sz = Math.abs(sin) * 3.3 + Math.abs(cos) * 0.9;
+      const sx = Math.abs(cos) * 3.5 + Math.abs(sin) * 0.9;
+      const sz = Math.abs(sin) * 3.5 + Math.abs(cos) * 0.9;
       spatial.registerBox(id, 'bench', [cx, 0.55, cz], [sx, 1.1, sz], {
         hasCollider: true,
         hardBlocker: true,
       });
+
+      const seatLabel =
+        x < -120 ? '邕江观景木栈道长椅' : x > 120 ? '三街两巷骑楼街长椅' : '总部广场休憩长椅';
+      this.seatSystem?.registerBenchSeats(id, seatLabel, x, z, 0.64, yaw + Math.PI, 2.45, 2);
     };
 
     const trafficLights: Array<[number, number, number, 'ns' | 'ew']> = [
@@ -1831,6 +1852,16 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
             (ctx.getActiveActorPosition ? ctx.getActiveActorPosition() : ctx.player.getPosition());
           return this.npcCrowd?.triggerHornAt(pos) ?? 0;
         },
+        getSeatTelemetry: () =>
+          this.seatSystem?.getTelemetry() ?? {
+            totalSeats: 0,
+            isSeated: false,
+            activeSeatId: null,
+            activeSeatLabel: null,
+            sitActionsCount: 0,
+          },
+        sitAtNearest: () => this.seatSystem?.sitAtNearest() ?? false,
+        standUp: () => this.seatSystem?.standUp(),
       };
     }
     if (!auditReport.passed) {
@@ -1909,6 +1940,13 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
     const activePos = ctx.getActiveActorPosition ? ctx.getActiveActorPosition() : ctx.player.getPosition();
     updateAiTrafficFleet(this.aiCruisers, dt, activePos, this.ewRedActive, this.nsRedActive);
     this.npcCrowd?.update(dt, this.elapsed, activePos);
+
+    // Check if local player is currently on-foot (not inside a vehicle) so sitting activates seamlessly
+    const engMode =
+      typeof window !== 'undefined'
+        ? (window as unknown as { __guanglvEngine?: { controlMode?: string } }).__guanglvEngine?.controlMode
+        : 'on-foot';
+    this.seatSystem?.update(dt, ctx.player, engMode !== 'driving');
   }
 
   public unmount(): void {
@@ -1920,6 +1958,8 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
     }
     this.npcCrowd?.dispose();
     this.npcCrowd = null;
+    this.seatSystem?.dispose();
+    this.seatSystem = null;
     if (typeof window !== 'undefined') {
       delete window.__guanglvHubM2;
     }
