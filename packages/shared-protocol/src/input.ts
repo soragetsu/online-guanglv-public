@@ -38,12 +38,21 @@ export interface NearbyVehicleHint {
   distanceM: number;
 }
 
+export interface NearbyInteractableHint {
+  id: string;
+  kind: 'exhibition-pillar' | 'landmark';
+  label: string;
+  sublabel?: string;
+  distanceM: number;
+}
+
 export interface VehicleTelemetry {
   mode: ControlMode;
   activeVehicleId: string | null;
   activeVehicleName: string | null;
   activeVehicleKind: VehicleKind | null;
   nearbyVehicle: NearbyVehicleHint | null;
+  nearbyInteractable: NearbyInteractableHint | null;
   speedKmh: number;
   gear: 'P' | 'R' | 'N' | 'D' | 'W';
   rpmNormalized: number;

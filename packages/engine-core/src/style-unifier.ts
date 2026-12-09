@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GUANGLV_PALETTE, PALETTE_SWATCH_HEX } from './palette';
+import { createGradientSkyDome } from './procedural-textures';
 
 export interface ToonMaterialOptions {
   emissive?: number;
@@ -30,6 +31,7 @@ export interface AtmosphereOptions {
   sunIntensity?: number;
   hemiIntensity?: number;
   shadowBounds?: number;
+  useSkyDome?: boolean;
 }
 
 const SHARED_MATERIAL_TAG = '__guanglvSharedMat';
@@ -37,12 +39,13 @@ const SHARED_MATERIAL_TAG = '__guanglvSharedMat';
 /**
  * StyleUnifier:
  * Enforces the unified Guanglv Low-Poly + 3-band Cel/Toon aesthetic.
- * Pre-compiles & caches shared MeshToonMaterial instances so switching worlds
- * causes zero shader recompilation hitches.
+ * Pre-compiles & caches shared MeshToonMaterial instances (both solid & textured by map UUID)
+ * so switching worlds causes zero shader recompilation hitches and enables static geometry batching.
  */
 export class StyleUnifier {
   private readonly gradientMap: THREE.DataTexture;
   private readonly materialCache = new Map<string, THREE.MeshToonMaterial>();
+  private readonly texturedMaterialCache = new Map<string, THREE.MeshToonMaterial>();
   private readonly outlineMaterial: THREE.MeshBasicMaterial;
   private readonly tmpColor = new THREE.Color();
   private readonly swatchColors: THREE.Color[];
@@ -162,14 +165,20 @@ export class StyleUnifier {
           baseColor.lerp(nearest, paletteBlend);
         }
 
-        // Preserve textured materials while still upgrading them to Toon shading.
+        // Preserve textured materials while caching by texture UUID for optimal batching!
         const map = 'map' in sourceMat ? (sourceMat as THREE.MeshStandardMaterial).map : null;
         if (map) {
-          const toonTexMat = new THREE.MeshToonMaterial({
-            color: baseColor,
-            map,
-            gradientMap: this.gradientMap,
-          });
+          const texKey = `${map.uuid}|${baseColor.getHexString()}`;
+          let toonTexMat = this.texturedMaterialCache.get(texKey);
+          if (!toonTexMat) {
+            toonTexMat = new THREE.MeshToonMaterial({
+              color: baseColor,
+              map,
+              gradientMap: this.gradientMap,
+            });
+            (toonTexMat as unknown as Record<string, boolean>)[SHARED_MATERIAL_TAG] = true;
+            this.texturedMaterialCache.set(texKey, toonTexMat);
+          }
           obj.material = toonTexMat;
         } else {
           obj.material = this.getToonMaterial(baseColor.getHex());
@@ -210,30 +219,36 @@ export class StyleUnifier {
     scene.background = new THREE.Color(skyColor);
     scene.fog = new THREE.Fog(fogColor, fogNear, fogFar);
 
+    if (options.useSkyDome !== false) {
+      scene.add(createGradientSkyDome());
+    }
+
+    // Warm sunlit key vs cool sky-blue hemisphere fill for vibrant subtropical depth
     const hemi = new THREE.HemisphereLight(
-      GUANGLV_PALETTE.hemiSky,
-      GUANGLV_PALETTE.hemiGround,
-      options.hemiIntensity ?? 1.05
+      0xc7e8ff,
+      0x6b8e78,
+      options.hemiIntensity ?? 1.02
     );
-    hemi.position.set(0, 120, 0);
+    hemi.position.set(0, 140, 0);
     scene.add(hemi);
 
     const sun = new THREE.DirectionalLight(
-      GUANGLV_PALETTE.sunLight,
-      options.sunIntensity ?? 1.55
+      0xfff1d6,
+      options.sunIntensity ?? 1.65
     );
-    const [sx, sy, sz] = options.sunPosition ?? [95, 145, 75];
+    const [sx, sy, sz] = options.sunPosition ?? [125, 195, 105];
     sun.position.set(sx, sy, sz);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.near = 10;
-    sun.shadow.camera.far = Math.max(420, (options.shadowBounds ?? 160) * 3.2);
+    sun.shadow.camera.far = Math.max(460, (options.shadowBounds ?? 160) * 3.2);
     const shadowBounds = options.shadowBounds ?? 160;
     sun.shadow.camera.left = -shadowBounds;
     sun.shadow.camera.right = shadowBounds;
     sun.shadow.camera.top = shadowBounds;
     sun.shadow.camera.bottom = -shadowBounds;
-    sun.shadow.bias = -0.0005;
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.04;
     scene.add(sun);
   }
 
@@ -288,6 +303,10 @@ export class StyleUnifier {
       mat.dispose();
     }
     this.materialCache.clear();
+    for (const mat of this.texturedMaterialCache.values()) {
+      mat.dispose();
+    }
+    this.texturedMaterialCache.clear();
     this.outlineMaterial.dispose();
     this.gradientMap.dispose();
   }

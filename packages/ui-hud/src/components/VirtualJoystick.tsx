@@ -24,7 +24,11 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
   );
 
   const isOnFoot = telemetry.mode === 'on-foot';
-  const canInteract = !inTunnel && (telemetry.mode === 'driving' || Boolean(telemetry.nearbyVehicle));
+  const canInteract =
+    !inTunnel &&
+    (telemetry.mode === 'driving' ||
+      Boolean(telemetry.nearbyVehicle) ||
+      Boolean(telemetry.nearbyInteractable));
 
   const baseRef = useRef<HTMLDivElement | null>(null);
   const activePointerId = useRef<number | null>(null);
@@ -118,7 +122,7 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
             onClick={onToggleInteract}
             className="flex h-13 w-13 touch-none items-center justify-center rounded-full border-2 border-amber-200 bg-amber-400 text-xs font-black text-slate-950 shadow-lg active:scale-95"
           >
-            {isOnFoot ? '上车' : '下车'}
+            {isOnFoot ? (telemetry.nearbyInteractable ? '打卡' : '上车') : '下车'}
           </button>
         )}
 

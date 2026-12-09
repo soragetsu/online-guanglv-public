@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type {
   InputState,
@@ -7,6 +8,7 @@ import type {
   VehicleTelemetry,
 } from '@guanglv/shared-protocol';
 import { AssetKit, CC0_ASSETS } from './asset-kit';
+import type { CameraOrbitState } from './input-manager';
 import { GUANGLV_PALETTE } from './palette';
 import { PhysicsWorld } from './physics';
 import { StyleUnifier } from './style-unifier';
@@ -147,7 +149,9 @@ const VEHICLE_PRESETS: Record<VehicleKind, VehiclePresetSpec> = {
   },
 };
 
-function createNanningPlateTexture(): THREE.CanvasTexture {
+let sharedPlateTex: THREE.CanvasTexture | null = null;
+function getNanningPlateTexture(): THREE.CanvasTexture {
+  if (sharedPlateTex) return sharedPlateTex;
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 128;
@@ -167,7 +171,50 @@ function createNanningPlateTexture(): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
+  sharedPlateTex = tex;
   return tex;
+}
+
+let sharedVehShadowTex: THREE.CanvasTexture | null = null;
+function getVehicleContactShadowTexture(): THREE.CanvasTexture {
+  if (sharedVehShadowTex) return sharedVehShadowTex;
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createRadialGradient(64, 64, 14, 64, 64, 62);
+    grad.addColorStop(0, 'rgba(15, 23, 42, 0.50)');
+    grad.addColorStop(0.6, 'rgba(15, 23, 42, 0.24)');
+    grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  sharedVehShadowTex = tex;
+  return tex;
+}
+
+function addMergedParts(
+  parent: THREE.Object3D,
+  material: THREE.Material,
+  parts: THREE.BufferGeometry[],
+  castShadow = true
+): THREE.Mesh | null {
+  if (parts.length === 0) return null;
+  const nonIndexed = parts.map((g) => (g.index ? g.toNonIndexed() : g));
+  const merged = mergeGeometries(nonIndexed, false);
+  for (const g of parts) g.dispose();
+  for (const g of nonIndexed) {
+    if (!parts.includes(g)) g.dispose();
+  }
+  if (!merged) return null;
+  const mesh = new THREE.Mesh(merged, material);
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
 }
 
 /**
@@ -214,7 +261,9 @@ export class VehicleActor {
   // Chase camera smoothing vectors
   private readonly camCurrentPos = new THREE.Vector3(0, 6, 12);
   private readonly camCurrentLook = new THREE.Vector3(0, 1.5, 0);
+  private camCurrentDist = 9.0;
   private cameraSnapped = false;
+  private hornHandler: ((kind: VehicleKind, freqs: number[]) => void) | null = null;
 
   constructor(private readonly unifier: StyleUnifier, config: VehicleConfig = {}) {
     this.kind = config.kind ?? 'suv';
@@ -227,10 +276,25 @@ export class VehicleActor {
     this.maxReverseSpeed = config.maxReverseSpeed ?? this.spec.maxReverseSpeed;
     this.acceleration = config.acceleration ?? this.spec.acceleration;
     this.turnRate = config.turnRate ?? this.spec.turnRate;
+    this.camCurrentDist = this.spec.cameraDist;
 
     this.root.name = `vehicle-${this.id}`;
     this.root.add(this.chassisGroup);
     this.chassisGroup.add(this.visualHolder);
+
+    // Soft blob contact shadow grounding every vehicle cleanly
+    const shadowMat = new THREE.MeshBasicMaterial({
+      map: getVehicleContactShadowTexture(),
+      transparent: true,
+      depthWrite: false,
+    });
+    const shadowW = this.spec.halfExtents[0] * 2.5;
+    const shadowL = this.spec.halfExtents[2] * 2.45;
+    const contactShadow = new THREE.Mesh(new THREE.PlaneGeometry(shadowW, shadowL), shadowMat);
+    contactShadow.rotation.x = -Math.PI / 2;
+    contactShadow.position.y = 0.04;
+    contactShadow.renderOrder = 2;
+    this.root.add(contactShadow);
 
     this.riderMount.position.set(...this.spec.riderOffset);
     this.chassisGroup.add(this.riderMount);
@@ -285,6 +349,7 @@ export class VehicleActor {
     this.hornWaveRing = new THREE.Mesh(ringGeo, ringMat);
     this.hornWaveRing.rotation.x = -Math.PI / 2;
     this.hornWaveRing.position.set(0, 0.35, this.spec.headlightZ * 0.7);
+    this.hornWaveRing.visible = false;
     this.root.add(this.hornWaveRing);
   }
 
@@ -303,15 +368,73 @@ export class VehicleActor {
     this.visualHolder.clear();
     this.wheels.length = 0;
     this.frontWheelPivots.length = 0;
-    this.visualHolder.add(inst.root);
 
-    // Hook into Kenney GLB wheel nodes for real spinning animation!
+    // Batch all static non-wheel body meshes of the Kenney GLB by material to slash Draw Calls!
+    inst.root.updateMatrixWorld(true);
+    const bodyBuckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
+    const wheelNodes: THREE.Object3D[] = [];
+    const staticMeshesToRemove: THREE.Mesh[] = [];
+
     inst.root.traverse((obj) => {
       const n = obj.name.toLowerCase();
       if (n.includes('wheel')) {
-        this.wheels.push(obj);
+        wheelNodes.push(obj);
       }
     });
+
+    const isInsideWheel = (obj: THREE.Object3D): boolean => {
+      let cur: THREE.Object3D | null = obj;
+      while (cur) {
+        if (wheelNodes.includes(cur)) return true;
+        cur = cur.parent;
+      }
+      return false;
+    };
+
+    inst.root.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh) || isInsideWheel(obj)) return;
+      const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+      if (!mat || !obj.geometry) return;
+      const geo = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
+      geo.applyMatrix4(obj.matrixWorld);
+      if (!geo.attributes.normal) geo.computeVertexNormals();
+      if (!geo.attributes.uv) {
+        geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
+      }
+      for (const k of Object.keys(geo.attributes)) {
+        if (k !== 'position' && k !== 'normal' && k !== 'uv') geo.deleteAttribute(k);
+      }
+      const list = bodyBuckets.get(mat);
+      if (list) list.push(geo);
+      else bodyBuckets.set(mat, [geo]);
+      staticMeshesToRemove.push(obj);
+    });
+
+    // Replace individual body sub-meshes with 1 merged body mesh per material while keeping spinning wheels!
+    if (staticMeshesToRemove.length > 1) {
+      for (const m of staticMeshesToRemove) {
+        m.parent?.remove(m);
+      }
+      for (const [mat, geos] of bodyBuckets.entries()) {
+        const merged = mergeGeometries(geos, false);
+        for (const g of geos) g.dispose();
+        if (merged) {
+          const mesh = new THREE.Mesh(merged, mat);
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          this.visualHolder.add(mesh);
+        }
+      }
+    } else {
+      for (const geos of bodyBuckets.values()) {
+        for (const g of geos) g.dispose();
+      }
+    }
+
+    this.visualHolder.add(inst.root);
+    for (const w of wheelNodes) {
+      this.wheels.push(w);
+    }
   }
 
   private buildNanningEscooter(bodyColor: number, accentColor: number): void {
@@ -322,112 +445,79 @@ export class VehicleActor {
     const chromeMat = this.unifier.getToonMaterial(0xe2e8f0);
     const seatMat = this.unifier.getToonMaterial(0x78350f);
 
-    // Step-through footboard deck
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.92), darkMat);
-    deck.position.set(0, 0.34, 0.02);
-    deck.castShadow = true;
-    this.visualHolder.add(deck);
+    // 1. Merged painted body shell (rear fairing + slanted front shield + basket accent) -> 1 DC!
+    const rearShellGeo = new THREE.BoxGeometry(0.5, 0.44, 0.82);
+    rearShellGeo.translate(0, 0.56, 0.44);
+    const frontShieldGeo = new THREE.BoxGeometry(0.48, 0.72, 0.24);
+    frontShieldGeo.rotateX(0.16);
+    frontShieldGeo.translate(0, 0.72, -0.56);
+    addMergedParts(this.visualHolder, bodyMat, [rearShellGeo, frontShieldGeo], true);
 
-    // Rear curved body housing
-    const rearShell = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.44, 0.82), bodyMat);
-    rearShell.position.set(0, 0.56, 0.44);
-    rearShell.castShadow = true;
-    this.unifier.attachOutline(rearShell, 1.035);
-    this.visualHolder.add(rearShell);
+    // 2. Merged dark chassis (footboard deck + both tires + seat) -> 1 DC!
+    const deckGeo = new THREE.BoxGeometry(0.46, 0.14, 0.92);
+    deckGeo.translate(0, 0.34, 0.02);
+    const seatGeo = new THREE.BoxGeometry(0.42, 0.14, 0.68);
+    seatGeo.translate(0, 0.84, 0.38);
+    const darkGeos: THREE.BufferGeometry[] = [deckGeo, seatGeo];
+    const creamGeos: THREE.BufferGeometry[] = [];
+    for (const wz of [-0.66, 0.56]) {
+      const tireGeo = new THREE.CylinderGeometry(0.26, 0.26, 0.14, 12);
+      tireGeo.rotateZ(Math.PI / 2);
+      tireGeo.translate(0, 0.26, wz);
+      darkGeos.push(tireGeo);
+      const rimGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.16, 8);
+      rimGeo.rotateZ(Math.PI / 2);
+      rimGeo.translate(0, 0.26, wz);
+      creamGeos.push(rimGeo);
+    }
+    addMergedParts(this.visualHolder, darkMat, darkGeos, true);
 
-    // Plush brown leather seat
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.68), seatMat);
-    seat.position.set(0, 0.84, 0.38);
-    seat.castShadow = true;
-    this.visualHolder.add(seat);
+    // 3. Cute rear trunk + headlamp + wheel rims merged into 1 crisp light-ivory mesh -> 1 DC!
+    const trunkGeo = new THREE.BoxGeometry(0.44, 0.34, 0.38);
+    trunkGeo.translate(0, 0.94, 0.88);
+    const headlampGeo = new THREE.CylinderGeometry(0.11, 0.12, 0.14, 10);
+    headlampGeo.rotateX(Math.PI / 2);
+    headlampGeo.translate(0, 1.2, -0.72);
+    creamGeos.push(trunkGeo, headlampGeo);
+    addMergedParts(this.visualHolder, creamMat, creamGeos, true);
 
-    // Cute rear storage box (外卖/买菜尾箱)
-    const trunk = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.34, 0.38), creamMat);
-    trunk.position.set(0, 0.94, 0.88);
-    trunk.castShadow = true;
-    this.visualHolder.add(trunk);
+    // 4. Steering column + handlebars + basket + mirrors (only 2 DCs inside steerPivot!)
+    const steerPivot = new THREE.Group();
+    steerPivot.position.set(0, 0.98, -0.58);
 
-    // Iconic Nanning Green E-Bike Plate (桂A·绿城)
-    const plateTex = createNanningPlateTexture();
+    const stemGeo = new THREE.CylinderGeometry(0.05, 0.06, 0.32, 8);
+    stemGeo.translate(0, 0.14, 0);
+    const handleBarGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.74, 8);
+    handleBarGeo.rotateZ(Math.PI / 2);
+    handleBarGeo.translate(0, 0.28, 0);
+    const pivotChrome: THREE.BufferGeometry[] = [stemGeo, handleBarGeo];
+    for (const sx of [-0.28, 0.28]) {
+      const stalkGeo = new THREE.CylinderGeometry(0.015, 0.015, 0.18, 6);
+      stalkGeo.translate(sx, 0.37, 0);
+      const mirrorGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.03, 8);
+      mirrorGeo.rotateX(Math.PI / 2);
+      mirrorGeo.translate(sx, 0.45, 0);
+      pivotChrome.push(stalkGeo, mirrorGeo);
+    }
+    addMergedParts(steerPivot, chromeMat, pivotChrome, false);
+
+    const basket = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.24, 0.26), accentMat);
+    basket.position.set(0, 0.02, -0.24);
+    basket.castShadow = true;
+    steerPivot.add(basket);
+
+    this.visualHolder.add(steerPivot);
+    this.frontWheelPivots.push(steerPivot);
+
+    // 5. Iconic Nanning Green E-Bike Plate (桂A·绿城) sharing one cached texture
+    const plateTex = getNanningPlateTexture();
     const plate = new THREE.Mesh(
       new THREE.PlaneGeometry(0.28, 0.14),
       new THREE.MeshBasicMaterial({ map: plateTex, side: THREE.DoubleSide })
     );
     plate.position.set(0, 0.56, 0.88);
     this.visualHolder.add(plate);
-
-    // Front leg shield fairing
-    const frontShield = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.72, 0.24), bodyMat);
-    frontShield.position.set(0, 0.72, -0.56);
-    frontShield.rotation.x = 0.16;
-    frontShield.castShadow = true;
-    this.unifier.attachOutline(frontShield, 1.035);
-    this.visualHolder.add(frontShield);
-
-    // Steering column + handlebars + basket
-    const steerPivot = new THREE.Group();
-    steerPivot.position.set(0, 0.98, -0.58);
-
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.32, 8), chromeMat);
-    stem.position.set(0, 0.14, 0);
-    steerPivot.add(stem);
-
-    const handleBar = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.74, 8), darkMat);
-    handleBar.rotation.z = Math.PI / 2;
-    handleBar.position.set(0, 0.28, 0);
-    steerPivot.add(handleBar);
-
-    // Round retro LED headlight
-    const headlamp = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.11, 0.12, 0.14, 12),
-      new THREE.MeshBasicMaterial({ color: 0xfffbeb })
-    );
-    headlamp.rotation.x = Math.PI / 2;
-    headlamp.position.set(0, 0.22, -0.14);
-    steerPivot.add(headlamp);
-
-    // Front wire shopping basket
-    const basket = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.24, 0.26), accentMat);
-    basket.position.set(0, 0.02, -0.24);
-    basket.castShadow = true;
-    steerPivot.add(basket);
-
-    // Side mirrors
-    for (const sx of [-0.28, 0.28]) {
-      const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.18, 6), chromeMat);
-      stalk.position.set(sx, 0.37, 0);
-      steerPivot.add(stalk);
-      const mirror = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 10), chromeMat);
-      mirror.rotation.x = Math.PI / 2;
-      mirror.position.set(sx, 0.45, 0);
-      steerPivot.add(mirror);
-    }
-
-    this.visualHolder.add(steerPivot);
-    this.frontWheelPivots.push(steerPivot);
-
-    // Front & Rear scooter wheels
-    for (const wz of [-0.66, 0.56]) {
-      const wheelGroup = new THREE.Group();
-      wheelGroup.position.set(0, 0.26, wz);
-      const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.14, 14), darkMat);
-      tire.rotation.z = Math.PI / 2;
-      tire.castShadow = true;
-      wheelGroup.add(tire);
-      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.16, 8), chromeMat);
-      rim.rotation.z = Math.PI / 2;
-      wheelGroup.add(rim);
-      this.visualHolder.add(wheelGroup);
-      this.wheels.push(wheelGroup);
-    }
-
-    // Taillight
-    const tail = new THREE.Mesh(
-      new THREE.BoxGeometry(0.22, 0.1, 0.06),
-      new THREE.MeshBasicMaterial({ color: 0xef4444 })
-    );
-    tail.position.set(0, 0.72, 0.87);
-    this.visualHolder.add(tail);
+    void seatMat;
   }
 
   private buildFallbackCar(bodyColor: number, accentColor: number): void {
@@ -715,15 +805,29 @@ export class VehicleActor {
       this.hornWaveTimer = Math.max(0, this.hornWaveTimer - dt);
       const t = 1 - this.hornWaveTimer / 0.55;
       const scale = 1 + t * 5.0;
+      this.hornWaveRing.visible = true;
       this.hornWaveRing.scale.setScalar(scale);
       (this.hornWaveRing.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.85;
     } else {
+      this.hornWaveRing.visible = false;
       (this.hornWaveRing.material as THREE.MeshBasicMaterial).opacity = 0;
     }
   }
 
+  public setHornHandler(handler: ((kind: VehicleKind, freqs: number[]) => void) | null): void {
+    this.hornHandler = handler;
+  }
+
+  public getForwardSpeed(): number {
+    return this.forwardSpeed;
+  }
+
   public triggerHorn(): void {
     this.hornWaveTimer = 0.55;
+    if (this.hornHandler) {
+      this.hornHandler(this.kind, this.spec.hornFreqs);
+      return;
+    }
     try {
       if (typeof window === 'undefined') return;
       const AudioCtor =
@@ -758,29 +862,89 @@ export class VehicleActor {
   public updateChaseCamera(
     camera: THREE.PerspectiveCamera,
     dt: number,
-    orbit: { yaw: number; pitch: number },
-    inTunnel: boolean
+    cameraState: CameraOrbitState,
+    inTunnel: boolean,
+    physics?: PhysicsWorld | null
   ): void {
-    const baseDist = inTunnel ? Math.min(8.2, this.spec.cameraDist) : this.spec.cameraDist;
-    const baseHeight = inTunnel ? 3.2 : this.spec.cameraHeight;
     const speedRatio = Math.min(1, Math.abs(this.forwardSpeed) / this.boostSpeed);
-    const dynamicDist = baseDist + speedRatio * (inTunnel ? 0.6 : 2.2);
 
-    const totalYaw = this.yaw + orbit.yaw;
-    const backX = Math.sin(totalYaw);
-    const backZ = Math.cos(totalYaw);
+    if (inTunnel) {
+      const baseDist = Math.min(8.2, this.spec.cameraDist) + speedRatio * 0.6;
+      const backX = Math.sin(this.yaw);
+      const backZ = Math.cos(this.yaw);
+      const desiredPos = new THREE.Vector3(
+        this.root.position.x + backX * baseDist,
+        this.root.position.y + 3.2,
+        this.root.position.z + backZ * baseDist
+      );
+      const desiredLook = new THREE.Vector3(
+        this.root.position.x - Math.sin(this.yaw) * 16,
+        this.root.position.y + 1.5,
+        this.root.position.z - Math.cos(this.yaw) * 16
+      );
+      if (!this.cameraSnapped) {
+        this.camCurrentPos.copy(desiredPos);
+        this.camCurrentLook.copy(desiredLook);
+        this.cameraSnapped = true;
+      } else {
+        this.camCurrentPos.lerp(desiredPos, 1 - Math.exp(-12 * dt));
+        this.camCurrentLook.lerp(desiredLook, 1 - Math.exp(-11 * dt));
+      }
+      camera.position.copy(this.camCurrentPos);
+      camera.lookAt(this.camCurrentLook);
+      if (Math.abs(camera.fov - 64) > 0.05) {
+        camera.fov += (64 - camera.fov) * Math.min(1, dt * 6);
+        camera.updateProjectionMatrix();
+      }
+      return;
+    }
+
+    // Spherical free-look orbit around driving vehicle + wheel zoom + Rapier3D anti-clipping raycast
+    const yaw = cameraState.yaw;
+    const pitch = cameraState.pitch;
+    const targetDist = (this.spec.cameraDist + speedRatio * 2.0) * cameraState.zoom;
+
+    const pivotX = this.root.position.x;
+    const pivotY = this.root.position.y + 1.65;
+    const pivotZ = this.root.position.z;
+
+    const cosP = Math.cos(pitch);
+    const sinP = Math.sin(pitch);
+    const dirX = Math.sin(yaw) * cosP;
+    const dirY = sinP;
+    const dirZ = Math.cos(yaw) * cosP;
+
+    let allowedDist = targetDist;
+    if (physics) {
+      const rawTarget: Vec3Tuple = [
+        pivotX + dirX * targetDist,
+        pivotY + dirY * targetDist,
+        pivotZ + dirZ * targetDist,
+      ];
+      const hitDist = physics.castCameraRay([pivotX, pivotY, pivotZ], rawTarget, this.body);
+      if (hitDist !== null) {
+        allowedDist = Math.max(2.2, hitDist - 0.45);
+      }
+    }
+
+    if (!this.cameraSnapped) {
+      this.camCurrentDist = allowedDist;
+    } else if (allowedDist < this.camCurrentDist) {
+      this.camCurrentDist += (allowedDist - this.camCurrentDist) * Math.min(1, dt * 26);
+    } else {
+      this.camCurrentDist += (allowedDist - this.camCurrentDist) * (1 - Math.exp(-7 * dt));
+    }
 
     const desiredPos = new THREE.Vector3(
-      this.root.position.x + backX * dynamicDist,
-      this.root.position.y + baseHeight + orbit.pitch * 5.0,
-      this.root.position.z + backZ * dynamicDist
+      pivotX + dirX * this.camCurrentDist,
+      Math.max(this.root.position.y + 0.65, pivotY + dirY * this.camCurrentDist + 0.6),
+      pivotZ + dirZ * this.camCurrentDist
     );
 
-    const lookAhead = inTunnel ? 16 : 6.0;
     const desiredLook = new THREE.Vector3(
-      this.root.position.x - Math.sin(this.yaw) * lookAhead,
-      this.root.position.y + (inTunnel ? 1.5 : 1.65),
-      this.root.position.z - Math.cos(this.yaw) * lookAhead
+      pivotX - Math.sin(yaw) * 4.5,
+      pivotY + 0.35 - sinP * 1.1,
+      pivotZ - Math.cos(yaw) * 4.5
     );
 
     if (!this.cameraSnapped) {
@@ -788,8 +952,8 @@ export class VehicleActor {
       this.camCurrentLook.copy(desiredLook);
       this.cameraSnapped = true;
     } else {
-      const posSmooth = 1 - Math.exp(-(inTunnel ? 12 : 7.5) * dt);
-      const lookSmooth = 1 - Math.exp(-11 * dt);
+      const posSmooth = 1 - Math.exp(-13 * dt);
+      const lookSmooth = 1 - Math.exp(-15 * dt);
       this.camCurrentPos.lerp(desiredPos, posSmooth);
       this.camCurrentLook.lerp(desiredLook, lookSmooth);
     }
@@ -797,7 +961,7 @@ export class VehicleActor {
     camera.position.copy(this.camCurrentPos);
     camera.lookAt(this.camCurrentLook);
 
-    const targetFov = inTunnel ? 64 : 56 + speedRatio * 13;
+    const targetFov = 56 + speedRatio * 13;
     if (Math.abs(camera.fov - targetFov) > 0.05) {
       camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6);
       camera.updateProjectionMatrix();
@@ -828,6 +992,7 @@ export class VehicleActor {
       activeVehicleName: this.displayName,
       activeVehicleKind: this.kind,
       nearbyVehicle: null,
+      nearbyInteractable: null,
       speedKmh,
       gear,
       rpmNormalized: Math.min(1, Math.abs(this.forwardSpeed) / this.boostSpeed),

@@ -9,10 +9,40 @@ export interface AutopilotOverride {
   boost?: boolean;
 }
 
+export interface CameraOrbitState {
+  /** Unbounded world-space horizontal camera yaw in radians (0 looks toward -Z north). */
+  yaw: number;
+  /** Clamped vertical pitch in radians (-15° to +58°). Positive tilts camera higher looking down. */
+  pitch: number;
+  /** Smooth zoom multiplier (0.58 .. 1.65, default 1.0). */
+  zoom: number;
+  /** True while actively pointer-locked or dragging to look around. */
+  isActiveLook: boolean;
+  /** True when PC Pointer Lock is currently engaged. */
+  isPointerLocked: boolean;
+}
+
+const MIN_PITCH_RAD = (-15 * Math.PI) / 180;
+const MAX_PITCH_RAD = (58 * Math.PI) / 180;
+const DEFAULT_PITCH_RAD = (14 * Math.PI) / 180;
+const MIN_ZOOM = 0.58;
+const MAX_ZOOM = 1.65;
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+function shortestAngleDiff(from: number, to: number): number {
+  return Math.atan2(Math.sin(to - from), Math.cos(to - from));
+}
+
 /**
- * Unified PC (Keyboard + Mouse Orbit) & Mobile (Virtual Joystick + Touch Buttons) Input Manager.
- * Supports both on-foot character exploration (WASD + Shift sprint + Space jump + F/E enter vehicle)
- * and GTA-style vehicle driving (WASD + Shift boost + Space brake + H horn + F/E exit vehicle).
+ * Commercial-grade PC & Mobile Input Manager:
+ * - PC Primary: Click 3D canvas -> Pointer Lock 360° free-look (unbounded yaw, -15°..+58° pitch),
+ *   mouse wheel smooth zoom, ESC or hold Alt immediately frees cursor for HUD interaction.
+ * - Walking NEVER auto-pulls camera back; Driving gently recenters only after >2.2s straight acceleration
+ *   with zero mouse movement, yielding immediately the moment the mouse moves.
+ * - Seamless fallback on Mobile / WebView / denied Pointer Lock: right-half touch drag or mouse drag.
  */
 export class InputManager {
   private readonly keys = new Set<string>();
@@ -31,12 +61,32 @@ export class InputManager {
   private pendingInteract = false;
   private pendingJump = false;
   private pendingCameraReset = false;
-  private cameraYawOffset = 0;
-  private cameraPitchOffset = 0;
-  private isPointerDragging = false;
-  private lastPointerX = 0;
-  private lastPointerY = 0;
+
+  // World-space free-look camera state
+  private cameraYaw = 0;
+  private cameraPitch = DEFAULT_PITCH_RAD;
+  private cameraZoom = 1.0;
+  private targetCameraZoom = 1.0;
+
+  private isPointerLocked = false;
+  private pointerLockSupported = false;
+  private pointerLockFailedOnce = false;
+  private pointerLockEnabled = true;
+
+  // Fallback drag state (right-mouse drag on desktop, left-drag if PL unsupported, right-half touch on mobile)
+  private isMouseDragging = false;
+  private lastMouseX = 0;
+  private lastMouseY = 0;
+  private touchLookPointerId: number | null = null;
+  private lastTouchLookX = 0;
+  private lastTouchLookY = 0;
+
+  // Time since last manual camera input (drives 2.2s gentle auto-recenter while driving)
+  private idleCameraSec = 0;
   private targetElement: HTMLElement | null = null;
+  private onPointerLockChangeCb: ((locked: boolean) => void) | null = null;
+  private onFirstUserGestureCb: (() => void) | null = null;
+  private firstGestureFired = false;
 
   public readonly isTouchCapable: boolean;
 
@@ -46,36 +96,108 @@ export class InputManager {
       ('ontouchstart' in window || navigator.maxTouchPoints > 0);
   }
 
+  public setOnPointerLockChange(cb: ((locked: boolean) => void) | null): void {
+    this.onPointerLockChangeCb = cb;
+  }
+
+  public setOnFirstUserGesture(cb: (() => void) | null): void {
+    this.onFirstUserGestureCb = cb;
+  }
+
+  public setPointerLockEnabled(enabled: boolean): void {
+    this.pointerLockEnabled = enabled;
+    if (!enabled && this.isPointerLocked) {
+      this.exitPointerLock();
+    }
+  }
+
+  public isLocked(): boolean {
+    return this.isPointerLocked;
+  }
+
+  public exitPointerLock(): void {
+    if (typeof document === 'undefined') return;
+    try {
+      if (document.pointerLockElement) {
+        document.exitPointerLock();
+      }
+    } catch {
+      // Ignore in restricted WebViews
+    }
+  }
+
+  public requestPointerLock(): void {
+    if (!this.targetElement || !this.pointerLockEnabled || this.isTouchCapable) return;
+    if (typeof document === 'undefined' || !this.pointerLockSupported) return;
+    if (document.pointerLockElement === this.targetElement) return;
+    try {
+      const res = this.targetElement.requestPointerLock?.() as unknown as Promise<void> | undefined;
+      if (res && typeof res.catch === 'function') {
+        res.catch(() => {
+          this.pointerLockFailedOnce = true;
+        });
+      }
+    } catch {
+      this.pointerLockFailedOnce = true;
+    }
+  }
+
   public attach(element: HTMLElement): void {
     this.detach();
     this.targetElement = element;
+    this.pointerLockSupported =
+      typeof element.requestPointerLock === 'function' &&
+      typeof document !== 'undefined' &&
+      'pointerLockElement' in document;
+
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
     window.addEventListener('blur', this.handleBlur);
+    document.addEventListener('pointerlockchange', this.handlePointerLockChange);
+    document.addEventListener('pointerlockerror', this.handlePointerLockError);
+
     element.addEventListener('pointerdown', this.handlePointerDown);
+    element.addEventListener('contextmenu', this.handleContextMenu);
+    element.addEventListener('wheel', this.handleWheel, { passive: false });
     window.addEventListener('pointermove', this.handlePointerMove);
     window.addEventListener('pointerup', this.handlePointerUp);
+    window.addEventListener('pointercancel', this.handlePointerUp);
+    window.addEventListener('mousemove', this.handleLockedMouseMove);
   }
 
   public detach(): void {
+    this.exitPointerLock();
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
     window.removeEventListener('blur', this.handleBlur);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('pointerlockchange', this.handlePointerLockChange);
+      document.removeEventListener('pointerlockerror', this.handlePointerLockError);
+    }
     if (this.targetElement) {
       this.targetElement.removeEventListener('pointerdown', this.handlePointerDown);
+      this.targetElement.removeEventListener('contextmenu', this.handleContextMenu);
+      this.targetElement.removeEventListener('wheel', this.handleWheel);
       this.targetElement = null;
     }
     window.removeEventListener('pointermove', this.handlePointerMove);
     window.removeEventListener('pointerup', this.handlePointerUp);
+    window.removeEventListener('pointercancel', this.handlePointerUp);
+    window.removeEventListener('mousemove', this.handleLockedMouseMove);
     this.keys.clear();
+    this.isPointerLocked = false;
+    this.isMouseDragging = false;
+    this.touchLookPointerId = null;
   }
 
   public setTouchStick(x: number, y: number): void {
-    this.touchX = Math.max(-1, Math.min(1, x));
-    this.touchY = Math.max(-1, Math.min(1, y));
+    this.notifyFirstGesture();
+    this.touchX = clamp(x, -1, 1);
+    this.touchY = clamp(y, -1, 1);
   }
 
   public setTouchAction(action: TouchActionKey, pressed: boolean): void {
+    this.notifyFirstGesture();
     this.touchActions[action] = pressed;
   }
 
@@ -83,25 +205,82 @@ export class InputManager {
     this.autopilot = override;
   }
 
-  public getCameraOrbitOffset(): { yaw: number; pitch: number; isDragging: boolean } {
+  public getCameraState(): CameraOrbitState {
     return {
-      yaw: this.cameraYawOffset,
-      pitch: this.cameraPitchOffset,
-      isDragging: this.isPointerDragging,
+      yaw: this.cameraYaw,
+      pitch: this.cameraPitch,
+      zoom: this.cameraZoom,
+      isActiveLook: this.isPointerLocked || this.isMouseDragging || this.touchLookPointerId !== null,
+      isPointerLocked: this.isPointerLocked,
     };
   }
 
-  public decayCameraOrbit(dt: number, activeMotion: boolean): void {
-    if (this.isPointerDragging) return;
-    const rate = activeMotion ? 2.4 : 0.4;
-    const factor = Math.exp(-rate * dt);
-    this.cameraYawOffset *= factor;
-    this.cameraPitchOffset *= factor;
+  /** Legacy compatibility helper returning yaw/pitch */
+  public getCameraOrbitOffset(): { yaw: number; pitch: number; isDragging: boolean } {
+    return {
+      yaw: this.cameraYaw,
+      pitch: this.cameraPitch,
+      isDragging: this.isPointerLocked || this.isMouseDragging,
+    };
   }
 
-  public resetCameraOrbit(): void {
-    this.cameraYawOffset = 0;
-    this.cameraPitchOffset = 0;
+  /**
+   * Align camera to a specific world yaw/pitch (used on spawn, reset, or entering a vehicle).
+   */
+  public alignCameraTo(yaw: number, pitch = DEFAULT_PITCH_RAD): void {
+    this.cameraYaw = yaw;
+    this.cameraPitch = clamp(pitch, MIN_PITCH_RAD, MAX_PITCH_RAD);
+    this.idleCameraSec = 0;
+  }
+
+  /** Reset pitch & zoom cleanly (or align yaw if given). */
+  public resetCameraOrbit(yaw?: number): void {
+    if (yaw !== undefined) {
+      this.cameraYaw = yaw;
+    }
+    this.cameraPitch = DEFAULT_PITCH_RAD;
+    this.targetCameraZoom = 1.0;
+    this.idleCameraSec = 0;
+  }
+
+  /**
+   * Step camera zoom smoothing and optional gentle driving auto-recenter.
+   * Walking NEVER pulls the camera back!
+   */
+  public updateCamera(
+    dt: number,
+    options: {
+      isDriving: boolean;
+      vehicleYaw?: number;
+      drivingForwardStraight?: boolean;
+    }
+  ): void {
+    const zoomSmooth = 1 - Math.exp(-12 * dt);
+    this.cameraZoom += (this.targetCameraZoom - this.cameraZoom) * zoomSmooth;
+
+    this.idleCameraSec += dt;
+
+    // Driving-only gentle auto-recenter after 2.2s of straight acceleration without mouse input
+    if (
+      options.isDriving &&
+      options.drivingForwardStraight &&
+      options.vehicleYaw !== undefined &&
+      !this.isMouseDragging &&
+      this.touchLookPointerId === null &&
+      this.idleCameraSec > 2.2
+    ) {
+      const diff = shortestAngleDiff(this.cameraYaw, options.vehicleYaw);
+      const recenterRate = 1 - Math.exp(-2.1 * dt);
+      this.cameraYaw += diff * recenterRate;
+
+      const targetDrivePitch = (12 * Math.PI) / 180;
+      this.cameraPitch += (targetDrivePitch - this.cameraPitch) * (1 - Math.exp(-1.5 * dt));
+    }
+  }
+
+  /** Legacy no-op so old callers compile safely (walking never auto-decays camera). */
+  public decayCameraOrbit(_dt: number, _activeMotion: boolean): void {
+    // Intentionally empty: walking never fights player camera control.
   }
 
   public sample(): InputState {
@@ -126,7 +305,6 @@ export class InputManager {
       this.touchActions.interact ||
       this.pendingInteract;
 
-    // Consume one-shot edge latches so even 1ms taps never drop between rAF frames
     this.pendingInteract = false;
     this.pendingJump = false;
     this.pendingCameraReset = false;
@@ -161,13 +339,69 @@ export class InputManager {
     };
   }
 
+  private notifyFirstGesture(): void {
+    if (this.firstGestureFired) return;
+    this.firstGestureFired = true;
+    this.onFirstUserGestureCb?.();
+  }
+
+  private applyLookDelta(dx: number, dy: number, yawSens: number, pitchSens: number): void {
+    // Filter rare browser pointer-lock jump spikes
+    const clampedDx = clamp(dx, -220, 220);
+    const clampedDy = clamp(dy, -220, 220);
+    if (Math.abs(clampedDx) < 0.01 && Math.abs(clampedDy) < 0.01) return;
+
+    this.cameraYaw -= clampedDx * yawSens;
+    this.cameraPitch = clamp(this.cameraPitch + clampedDy * pitchSens, MIN_PITCH_RAD, MAX_PITCH_RAD);
+    this.idleCameraSec = 0;
+  }
+
+  private readonly handlePointerLockChange = (): void => {
+    const locked =
+      typeof document !== 'undefined' &&
+      this.targetElement !== null &&
+      document.pointerLockElement === this.targetElement;
+    if (locked !== this.isPointerLocked) {
+      this.isPointerLocked = locked;
+      this.onPointerLockChangeCb?.(locked);
+    }
+  };
+
+  private readonly handlePointerLockError = (): void => {
+    this.pointerLockFailedOnce = true;
+    this.isPointerLocked = false;
+    this.onPointerLockChangeCb?.(false);
+  };
+
+  private readonly handleContextMenu = (e: MouseEvent): void => {
+    e.preventDefault();
+  };
+
+  private readonly handleWheel = (e: WheelEvent): void => {
+    e.preventDefault();
+    const delta = clamp(e.deltaY, -180, 180);
+    this.targetCameraZoom = clamp(this.targetCameraZoom + delta * 0.0009, MIN_ZOOM, MAX_ZOOM);
+  };
+
   private readonly handleKeyDown = (e: KeyboardEvent): void => {
+    this.notifyFirstGesture();
     if (
       e.target instanceof HTMLInputElement ||
       e.target instanceof HTMLTextAreaElement
     ) {
       return;
     }
+
+    // Hold Alt to immediately release cursor for HUD interaction (Genshin / WoW standard)
+    if (e.code === 'AltLeft' || e.code === 'AltRight') {
+      if (this.isPointerLocked) {
+        this.exitPointerLock();
+      }
+      e.preventDefault();
+      this.keys.add(e.code);
+      return;
+    }
+
     if (!this.keys.has(e.code)) {
       if (e.code === 'KeyF' || e.code === 'KeyE') this.pendingInteract = true;
       if (e.code === 'Space') this.pendingJump = true;
@@ -193,34 +427,84 @@ export class InputManager {
     this.keys.clear();
     this.touchX = 0;
     this.touchY = 0;
-    this.isPointerDragging = false;
+    this.isMouseDragging = false;
+    this.touchLookPointerId = null;
   };
 
   private readonly handlePointerDown = (e: PointerEvent): void => {
-    if (e.pointerType === 'touch') return;
-    if (e.button !== 0 && e.button !== 2) return;
-    this.isPointerDragging = true;
-    this.lastPointerX = e.clientX;
-    this.lastPointerY = e.clientY;
+    this.notifyFirstGesture();
+
+    // Mobile / Touch: right-half screen drag controls 360° camera seamlessly
+    if (e.pointerType === 'touch') {
+      if (e.clientX >= window.innerWidth * 0.4 && this.touchLookPointerId === null) {
+        this.touchLookPointerId = e.pointerId;
+        this.lastTouchLookX = e.clientX;
+        this.lastTouchLookY = e.clientY;
+      }
+      return;
+    }
+
+    // Desktop Mouse
+    if (e.button === 2) {
+      // Right mouse drag always works as free-look even without Pointer Lock
+      this.isMouseDragging = true;
+      this.lastMouseX = e.clientX;
+      this.lastMouseY = e.clientY;
+      return;
+    }
+
+    if (e.button === 0) {
+      const altHeld = this.keys.has('AltLeft') || this.keys.has('AltRight') || e.altKey;
+      if (
+        !altHeld &&
+        this.pointerLockEnabled &&
+        this.pointerLockSupported &&
+        !this.pointerLockFailedOnce &&
+        !this.isTouchCapable
+      ) {
+        this.requestPointerLock();
+      } else {
+        // Fallback for restricted WebViews or when Pointer Lock failed
+        this.isMouseDragging = true;
+        this.lastMouseX = e.clientX;
+        this.lastMouseY = e.clientY;
+      }
+    }
+  };
+
+  private readonly handleLockedMouseMove = (e: MouseEvent): void => {
+    if (!this.isPointerLocked) return;
+    this.applyLookDelta(e.movementX, e.movementY, 0.0024, 0.0021);
   };
 
   private readonly handlePointerMove = (e: PointerEvent): void => {
-    if (!this.isPointerDragging) return;
-    const dx = e.clientX - this.lastPointerX;
-    const dy = e.clientY - this.lastPointerY;
-    this.lastPointerX = e.clientX;
-    this.lastPointerY = e.clientY;
-    this.cameraYawOffset = Math.max(
-      -Math.PI,
-      Math.min(Math.PI, this.cameraYawOffset - dx * 0.0065)
-    );
-    this.cameraPitchOffset = Math.max(
-      -0.25,
-      Math.min(0.55, this.cameraPitchOffset + dy * 0.0045)
-    );
+    if (e.pointerType === 'touch') {
+      if (this.touchLookPointerId === e.pointerId) {
+        const dx = e.clientX - this.lastTouchLookX;
+        const dy = e.clientY - this.lastTouchLookY;
+        this.lastTouchLookX = e.clientX;
+        this.lastTouchLookY = e.clientY;
+        this.applyLookDelta(dx, dy, 0.0052, 0.0042);
+      }
+      return;
+    }
+
+    if (this.isPointerLocked) return;
+    if (!this.isMouseDragging) return;
+    const dx = e.clientX - this.lastMouseX;
+    const dy = e.clientY - this.lastMouseY;
+    this.lastMouseX = e.clientX;
+    this.lastMouseY = e.clientY;
+    this.applyLookDelta(dx, dy, 0.0048, 0.0038);
   };
 
-  private readonly handlePointerUp = (): void => {
-    this.isPointerDragging = false;
+  private readonly handlePointerUp = (e: PointerEvent): void => {
+    if (e.pointerType === 'touch') {
+      if (this.touchLookPointerId === e.pointerId) {
+        this.touchLookPointerId = null;
+      }
+      return;
+    }
+    this.isMouseDragging = false;
   };
 }

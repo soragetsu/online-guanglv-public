@@ -2,20 +2,52 @@ import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { InputState, Vec3Tuple } from '@guanglv/shared-protocol';
 import { AssetKit, CC0_ASSETS } from './asset-kit';
+import type { CameraOrbitState } from './input-manager';
 import { GUANGLV_PALETTE } from './palette';
 import { PhysicsWorld } from './physics';
 import { StyleUnifier } from './style-unifier';
 
 type AvatarAnimName = 'idle' | 'walk' | 'sprint' | 'jump' | 'drive';
 
+export interface PlayerMotionEvents {
+  horizSpeed: number;
+  grounded: boolean;
+  sprinting: boolean;
+  justJumped: boolean;
+  justLanded: boolean;
+}
+
+let sharedBlobShadowTex: THREE.CanvasTexture | null = null;
+function getContactShadowTexture(): THREE.CanvasTexture {
+  if (sharedBlobShadowTex) return sharedBlobShadowTex;
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 60);
+    grad.addColorStop(0, 'rgba(15, 23, 42, 0.46)');
+    grad.addColorStop(0.55, 'rgba(15, 23, 42, 0.22)');
+    grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  sharedBlobShadowTex = tex;
+  return tex;
+}
+
 /**
- * GTA-style Third-Person Playable Character Actor.
- * Loads Kenney CC0 rigged character (character-male-a.glb) with full idle/walk/sprint/jump/drive
- * skeletal animations, backed by Rapier3D capsule physics and smooth follow/orbit camera.
+ * Third-Person Playable Character Actor:
+ * - Strict camera-relative WASD (never fights mouse yaw), smooth character turning
+ * - Spherical 360° free-look camera + smooth scroll zoom + Rapier3D anti-clipping raycast
+ * - Soft radial blob contact shadow under feet to eliminate floating look
  */
 export class PlayerAvatarActor {
   public readonly root = new THREE.Group();
   private readonly visualPivot = new THREE.Group();
+  private readonly contactShadow: THREE.Mesh;
   private fallbackParts: {
     leftLeg: THREE.Object3D;
     rightLeg: THREE.Object3D;
@@ -31,16 +63,16 @@ export class PlayerAvatarActor {
   private body: RAPIER.RigidBody | null = null;
 
   private yaw = 0; // Character facing yaw (0 faces -Z north)
-  private cameraHeadingYaw = 0; // Follow camera reference heading
   private horizSpeed = 0;
   private jumpWasDown = false;
   private grounded = true;
   private walkPhase = 0;
   private mountedOpenVehicle = false;
 
-  // Follow camera smoothing
+  // Follow camera smoothing & collision spring
   private readonly camCurrentPos = new THREE.Vector3(0, 3.2, 6);
-  private readonly camCurrentLook = new THREE.Vector3(0, 1.4, 0);
+  private readonly camCurrentLook = new THREE.Vector3(0, 1.5, 0);
+  private camCurrentDist = 6.2;
   private cameraSnapped = false;
 
   private readonly walkSpeed = 6.4;
@@ -50,6 +82,19 @@ export class PlayerAvatarActor {
   constructor(private readonly styleUnifier: StyleUnifier) {
     this.root.name = 'guanglv-player-avatar';
     this.root.add(this.visualPivot);
+
+    // Soft blob contact shadow grounding the character on plaza/asphalt
+    const shadowMat = new THREE.MeshBasicMaterial({
+      map: getContactShadowTexture(),
+      transparent: true,
+      depthWrite: false,
+    });
+    this.contactShadow = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 1.45), shadowMat);
+    this.contactShadow.rotation.x = -Math.PI / 2;
+    this.contactShadow.position.y = 0.04;
+    this.contactShadow.renderOrder = 2;
+    this.root.add(this.contactShadow);
+
     this.buildFallbackAvatar();
   }
 
@@ -155,11 +200,12 @@ export class PlayerAvatarActor {
     this.physics = physics;
     this.mountedOpenVehicle = false;
     this.root.visible = true;
+    this.contactShadow.visible = true;
     const spawnY = Math.max(position[1] + 0.92, 0.95);
     this.body = physics.createCharacterBody([position[0], spawnY, position[2]]);
     this.yaw = yaw;
-    this.cameraHeadingYaw = yaw;
     this.horizSpeed = 0;
+    this.grounded = true;
     this.root.position.set(position[0], Math.max(0, position[1]), position[2]);
     this.root.rotation.set(0, yaw, 0);
     this.cameraSnapped = false;
@@ -176,8 +222,8 @@ export class PlayerAvatarActor {
 
   public teleport(position: Vec3Tuple, yaw: number): void {
     this.yaw = yaw;
-    this.cameraHeadingYaw = yaw;
     this.horizSpeed = 0;
+    this.grounded = true;
     const spawnY = Math.max(position[1] + 0.92, 0.95);
     if (this.body) {
       this.body.setTranslation({ x: position[0], y: spawnY, z: position[2] }, true);
@@ -190,6 +236,7 @@ export class PlayerAvatarActor {
 
   public setSeatedOnVehicle(seated: boolean): void {
     this.mountedOpenVehicle = seated;
+    this.contactShadow.visible = !seated;
     if (seated) {
       this.root.visible = true;
       this.playAnimation('drive');
@@ -219,23 +266,29 @@ export class PlayerAvatarActor {
   public updateOnFoot(
     dt: number,
     input: InputState,
-    orbit: { yaw: number; pitch: number }
-  ): void {
+    cameraState: Pick<CameraOrbitState, 'yaw' | 'pitch'>
+  ): PlayerMotionEvents {
     const clampedDt = Math.min(dt, 0.05);
+    let justJumped = false;
+    let justLanded = false;
+    const wasGrounded = this.grounded;
 
     if (this.body) {
       const linvel = this.body.linvel();
       const pos = this.body.translation();
 
-      // Ground check: character capsule center sits ~0.90m above y=0 floor (or elevated surface when vy ~ 0)
-      this.grounded = pos.y <= 1.05 || (Math.abs(linvel.y) < 0.2 && pos.y < 14);
+      // Ground check: capsule center ~0.90m above y=0 floor (or raised plaza/bridge deck when vy ~ 0)
+      this.grounded = pos.y <= 1.15 || (Math.abs(linvel.y) < 0.2 && pos.y < 14);
+      if (this.grounded && !wasGrounded) {
+        justLanded = true;
+      }
 
       const moveForward = input.throttle;
       const moveRight = input.steer;
       const moveMag = Math.hypot(moveForward, moveRight);
 
-      // Camera-relative GTA movement direction
-      const refYaw = this.cameraHeadingYaw + orbit.yaw;
+      // Pure camera-relative WASD (walking NEVER forces or pulls camera yaw!)
+      const refYaw = cameraState.yaw;
       const fwdX = -Math.sin(refYaw);
       const fwdZ = -Math.cos(refYaw);
       const rightX = Math.cos(refYaw);
@@ -261,11 +314,6 @@ export class PlayerAvatarActor {
         const desiredYaw = Math.atan2(-nx, -nz);
         const diff = Math.atan2(Math.sin(desiredYaw - this.yaw), Math.cos(desiredYaw - this.yaw));
         this.yaw += diff * Math.min(1, clampedDt * 14);
-
-        // Gently follow behind character when moving left/right if not dragging mouse
-        if (Math.abs(orbit.yaw) < 0.05 && Math.abs(moveRight) > 0.15) {
-          this.cameraHeadingYaw -= moveRight * clampedDt * 1.15;
-        }
       }
 
       const blend = Math.min(1, clampedDt * (moveMag > 0.05 ? 14 : 18));
@@ -276,6 +324,7 @@ export class PlayerAvatarActor {
       if (input.jump && !this.jumpWasDown && this.grounded) {
         vy = this.jumpImpulse;
         this.grounded = false;
+        justJumped = true;
       }
       this.jumpWasDown = input.jump;
 
@@ -283,12 +332,19 @@ export class PlayerAvatarActor {
       this.horizSpeed = Math.hypot(vx, vz);
 
       const nextPos = this.body.translation();
-      this.root.position.set(nextPos.x, Math.max(0, nextPos.y - 0.9), nextPos.z);
+      const footY = Math.max(0, nextPos.y - 0.9);
+      this.root.position.set(nextPos.x, footY, nextPos.z);
       this.root.rotation.set(0, this.yaw, 0);
+
+      // Keep contact shadow anchored near ground and subtly smaller while jumping
+      const airHeight = Math.max(0, footY - 0.16);
+      const shadowScale = Math.max(0.45, 1 - airHeight * 0.16);
+      this.contactShadow.scale.setScalar(shadowScale);
+      this.contactShadow.position.y = Math.max(0.04, -airHeight + 0.04);
     }
 
     // Choose animation state
-    if (!this.grounded && this.root.position.y > 0.25) {
+    if (!this.grounded && this.root.position.y > 0.35) {
       this.playAnimation('jump');
     } else if (this.horizSpeed > 8.2) {
       this.playAnimation('sprint');
@@ -308,29 +364,70 @@ export class PlayerAvatarActor {
       this.fallbackParts.leftArm.rotation.x = -swing * 0.8;
       this.fallbackParts.rightArm.rotation.x = swing * 0.8;
     }
+
+    return {
+      horizSpeed: this.horizSpeed,
+      grounded: this.grounded,
+      sprinting: input.boost && this.horizSpeed > 7.5,
+      justJumped,
+      justLanded,
+    };
   }
 
   public updateFollowCamera(
     camera: THREE.PerspectiveCamera,
     dt: number,
-    orbit: { yaw: number; pitch: number }
+    cameraState: CameraOrbitState,
+    physics?: PhysicsWorld | null
   ): void {
-    const totalYaw = this.cameraHeadingYaw + orbit.yaw;
-    const dist = 6.6;
-    const height = 2.75 + orbit.pitch * 3.6;
+    const yaw = cameraState.yaw;
+    const pitch = cameraState.pitch;
+    const targetDist = 6.2 * cameraState.zoom;
 
-    const backX = Math.sin(totalYaw);
-    const backZ = Math.cos(totalYaw);
+    const pivotX = this.root.position.x;
+    const pivotY = this.root.position.y + 1.58;
+    const pivotZ = this.root.position.z;
+
+    const cosP = Math.cos(pitch);
+    const sinP = Math.sin(pitch);
+    const dirX = Math.sin(yaw) * cosP;
+    const dirY = sinP;
+    const dirZ = Math.cos(yaw) * cosP;
+
+    // Rapier3D anti-clipping raycast from shoulder pivot to desired camera location
+    let allowedDist = targetDist;
+    if (physics) {
+      const rawTarget: Vec3Tuple = [
+        pivotX + dirX * targetDist,
+        pivotY + dirY * targetDist,
+        pivotZ + dirZ * targetDist,
+      ];
+      const hitDist = physics.castCameraRay([pivotX, pivotY, pivotZ], rawTarget, this.body);
+      if (hitDist !== null) {
+        allowedDist = Math.max(0.85, hitDist - 0.35);
+      }
+    }
+
+    // Pull in briskly on collision to prevent wall clipping; ease back out smoothly when clear
+    if (!this.cameraSnapped) {
+      this.camCurrentDist = allowedDist;
+    } else if (allowedDist < this.camCurrentDist) {
+      this.camCurrentDist += (allowedDist - this.camCurrentDist) * Math.min(1, dt * 28);
+    } else {
+      this.camCurrentDist += (allowedDist - this.camCurrentDist) * (1 - Math.exp(-8 * dt));
+    }
 
     const desiredPos = new THREE.Vector3(
-      this.root.position.x + backX * dist,
-      this.root.position.y + height,
-      this.root.position.z + backZ * dist
+      pivotX + dirX * this.camCurrentDist,
+      Math.max(this.root.position.y + 0.45, pivotY + dirY * this.camCurrentDist),
+      pivotZ + dirZ * this.camCurrentDist
     );
+
+    // Look slightly above & ahead of player along camera view ray so 360° horizon & tall HQ frame majestically
     const desiredLook = new THREE.Vector3(
-      this.root.position.x - backX * 4.5,
-      this.root.position.y + 2.4,
-      this.root.position.z - backZ * 4.5
+      pivotX - Math.sin(yaw) * 3.8,
+      pivotY + 0.65 - sinP * 1.4,
+      pivotZ - Math.cos(yaw) * 3.8
     );
 
     if (!this.cameraSnapped) {
@@ -338,8 +435,8 @@ export class PlayerAvatarActor {
       this.camCurrentLook.copy(desiredLook);
       this.cameraSnapped = true;
     } else {
-      const posSmooth = 1 - Math.exp(-9.5 * dt);
-      const lookSmooth = 1 - Math.exp(-13 * dt);
+      const posSmooth = 1 - Math.exp(-16 * dt);
+      const lookSmooth = 1 - Math.exp(-18 * dt);
       this.camCurrentPos.lerp(desiredPos, posSmooth);
       this.camCurrentLook.lerp(desiredLook, lookSmooth);
     }

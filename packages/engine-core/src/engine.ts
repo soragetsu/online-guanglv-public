@@ -3,6 +3,7 @@ import type {
   ControlMode,
   EnginePerformanceStats,
   IWorldModule,
+  NearbyInteractableHint,
   NearbyVehicleHint,
   NearestPortalHint,
   TransitionState,
@@ -13,6 +14,7 @@ import type {
   WorldVehicleSpawnConfig,
 } from '@guanglv/shared-protocol';
 import { AssetKit } from './asset-kit';
+import { AudioManager } from './audio-manager';
 import { InputManager, type TouchActionKey } from './input-manager';
 import { PhysicsWorld } from './physics';
 import { PlayerAvatarActor } from './player-avatar';
@@ -24,6 +26,7 @@ import {
 import { VehicleActor } from './vehicle';
 import type {
   GuanglvWorldRegistryEntry,
+  WorldInteractableConfig,
   WorldRuntimeContext,
 } from './world-context';
 
@@ -33,6 +36,8 @@ export interface EngineCallbacks {
   onTelemetry?: (telemetry: VehicleTelemetry) => void;
   onPerfStats?: (stats: EnginePerformanceStats) => void;
   onPortalApproach?: (portal: NearestPortalHint | null) => void;
+  onPointerLockChange?: (locked: boolean) => void;
+  onInteractableTriggered?: (interactable: WorldInteractableConfig) => void;
 }
 
 export interface GuanglvEngineOptions {
@@ -61,6 +66,7 @@ export class GuanglvEngine {
   public readonly camera: THREE.PerspectiveCamera;
   public readonly styleUnifier: StyleUnifier;
   public readonly assetKit: AssetKit;
+  public readonly audio: AudioManager;
   public readonly input: InputManager;
   public readonly player: PlayerAvatarActor;
   public readonly defaultVehicle: VehicleActor;
@@ -81,6 +87,7 @@ export class GuanglvEngine {
   private currentWorld: IWorldModule<WorldRuntimeContext> | null = null;
   private currentWorldCtx: WorldRuntimeContext | null = null;
   private activePortals: WorldPortalConfig[] = [];
+  private activeInteractables: WorldInteractableConfig[] = [];
 
   // Staged target world built asynchronously during tunnel cruise
   private stagedScene: THREE.Scene | null = null;
@@ -88,6 +95,7 @@ export class GuanglvEngine {
   private stagedWorld: IWorldModule<WorldRuntimeContext> | null = null;
   private stagedCtx: WorldRuntimeContext | null = null;
   private stagedPortals: WorldPortalConfig[] = [];
+  private stagedInteractables: WorldInteractableConfig[] = [];
   private stagedVehicles: VehicleActor[] = [];
 
   private rafId: number | null = null;
@@ -142,8 +150,15 @@ export class GuanglvEngine {
 
     this.styleUnifier = new StyleUnifier();
     this.assetKit = new AssetKit();
+    this.audio = new AudioManager();
     this.input = new InputManager();
     this.input.attach(this.renderer.domElement);
+    this.input.setOnPointerLockChange((locked) => {
+      this.callbacks.onPointerLockChange?.(locked);
+    });
+    this.input.setOnFirstUserGesture(() => {
+      this.audio.unlock();
+    });
 
     this.player = new PlayerAvatarActor(this.styleUnifier);
     this.defaultVehicle = new VehicleActor(this.styleUnifier, {
@@ -151,6 +166,7 @@ export class GuanglvEngine {
       kind: 'suv',
       name: '广旅高速专车 SUV',
     });
+    this.defaultVehicle.setHornHandler((kind, freqs) => this.audio.playHorn(kind, freqs));
 
     this.transitions = new TransitionManager({
       getDriverContext: () => ({
@@ -198,8 +214,9 @@ export class GuanglvEngine {
     }
 
     const portals: WorldPortalConfig[] = [];
+    const interactables: WorldInteractableConfig[] = [];
     const vehicles: VehicleActor[] = [];
-    const ctx = this.createWorldContext(scene, physics, portals, vehicles);
+    const ctx = this.createWorldContext(scene, physics, portals, interactables, vehicles);
 
     await mod.mount(ctx);
     if (this.disposed) {
@@ -222,6 +239,7 @@ export class GuanglvEngine {
     this.currentWorld = mod;
     this.currentWorldCtx = ctx;
     this.activePortals = portals;
+    this.activeInteractables = interactables;
     this.worldVehicles = vehicles;
 
     // Start ON FOOT just like GTA / 网上南宁!
@@ -230,6 +248,7 @@ export class GuanglvEngine {
     this.activeVehicle = null;
     this.worldScene.add(this.player.root);
     this.player.attachToPhysics(this.worldPhysics, spawn.position, spawn.yaw);
+    this.input.alignCameraTo(spawn.yaw);
 
     this.callbacks.onWorldChanged?.(mod.meta);
     this.callbacks.onTransitionChange?.({ ...IDLE_TRANSITION_STATE });
@@ -239,7 +258,37 @@ export class GuanglvEngine {
   }
 
   /**
-   * Toggle enter/exit vehicle (F / E / Mobile button).
+   * Pause/resume pointer lock when UI modals (e.g. Guanglv Exhibition Hall) open/close.
+   */
+  public setModalOpen(open: boolean): void {
+    this.input.setPointerLockEnabled(!open);
+  }
+
+  /**
+   * Synchronously render the active scene and capture a guaranteed non-blank PNG Data URL
+   * for Postcard Photo Mode (without preserveDrawingBuffer overhead).
+   */
+  public captureFrameDataUrl(): string | null {
+    if (this.disposed) return null;
+    if (this.transitions.isInTunnel()) {
+      this.renderer.render(this.transitions.highwayTunnelDriver.scene, this.camera);
+    } else if (this.worldScene) {
+      this.renderer.render(this.worldScene, this.camera);
+    } else {
+      return null;
+    }
+    try {
+      return this.renderer.domElement.toDataURL('image/png');
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Context-aware [F] interaction:
+   * 1. If driving -> exit current vehicle;
+   * 2. If on foot near an externalized landmark (e.g. Guanglv Exhibition Pillar) -> trigger it;
+   * 3. If on foot near a vehicle -> board it.
    */
   public toggleVehicleInteract(): boolean {
     if (this.transitions.isBusy() || !this.worldScene || !this.worldPhysics) return false;
@@ -250,7 +299,18 @@ export class GuanglvEngine {
     }
 
     if (this.controlMode === 'on-foot') {
-      const nearest = this.findNearestVehicle(this.player.getPosition(), 4.6);
+      const playerPos = this.player.getPosition();
+      const nearestInteractable = this.findNearestInteractable(playerPos);
+      if (nearestInteractable) {
+        const target = this.activeInteractables.find((i) => i.id === nearestInteractable.id);
+        if (target) {
+          this.input.exitPointerLock();
+          this.callbacks.onInteractableTriggered?.(target);
+          return true;
+        }
+      }
+
+      const nearest = this.findNearestVehicle(playerPos, 4.6);
       if (nearest) {
         const target = this.worldVehicles.find((v) => v.id === nearest.vehicleId);
         if (target) {
@@ -290,13 +350,15 @@ export class GuanglvEngine {
 
     this.activeVehicle = target;
     this.controlMode = 'driving';
-    this.input.resetCameraOrbit();
+    this.input.alignCameraTo(yaw);
+    this.audio.playVehicleDoor(target.kind, true);
   }
 
   public exitCurrentVehicle(): void {
     if (!this.worldScene || !this.worldPhysics || !this.activeVehicle) return;
 
     const veh = this.activeVehicle;
+    this.audio.playVehicleDoor(veh.kind, false);
     const exitPos = veh.getExitPosition();
     const vehPos = veh.getPosition();
     const vehYaw = veh.getYaw();
@@ -317,7 +379,7 @@ export class GuanglvEngine {
 
     this.activeVehicle = null;
     this.controlMode = 'on-foot';
-    this.input.resetCameraOrbit();
+    this.input.alignCameraTo(vehYaw);
   }
 
   /**
@@ -379,7 +441,8 @@ export class GuanglvEngine {
     } else {
       this.player.teleport(spawn.position, spawn.yaw);
     }
-    this.input.resetCameraOrbit();
+    this.input.alignCameraTo(spawn.yaw);
+    this.input.resetCameraOrbit(spawn.yaw);
   }
 
   /** Legacy alias kept for App / HUD compatibility */
@@ -437,8 +500,15 @@ export class GuanglvEngine {
     const nextScene = new THREE.Scene();
     const nextPhysics = await PhysicsWorld.create();
     const nextPortals: WorldPortalConfig[] = [];
+    const nextInteractables: WorldInteractableConfig[] = [];
     const nextVehicles: VehicleActor[] = [];
-    const nextCtx = this.createWorldContext(nextScene, nextPhysics, nextPortals, nextVehicles);
+    const nextCtx = this.createWorldContext(
+      nextScene,
+      nextPhysics,
+      nextPortals,
+      nextInteractables,
+      nextVehicles
+    );
 
     await nextModule.mount(nextCtx);
     if (nextModule.getPortals) {
@@ -458,6 +528,7 @@ export class GuanglvEngine {
     this.stagedWorld = nextModule;
     this.stagedCtx = nextCtx;
     this.stagedPortals = nextPortals;
+    this.stagedInteractables = nextInteractables;
     this.stagedVehicles = nextVehicles;
     onProgress(1, `即将驶出隧道抵达 ${entry.meta.name}`);
   }
@@ -472,6 +543,7 @@ export class GuanglvEngine {
     this.currentWorld = this.stagedWorld;
     this.currentWorldCtx = this.stagedCtx;
     this.activePortals = this.stagedPortals;
+    this.activeInteractables = this.stagedInteractables;
     this.worldVehicles = this.stagedVehicles;
 
     this.stagedScene = null;
@@ -479,6 +551,7 @@ export class GuanglvEngine {
     this.stagedWorld = null;
     this.stagedCtx = null;
     this.stagedPortals = [];
+    this.stagedInteractables = [];
     this.stagedVehicles = [];
 
     const spawn = this.currentWorld.getSpawnPoint
@@ -502,6 +575,7 @@ export class GuanglvEngine {
     this.controlMode = 'driving';
 
     this.input.setAutopilotOverride(null);
+    this.input.alignCameraTo(spawn.yaw);
     this.portalCooldownSec = 2.2;
 
     this.callbacks.onWorldChanged?.(this.currentWorld.meta);
@@ -539,12 +613,14 @@ export class GuanglvEngine {
     this.currentWorld = null;
     this.currentWorldCtx = null;
     this.activePortals = [];
+    this.activeInteractables = [];
   }
 
   private createWorldContext(
     scene: THREE.Scene,
     physics: PhysicsWorld,
     portals: WorldPortalConfig[],
+    interactables: WorldInteractableConfig[],
     vehicles: VehicleActor[]
   ): WorldRuntimeContext {
     return {
@@ -560,6 +636,11 @@ export class GuanglvEngine {
           portals.push(portal);
         }
       },
+      registerInteractable: (interactable) => {
+        if (!interactables.some((i) => i.id === interactable.id)) {
+          interactables.push(interactable);
+        }
+      },
       spawnVehicle: async (config: WorldVehicleSpawnConfig) => {
         const actor = new VehicleActor(this.styleUnifier, {
           id: config.id,
@@ -568,6 +649,7 @@ export class GuanglvEngine {
           bodyColor: config.bodyColor,
           accentColor: config.accentColor,
         });
+        actor.setHornHandler((kind, freqs) => this.audio.playHorn(kind, freqs));
         await actor.loadModel(this.assetKit);
         scene.add(actor.root);
         actor.parkInWorld(physics, config.position, config.yaw);
@@ -624,6 +706,7 @@ export class GuanglvEngine {
 
     let nearestPortal: NearestPortalHint | null = null;
     let nearbyVehicle: NearbyVehicleHint | null = null;
+    let nearbyInteractable: NearbyInteractableHint | null = null;
 
     if (this.transitions.isInTunnel()) {
       const carrier = this.tunnelVehicle ?? this.defaultVehicle;
@@ -631,12 +714,23 @@ export class GuanglvEngine {
       if (carrier.spec.openRider) {
         this.player.updateSeated(dt);
       }
-      carrier.updateChaseCamera(this.camera, dt, { yaw: 0, pitch: 0 }, true);
+      carrier.updateChaseCamera(this.camera, dt, this.input.getCameraState(), true, null);
+      this.audio.update(dt, {
+        position: [0, 0, 0],
+        inTunnel: true,
+        isDriving: true,
+        vehicleKind: carrier.kind,
+        vehicleSpeedMs: carrier.getForwardSpeed(),
+        vehicleBoost: inputState.boost,
+        vehicleThrottle: inputState.throttle,
+        onFootSpeedMs: 0,
+        onFootGrounded: false,
+        onFootSprinting: false,
+      });
       this.renderer.render(this.transitions.highwayTunnelDriver.scene, this.camera);
     } else if (this.worldScene && this.worldPhysics && this.currentWorld && this.currentWorldCtx) {
       this.portalCooldownSec = Math.max(0, this.portalCooldownSec - dt);
 
-      const orbit = this.input.getCameraOrbitOffset();
       let actorPos: Vec3Tuple;
 
       if (this.controlMode === 'driving' && this.activeVehicle) {
@@ -647,21 +741,60 @@ export class GuanglvEngine {
         this.worldPhysics.step(dt);
         this.currentWorld.update(dt, this.currentWorldCtx);
 
-        this.input.decayCameraOrbit(dt, Math.abs(inputState.throttle) > 0.1);
-        this.activeVehicle.updateChaseCamera(this.camera, dt, orbit, false);
+        const drivingForwardStraight =
+          inputState.throttle > 0.25 &&
+          Math.abs(inputState.steer) < 0.15 &&
+          this.activeVehicle.getForwardSpeed() > 2.0;
+
+        this.input.updateCamera(dt, {
+          isDriving: true,
+          vehicleYaw: this.activeVehicle.getYaw(),
+          drivingForwardStraight,
+        });
+        const camState = this.input.getCameraState();
+        this.activeVehicle.updateChaseCamera(this.camera, dt, camState, false, this.worldPhysics);
         actorPos = this.activeVehicle.getPosition();
+
+        this.audio.update(dt, {
+          position: actorPos,
+          inTunnel: false,
+          isDriving: true,
+          vehicleKind: this.activeVehicle.kind,
+          vehicleSpeedMs: this.activeVehicle.getForwardSpeed(),
+          vehicleBoost: inputState.boost,
+          vehicleThrottle: inputState.throttle,
+          onFootSpeedMs: 0,
+          onFootGrounded: false,
+          onFootSprinting: false,
+        });
       } else {
-        this.player.updateOnFoot(dt, inputState, orbit);
+        this.input.updateCamera(dt, { isDriving: false });
+        const camState = this.input.getCameraState();
+
+        const motion = this.player.updateOnFoot(dt, inputState, camState);
+        if (motion.justJumped) this.audio.playJump();
+        if (motion.justLanded) this.audio.playLand();
+
         this.worldPhysics.step(dt);
         this.currentWorld.update(dt, this.currentWorldCtx);
 
-        this.input.decayCameraOrbit(
-          dt,
-          Math.abs(inputState.throttle) > 0.1 || Math.abs(inputState.steer) > 0.1
-        );
-        this.player.updateFollowCamera(this.camera, dt, orbit);
+        this.player.updateFollowCamera(this.camera, dt, camState, this.worldPhysics);
         actorPos = this.player.getPosition();
+        nearbyInteractable = this.findNearestInteractable(actorPos);
         nearbyVehicle = this.findNearestVehicle(actorPos, 4.6);
+
+        this.audio.update(dt, {
+          position: actorPos,
+          inTunnel: false,
+          isDriving: false,
+          vehicleKind: null,
+          vehicleSpeedMs: 0,
+          vehicleBoost: false,
+          vehicleThrottle: 0,
+          onFootSpeedMs: motion.horizSpeed,
+          onFootGrounded: motion.grounded,
+          onFootSprinting: motion.sprinting,
+        });
       }
 
       nearestPortal = this.findNearestPortal(actorPos);
@@ -693,13 +826,14 @@ export class GuanglvEngine {
         telemetry = this.activeVehicle.getTelemetry(inputState, nearestPortal, false);
       } else {
         const speedKmh = Math.round(this.player.getSpeedKmh());
-        const headingDeg = (((-this.player.getYaw() * 180) / Math.PI) % 360 + 360) % 360;
+        const headingDeg = (((-this.input.getCameraState().yaw * 180) / Math.PI) % 360 + 360) % 360;
         telemetry = {
           mode: 'on-foot',
           activeVehicleId: null,
           activeVehicleName: null,
           activeVehicleKind: null,
           nearbyVehicle,
+          nearbyInteractable,
           speedKmh,
           gear: 'W',
           rpmNormalized: Math.min(1, speedKmh / 42),
@@ -715,6 +849,23 @@ export class GuanglvEngine {
       this.callbacks.onPortalApproach?.(nearestPortal);
     }
   };
+
+  private findNearestInteractable(pos: Vec3Tuple): NearbyInteractableHint | null {
+    let best: NearbyInteractableHint | null = null;
+    for (const item of this.activeInteractables) {
+      const dist = Math.hypot(item.position[0] - pos[0], item.position[2] - pos[2]);
+      if (dist <= item.radiusM && (!best || dist < best.distanceM)) {
+        best = {
+          id: item.id,
+          kind: item.kind,
+          label: item.label,
+          sublabel: item.sublabel,
+          distanceM: Number(dist.toFixed(1)),
+        };
+      }
+    }
+    return best;
+  }
 
   private findNearestVehicle(pos: Vec3Tuple, maxRangeM: number): NearbyVehicleHint | null {
     let best: NearbyVehicleHint | null = null;
@@ -771,6 +922,7 @@ export class GuanglvEngine {
     window.removeEventListener('resize', this.handleResize);
     this.resizeObserver?.disconnect();
     this.input.detach();
+    this.audio.dispose();
 
     void this.disposeActiveWorld();
     this.transitions.dispose();

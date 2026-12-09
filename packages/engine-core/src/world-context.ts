@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import type {
+  Vec3Tuple,
   WorldMeta,
   WorldPortalConfig,
   WorldRegistryEntry,
@@ -10,6 +11,15 @@ import type { PhysicsWorld } from './physics';
 import type { PlayerAvatarActor } from './player-avatar';
 import type { StyleUnifier } from './style-unifier';
 import type { VehicleActor } from './vehicle';
+
+export interface WorldInteractableConfig {
+  id: string;
+  kind: 'exhibition-pillar' | 'landmark';
+  label: string;
+  sublabel?: string;
+  position: Vec3Tuple;
+  radiusM: number;
+}
 
 export interface WorldRuntimeContext {
   readonly scene: THREE.Scene;
@@ -23,6 +33,8 @@ export interface WorldRuntimeContext {
   readonly allWorlds: readonly WorldMeta[];
   /** Register an outbound highway gantry / portal for HUD distance hints & trigger handling. */
   registerPortal(portal: WorldPortalConfig): void;
+  /** Register an externalized landmark interactable (e.g. Guanglv Digital Exhibition Pillar). */
+  registerInteractable(interactable: WorldInteractableConfig): void;
   /** Spawn a drivable, freely enterable/exitable GTA-style vehicle into this world. */
   spawnVehicle(config: WorldVehicleSpawnConfig): Promise<VehicleActor>;
   /** Programmatically request traveling to another world via the tunnel engine. */

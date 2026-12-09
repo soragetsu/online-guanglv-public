@@ -188,6 +188,40 @@ export class PhysicsWorld {
     return hits;
   }
 
+  /**
+   * Cast a camera collision ray from pivot origin toward desired camera position.
+   * Returns the distance to the closest static/world obstacle (in meters), or null if clear.
+   */
+  public castCameraRay(
+    origin: Vec3Tuple,
+    target: Vec3Tuple,
+    excludeBody?: RAPIER.RigidBody | null
+  ): number | null {
+    if (this.disposed || !this.world) return null;
+    const dx = target[0] - origin[0];
+    const dy = target[1] - origin[1];
+    const dz = target[2] - origin[2];
+    const dist = Math.hypot(dx, dy, dz);
+    if (dist < 0.05) return null;
+
+    const inv = 1 / dist;
+    const ray = new RAPIER.Ray(
+      { x: origin[0], y: origin[1], z: origin[2] },
+      { x: dx * inv, y: dy * inv, z: dz * inv }
+    );
+    const hit = this.world.castRay(
+      ray,
+      dist,
+      true,
+      undefined,
+      undefined,
+      undefined,
+      excludeBody ?? undefined
+    );
+    if (!hit) return null;
+    return hit.timeOfImpact;
+  }
+
   public step(dt: number): void {
     if (this.disposed || !this.world) return;
     const clampedDt = Math.min(dt, 0.05);
