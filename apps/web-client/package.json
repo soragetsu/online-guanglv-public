@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@guanglv/engine-core": "workspace:*",
+    "@guanglv/mini-games": "workspace:*",
     "@guanglv/shared-protocol": "workspace:*",
     "@guanglv/ui-hud": "workspace:*",
     "@guanglv/world-hub-port": "workspace:*",

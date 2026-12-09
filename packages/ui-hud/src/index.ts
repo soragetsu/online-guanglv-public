@@ -1,5 +1,6 @@
 export * from './store';
 export * from './postcard-composer';
+export * from './qr-svg';
 export * from './components/HudOverlay';
 export * from './components/CarNavBar';
 export * from './components/TunnelNavBanner';
@@ -10,3 +11,6 @@ export * from './components/ExhibitionModal';
 export * from './components/PostcardOverlay';
 export * from './components/AvatarWardrobeModal';
 export * from './components/WalletPassportModal';
+export * from './components/MiniGameModal';
+export * from './components/FishingHud';
+export * from './components/MiniGameHubModal';

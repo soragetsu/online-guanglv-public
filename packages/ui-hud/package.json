@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@guanglv/mini-games": "workspace:*",
     "@guanglv/shared-protocol": "workspace:*",
     "zustand": "^5.0.3"
   },

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { MiniGameSlotId } from '@guanglv/mini-games';
 import {
   DEFAULT_AVATAR_CONFIG,
   FREE_COSMETIC_IDS,
@@ -11,9 +12,70 @@ import {
 } from '@guanglv/shared-protocol';
 
 export type PhotoPoseId = 'stand' | 'wave' | 'cheer';
-export type PhotoFilterId = 'none' | 'qinglv-film' | 'warm-vintage' | 'fresh-bright';
+export type PhotoFilterId =
+  | 'none'
+  | 'qinglv-film'
+  | 'warm-vintage'
+  | 'fresh-bright'
+  | 'ink-qinglv'
+  | 'yongjiang-sunset-film'
+  | 'guilin-mist';
 export type TimeOfDayId = 'day' | 'golden' | 'sunset';
 export type NetworkStatus = 'connecting' | 'online' | 'offline-fallback';
+
+export interface ActiveMiniGameSession {
+  gameId: MiniGameSlotId;
+  interactableId?: string;
+  payload?: Record<string, unknown>;
+}
+
+export interface FishingHudState {
+  active: boolean;
+  pierId: string;
+  pierLabel: string;
+  phase:
+    | 'inactive'
+    | 'ready'
+    | 'charging'
+    | 'casting'
+    | 'waiting'
+    | 'biting'
+    | 'reeling'
+    | 'caught'
+    | 'escaped';
+  chargePower: number;
+  castDistanceM: number;
+  biteTimeLeft: number;
+  fishPos: number;
+  barPos: number;
+  barSize: number;
+  captureProgress: number;
+  isBarOverlapping: boolean;
+  hooked: {
+    speciesId: string;
+    speciesName: string;
+    rarity: string;
+    rarityLabel: string;
+    icon: string;
+  } | null;
+  statusHint: string;
+  sessionCatches: number;
+}
+
+export interface FishCatchBanner {
+  speciesId: string;
+  speciesName: string;
+  rarity: string;
+  rarityLabel: string;
+  icon: string;
+  weightKg: number;
+  lengthCm: number;
+  deltaCoins: number;
+  isNewSpecies: boolean;
+  isNewRecord: boolean;
+  description: string;
+  bonusVoucherCode?: string;
+}
 
 export interface CoinGainPopup {
   id: string;
@@ -51,6 +113,11 @@ export interface HudStoreState {
   photoFov: number;
   timeOfDay: TimeOfDayId;
   exhibitionOpen: boolean;
+  activeMiniGame: ActiveMiniGameSession | null;
+  miniGameHubOpen: boolean;
+  miniGameHubTab: 'games' | 'dex' | 'garage';
+  fishing: FishingHudState;
+  lastFishCatchBanner: FishCatchBanner | null;
   hqStamped: boolean;
   stampedLandmarks: string[];
   audioMuted: boolean;
@@ -90,6 +157,11 @@ export interface HudStoreState {
   setPhotoFov: (fov: number) => void;
   setTimeOfDay: (preset: TimeOfDayId) => void;
   setExhibitionOpen: (open: boolean) => void;
+  setActiveMiniGame: (session: ActiveMiniGameSession | null) => void;
+  setMiniGameHubOpen: (open: boolean, tab?: 'games' | 'dex' | 'garage') => void;
+  setMiniGameHubTab: (tab: 'games' | 'dex' | 'garage') => void;
+  setFishingState: (state: FishingHudState) => void;
+  setLastFishCatchBanner: (banner: FishCatchBanner | null) => void;
   setAudioMuted: (muted: boolean) => void;
   setBgmMuted: (muted: boolean) => void;
   setBgmTrackName: (name: string) => void;
@@ -151,6 +223,27 @@ const DEFAULT_ECONOMY: EconomySnapshot = {
   unlockedItems: [...FREE_COSMETIC_IDS],
   vouchers: [],
   recentLedger: [],
+  miniGameScores: {},
+  fishingDex: {},
+  miniGameAchievements: [],
+};
+
+const DEFAULT_FISHING: FishingHudState = {
+  active: false,
+  pierId: 'north',
+  pierLabel: '邕江北木码头',
+  phase: 'inactive',
+  chargePower: 0,
+  castDistanceM: 12,
+  biteTimeLeft: 0,
+  fishPos: 0.5,
+  barPos: 0.35,
+  barSize: 0.28,
+  captureProgress: 0,
+  isBarOverlapping: false,
+  hooked: null,
+  statusHint: '',
+  sessionCatches: 0,
 };
 
 const detectInitialTouch = (): boolean => {
@@ -192,6 +285,11 @@ export const useHudStore = create<HudStoreState>((set) => ({
   photoFov: 54,
   timeOfDay: 'day',
   exhibitionOpen: false,
+  activeMiniGame: null,
+  miniGameHubOpen: false,
+  miniGameHubTab: 'games',
+  fishing: DEFAULT_FISHING,
+  lastFishCatchBanner: null,
   hqStamped: false,
   stampedLandmarks: [],
   audioMuted: false,
@@ -246,6 +344,15 @@ export const useHudStore = create<HudStoreState>((set) => ({
   setPhotoFov: (photoFov) => set({ photoFov }),
   setTimeOfDay: (timeOfDay) => set({ timeOfDay }),
   setExhibitionOpen: (exhibitionOpen) => set({ exhibitionOpen }),
+  setActiveMiniGame: (activeMiniGame) => set({ activeMiniGame }),
+  setMiniGameHubOpen: (miniGameHubOpen, tab) =>
+    set((s) => ({
+      miniGameHubOpen,
+      miniGameHubTab: tab ?? s.miniGameHubTab,
+    })),
+  setMiniGameHubTab: (miniGameHubTab) => set({ miniGameHubTab }),
+  setFishingState: (fishing) => set({ fishing }),
+  setLastFishCatchBanner: (lastFishCatchBanner) => set({ lastFishCatchBanner }),
   setAudioMuted: (audioMuted) => set({ audioMuted }),
   setBgmMuted: (bgmMuted) => set({ bgmMuted }),
   setBgmTrackName: (bgmTrackName) => set({ bgmTrackName }),

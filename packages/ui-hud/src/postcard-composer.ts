@@ -5,6 +5,9 @@ export const PHOTO_FILTER_CSS: Record<PhotoFilterId, string> = {
   'qinglv-film': 'contrast(1.06) saturate(1.18) hue-rotate(-5deg)',
   'warm-vintage': 'sepia(0.18) saturate(1.12) brightness(1.03) contrast(1.04)',
   'fresh-bright': 'brightness(1.07) contrast(1.04) saturate(1.2)',
+  'ink-qinglv': 'contrast(1.18) saturate(0.82) hue-rotate(-14deg) brightness(1.02)',
+  'yongjiang-sunset-film': 'sepia(0.28) saturate(1.42) contrast(1.08) hue-rotate(-8deg)',
+  'guilin-mist': 'brightness(1.08) contrast(0.92) saturate(0.76) hue-rotate(8deg)',
 };
 
 export interface PostcardComposeOptions {

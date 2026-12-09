@@ -1,0 +1,233 @@
+{
+  "url": "http://127.0.0.1:5205/?skipOnboarding=1",
+  "consoleErrors": [],
+  "pageErrors": [],
+  "failedAssets": [],
+  "desktop": {
+    "baseline": {
+      "avgFps": 60.3,
+      "low1Fps": 59.5,
+      "drawCalls": 112,
+      "geometriesBefore": 152,
+      "networkStatus": "online",
+      "initialCoins": 100,
+      "spatialPassed": true
+    },
+    "interactables": [
+      {
+        "id": "hq-exhibition-pillar",
+        "kind": "exhibition-pillar",
+        "slot": null
+      },
+      {
+        "id": "nanning-hotel-pillar",
+        "kind": "landmark",
+        "slot": null
+      },
+      {
+        "id": "yongjiang-bridge-pillar",
+        "kind": "landmark",
+        "slot": null
+      },
+      {
+        "id": "yongjiang-pier-north",
+        "kind": "activity",
+        "slot": "yongjiang-fishing"
+      },
+      {
+        "id": "yongjiang-pier-south",
+        "kind": "activity",
+        "slot": "yongjiang-fishing"
+      },
+      {
+        "id": "qilou-stall-suanye",
+        "kind": "activity",
+        "slot": "fruit-merge"
+      },
+      {
+        "id": "qilou-stall-laoyoufen",
+        "kind": "activity",
+        "slot": "bagui-match3"
+      },
+      {
+        "id": "plaza-creative-kiosk",
+        "kind": "activity",
+        "slot": "drum-tower-stack"
+      }
+    ],
+    "fishing": {
+      "nearbyPier": {
+        "id": "yongjiang-pier-north",
+        "kind": "activity",
+        "label": "邕江北木码头 · 3D 实景垂钓",
+        "sublabel": "邕江北木码头垂钓位",
+        "distanceM": 0.6
+      },
+      "triggeredByF": true,
+      "caughtOk": true,
+      "banner": {
+        "speciesId": "treasure-laoyou-recipe",
+        "speciesName": "南宁老友粉秘方漂流瓶",
+        "rarity": "treasure",
+        "rarityLabel": "文旅彩蛋",
+        "icon": "🍜",
+        "weightKg": 0.69,
+        "lengthCm": 25.2,
+        "deltaCoins": 135,
+        "isNewSpecies": true,
+        "isNewRecord": true,
+        "description": "藏着南宁饭店小嘟来酸笋豆豉黄金配比的琉璃漂流瓶！",
+        "bonusVoucherCode": "GL-7XL3-8JJU"
+      },
+      "dexCount": 1,
+      "coinsAfterFish": 235,
+      "memoryLeakCheck": {
+        "g0": 155,
+        "g1": 155,
+        "leaked": 0,
+        "frozenAfterExit": false
+      }
+    },
+    "fruitMerge": {
+      "stat": {
+        "gameId": "fruit-merge",
+        "bestScore": 265,
+        "playCount": 1,
+        "totalCoinsEarned": 39,
+        "lastPlayedAt": 1796847408673
+      },
+      "modalClosedOnEsc": true
+    },
+    "baguiMatch3": {
+      "clickedTiles": 4,
+      "stat": {
+        "gameId": "bagui-match3",
+        "bestScore": 180,
+        "playCount": 1,
+        "totalCoinsEarned": 55,
+        "lastPlayedAt": 1796847411940
+      }
+    },
+    "drumTowerStack": {
+      "stat": {
+        "gameId": "drum-tower-stack",
+        "bestScore": 444,
+        "playCount": 1,
+        "totalCoinsEarned": 59,
+        "lastPlayedAt": 1796847416468
+      }
+    },
+    "h5Sandbox": {
+      "stat": {
+        "gameId": "bagui-2048",
+        "bestScore": 0,
+        "playCount": 1,
+        "totalCoinsEarned": 10,
+        "lastPlayedAt": 1796847419639
+      }
+    },
+    "worldFeedbackLoop": {
+      "bridgeMode": "server",
+      "paintOk": true,
+      "updatedMaterials": 28,
+      "activePaint": "qinglv-jade",
+      "hatOk": true,
+      "filterOk": true,
+      "voucherOk": true,
+      "voucherCode": "GL-A2PL-N7PR",
+      "voucherRedeemUrl": "/redeem/GL-A2PL-N7PR",
+      "coinsAfterLoop": 128,
+      "audit": {
+        "coins": 128,
+        "ledgerSum": 128,
+        "matched": true
+      }
+    },
+    "qrSvgCount": 2,
+    "voucherRedeemVerified": true
+  },
+  "mobile": {
+    "yongjiang-fishing": {
+      "horizontalOverflow": false
+    },
+    "fruit-merge": {
+      "horizontalOverflow": false
+    },
+    "bagui-match3": {
+      "horizontalOverflow": false
+    },
+    "drum-tower-stack": {
+      "horizontalOverflow": false
+    }
+  },
+  "audit": {},
+  "spdx": {
+    "count": 9,
+    "allGplFree": true,
+    "items": [
+      {
+        "component": "matter-js (^0.20.0)",
+        "source": "https://github.com/liabru/matter-js (npm)",
+        "license": "MIT",
+        "usage": "《合成广西大水果》2D 刚体碰撞、重力滚动与物理合成引擎",
+        "gplFree": true
+      },
+      {
+        "component": "@types/matter-js (^0.19.6)",
+        "source": "DefinitelyTyped (npm)",
+        "license": "MIT",
+        "usage": "matter-js TypeScript 类型定义",
+        "gplFree": true
+      },
+      {
+        "component": "3D 邕江实景钓鱼控制器 (fishing-3d.ts)",
+        "source": "自研实现（设计灵感参考 MIT bridge-mind/tideline 与 MIT littensy/fishing-minigame）",
+        "license": "MIT",
+        "usage": "3D 抛竿抛物线、动态弯曲钓竿、鱼线、浮漂涟漪水花、张力拉鱼条与八桂图鉴",
+        "gplFree": true
+      },
+      {
+        "component": "《八桂风物叠层三消》核心算法 (BaguiMatch3Game.tsx)",
+        "source": "自研纯 TS 实现（算法思路参考 MIT chenxch/xlegex）",
+        "license": "MIT",
+        "usage": "多层立体阴影遮挡判定、7 格暂存槽、可解性配对发牌与道具系统",
+        "gplFree": true
+      },
+      {
+        "component": "《建造广旅大厦 / 侗族鼓楼叠叠乐》 (DrumTowerStackGame.tsx)",
+        "source": "自研 Canvas 2.5D 实现（机制参考 MIT artginzburg/stack 与 MIT iamkun/tower_game）",
+        "license": "MIT",
+        "usage": "等距建筑堆叠、精准连击光环、物理裁切坠落与双建筑主题皮肤",
+        "gplFree": true
+      },
+      {
+        "component": "受控 H5 沙箱壳 & 《八桂风物 2048》示例",
+        "source": "自研实现（2048 规则参考 MIT gabrielecirulli/2048）",
+        "license": "MIT",
+        "usage": "Html5SandboxHost iframe postMessage 分数回传扩展协议验证",
+        "gplFree": true
+      },
+      {
+        "component": "广旅官方景区与老字号 Logo (/assets/logos/*.png)",
+        "source": "项目内置官方品牌一手素材",
+        "license": "Project-Original",
+        "usage": "《八桂风物叠层三消》图块与广旅文旅礼遇券视觉标识",
+        "gplFree": true
+      },
+      {
+        "component": "Web Audio 程序化钓鱼与小游戏音效 (sound-fx.ts)",
+        "source": "100% Web Audio API 实时程序化合成（0 外部音频文件）",
+        "license": "MIT",
+        "usage": "抛竿、入水、咬钩水花、收线棘轮、水果合成、叠楼音阶反馈",
+        "gplFree": true
+      },
+      {
+        "component": "核销二维码 SVG 生成器 (qr-svg.ts)",
+        "source": "100% 自研轻量 QR 矩阵编码实现",
+        "license": "MIT",
+        "usage": "文旅礼遇券本地离线可扫描二维码渲染与 /redeem/:code 模拟核销直达",
+        "gplFree": true
+      }
+    ]
+  }
+}

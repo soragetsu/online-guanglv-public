@@ -12,6 +12,7 @@ import type {
   PlayerPresenceState,
   TransitionState,
   Vec3Tuple,
+  VehiclePaintId,
   VehicleTelemetry,
   WorldMeta,
   WorldPortalConfig,
@@ -19,6 +20,8 @@ import type {
 } from '@guanglv/shared-protocol';
 import { AssetKit } from './asset-kit';
 import { AudioManager } from './audio-manager';
+import { applyExtraAvatarAccessories } from './cosmetic-extras';
+import { YongjiangFishingController, type FishingStartOptions } from './fishing-3d';
 import { InputManager, type TouchActionKey } from './input-manager';
 import { PhotoCameraController, type PhotoCameraStatus } from './photo-camera';
 import { PhysicsWorld } from './physics';
@@ -31,6 +34,7 @@ import {
 } from './transition/transition-manager';
 import { VehicleActor } from './vehicle';
 import { VehicleEffectsLayer } from './vehicle-effects';
+import { applyVehicleLiveryToActor } from './vehicle-livery';
 import { VehicleTweakpaneController } from './vehicle-tweakpane';
 import {
   RenderPipeline,
@@ -90,11 +94,16 @@ export class GuanglvEngine {
   public readonly vehicleEffects: VehicleEffectsLayer;
   public readonly vehicleTweakpane: VehicleTweakpaneController;
   public readonly transitions: TransitionManager;
+  public readonly fishing = new YongjiangFishingController();
 
   /** Points to whichever vehicle is currently active (or defaultVehicle for legacy callers). */
   public get vehicle(): VehicleActor {
     return this.activeVehicle ?? this.defaultVehicle;
   }
+
+  private activeVehiclePaint: VehiclePaintId = 'default';
+  private modalOpen = false;
+  private fallbackBeaconGroup: THREE.Group | null = null;
 
   private controlMode: ControlMode = 'on-foot';
   private activeVehicle: VehicleActor | null = null;
@@ -339,11 +348,20 @@ export class GuanglvEngine {
   }
 
   /**
-   * Pause/resume pointer lock when UI modals (e.g. Guanglv Exhibition Hall) open/close.
+   * Pause/resume pointer lock, 3D actor displacement & BGM ducking when UI modals or mini-games open/close.
    */
   public setModalOpen(open: boolean): void {
-    this.input.setPointerLockEnabled(!open);
-    this.audio.setExhibitionDucking(open);
+    this.modalOpen = open;
+    if (open) {
+      this.input.exitPointerLock();
+    }
+    const keepLockedOut = open || this.fishing.isActive() || this.avatarPreviewMode;
+    this.input.setPointerLockEnabled(!keepLockedOut);
+    this.audio.setExhibitionDucking(open || this.fishing.isActive());
+    if (!this.photoCamera.isActive() && !this.avatarPreviewMode && !this.fishing.isActive()) {
+      this.player.setMovementFrozen(open);
+      this.activeVehicle?.setMovementFrozen(open);
+    }
   }
 
   public enterPhotoMode(): void {
@@ -401,6 +419,94 @@ export class GuanglvEngine {
 
   public async setAvatarAppearance(avatar: AvatarConfig, nickname?: string): Promise<void> {
     await this.player.setAppearance(this.assetKit, avatar, nickname);
+    applyExtraAvatarAccessories(this.player.root, avatar, this.styleUnifier);
+    if (avatar.vehiclePaint) {
+      this.setVehiclePaint(avatar.vehiclePaint);
+    }
+  }
+
+  public setVehiclePaint(paintId: VehiclePaintId): number {
+    this.activeVehiclePaint = paintId;
+    let total = applyVehicleLiveryToActor(this.defaultVehicle, paintId);
+    for (const v of this.worldVehicles) {
+      total += applyVehicleLiveryToActor(v, paintId);
+    }
+    return total;
+  }
+
+  public getVehiclePaint(): VehiclePaintId {
+    return this.activeVehiclePaint;
+  }
+
+  /**
+   * Registers fallback landmark/activity interactables only when not already registered
+   * by the active world module (e.g. M2 world-hub-port), ensuring 0 duplicates & 0 merge conflicts.
+   */
+  public ensureInteractables(items: readonly WorldInteractableConfig[]): number {
+    if (!this.worldScene) return 0;
+    let added = 0;
+    for (const item of items) {
+      if (this.activeInteractables.some((existing) => existing.id === item.id)) {
+        continue;
+      }
+      this.activeInteractables.push(item);
+      added += 1;
+
+      if (!this.fallbackBeaconGroup) {
+        this.fallbackBeaconGroup = new THREE.Group();
+        this.fallbackBeaconGroup.name = 'm5-fallback-interactable-beacons';
+        this.worldScene.add(this.fallbackBeaconGroup);
+      }
+      const beacon = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.32, 0),
+        new THREE.MeshBasicMaterial({ color: 0xfde047 })
+      );
+      beacon.position.set(item.position[0], item.position[1] + 2.3, item.position[2]);
+      beacon.userData.__baseY = beacon.position.y;
+      this.fallbackBeaconGroup.add(beacon);
+    }
+    return added;
+  }
+
+  public teleportOnFoot(position: Vec3Tuple, yaw: number): void {
+    if (!this.worldScene || !this.worldPhysics || this.transitions.isInTunnel()) return;
+    if (this.fishing.isActive()) {
+      this.exitFishingSession();
+    }
+    if (this.controlMode === 'driving' && this.activeVehicle) {
+      this.exitCurrentVehicle();
+    }
+    this.player.teleport(position, yaw);
+    this.player.snapCameraNextFrame();
+    this.input.alignCameraTo(yaw);
+    this.input.resetCameraOrbit(yaw);
+  }
+
+  public startFishingSession(options: FishingStartOptions): boolean {
+    if (!this.worldScene || !this.worldPhysics || this.transitions.isInTunnel()) return false;
+    if (this.controlMode === 'driving' && this.activeVehicle) {
+      this.exitCurrentVehicle();
+    }
+    if (this.photoCamera.isActive()) {
+      this.exitPhotoMode();
+    }
+    const standYaw = options.castDirX < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+    this.player.teleport(options.standPos, standYaw);
+    this.player.setMovementFrozen(true);
+    this.input.exitPointerLock();
+    this.input.setPointerLockEnabled(false);
+    this.audio.setExhibitionDucking(true);
+    this.fishing.start(this.worldScene, this.camera, options);
+    return true;
+  }
+
+  public exitFishingSession(): void {
+    if (!this.fishing.isActive()) return;
+    this.fishing.stop();
+    this.player.setMovementFrozen(this.modalOpen || this.avatarPreviewMode);
+    this.player.snapCameraNextFrame();
+    this.input.setPointerLockEnabled(!this.modalOpen && !this.avatarPreviewMode);
+    this.audio.setExhibitionDucking(this.modalOpen);
   }
 
   public setAvatarPreviewMode(active: boolean): void {
@@ -873,9 +979,14 @@ export class GuanglvEngine {
     this.portalCooldownSec = 2.2;
 
     this.callbacks.onWorldChanged?.(this.currentWorld.meta);
+    if (this.activeVehiclePaint !== 'default') {
+      this.setVehiclePaint(this.activeVehiclePaint);
+    }
   }
 
   private async disposeActiveWorld(): Promise<void> {
+    this.fishing.stop();
+    this.fallbackBeaconGroup = null;
     this.styleUnifier.clearSceneBindings();
     this.remotePlayers.attachToScene(null);
     this.vehicleEffects.attachToScene(null);
@@ -1046,7 +1157,7 @@ export class GuanglvEngine {
     }
     this.resetWasDown = inputState.cameraReset;
 
-    if (inputState.interact && !this.interactWasDown && !inTunnel) {
+    if (inputState.interact && !this.interactWasDown && !inTunnel && !this.modalOpen && !this.fishing.isActive()) {
       this.toggleVehicleInteract();
     }
     this.interactWasDown = inputState.interact;
@@ -1176,12 +1287,22 @@ export class GuanglvEngine {
         this.player.syncVisual(dt, alpha);
         this.currentWorld.update(dt, this.currentWorldCtx);
 
-        if (this.photoCamera.isActive()) {
+        if (this.fishing.isActive()) {
+          this.fishing.update(dt, this.camera);
+        } else if (this.photoCamera.isActive()) {
           this.photoCamera.update(dt, this.camera, this.input.getPressedKeys(), this.worldPhysics);
         } else if (this.avatarPreviewMode) {
           this.player.updatePreviewCamera(this.camera, dt);
         } else {
           this.player.updateFollowCamera(this.camera, dt, camState, this.worldPhysics);
+        }
+        if (this.fallbackBeaconGroup) {
+          const t = performance.now() * 0.0025;
+          for (const child of this.fallbackBeaconGroup.children) {
+            child.rotation.y += dt * 1.8;
+            const by = (child.userData.__baseY as number | undefined) ?? child.position.y;
+            child.position.y = by + Math.sin(t + child.position.x * 0.1) * 0.16;
+          }
         }
         actorPos = this.player.getPosition();
         nearbyInteractable = this.findNearestInteractable(actorPos);

@@ -1,15 +1,21 @@
 import React, { useState } from 'react';
+import type { MiniGameResult, MiniGameSlotId } from '@guanglv/mini-games';
 import {
   PASSPORT_TOTAL_COUNT,
   QUICK_EMOTES,
   type AvatarConfig,
   type QuickEmoteId,
+  type UnlockableFilterId,
+  type VehiclePaintId,
 } from '@guanglv/shared-protocol';
 import { useHudStore, type PhotoPoseId, type TimeOfDayId } from '../store';
 import { AvatarWardrobeModal } from './AvatarWardrobeModal';
 import { CarNavBar } from './CarNavBar';
 import { DaylightBloomOverlay } from './DaylightBloomOverlay';
 import { ExhibitionModal } from './ExhibitionModal';
+import { FishingHud } from './FishingHud';
+import { MiniGameHubModal } from './MiniGameHubModal';
+import { MiniGameModal } from './MiniGameModal';
 import { PostcardOverlay } from './PostcardOverlay';
 import { SpeedometerHud } from './SpeedometerHud';
 import { TunnelNavBanner } from './TunnelNavBanner';
@@ -43,6 +49,21 @@ export interface HudOverlayProps {
   onCloseWallet: () => void;
   onRedeemVoucher: (templateId: string) => Promise<void>;
   onTriggerEmote: (emoteId: QuickEmoteId) => void;
+  // M5 Mini-Games, 3D Yongjiang Fishing & Garage handlers
+  onOpenMiniGameHub?: (tab?: 'games' | 'dex' | 'garage') => void;
+  onCloseMiniGameHub?: () => void;
+  onLaunchMiniGame?: (gameId: MiniGameSlotId) => void;
+  onCompleteMiniGame?: (result: MiniGameResult) => Promise<void> | void;
+  onCloseMiniGame?: () => void;
+  onTeleportToLandmark?: (coords: [number, number, number], yaw: number, label: string) => void;
+  onSelectVehiclePaint?: (paintId: VehiclePaintId) => Promise<void>;
+  onEquipPhotoFilter?: (filterId: UnlockableFilterId) => void;
+  onFishingStartCharge?: () => void;
+  onFishingReleaseCast?: () => void;
+  onFishingStrike?: () => void;
+  onFishingSetReelHeld?: (held: boolean) => void;
+  onFishingContinue?: () => void;
+  onFishingExit?: () => void;
 }
 
 export const HudOverlay: React.FC<HudOverlayProps> = ({
@@ -71,6 +92,20 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   onCloseWallet,
   onRedeemVoucher,
   onTriggerEmote,
+  onOpenMiniGameHub,
+  onCloseMiniGameHub,
+  onLaunchMiniGame,
+  onCompleteMiniGame,
+  onCloseMiniGame,
+  onTeleportToLandmark,
+  onSelectVehiclePaint,
+  onEquipPhotoFilter,
+  onFishingStartCharge,
+  onFishingReleaseCast,
+  onFishingStrike,
+  onFishingSetReelHeld,
+  onFishingContinue,
+  onFishingExit,
 }) => {
   const currentWorld = useHudStore((s) => s.currentWorld);
   const telemetry = useHudStore((s) => s.telemetry);
@@ -83,6 +118,9 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   const pointerLocked = useHudStore((s) => s.pointerLocked);
   const photoMode = useHudStore((s) => s.photoMode);
   const exhibitionOpen = useHudStore((s) => s.exhibitionOpen);
+  const activeMiniGame = useHudStore((s) => s.activeMiniGame);
+  const miniGameHubOpen = useHudStore((s) => s.miniGameHubOpen);
+  const fishingActive = useHudStore((s) => s.fishing.active);
   const onboardingOpen = useHudStore((s) => s.onboardingOpen);
   const wardrobeOpen = useHudStore((s) => s.wardrobeOpen);
   const walletOpen = useHudStore((s) => s.walletOpen);
@@ -107,12 +145,19 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   const [emoteMenuOpen, setEmoteMenuOpen] = useState(false);
 
   const isDriving = telemetry.mode === 'driving';
-  const anyModalOpen = exhibitionOpen || onboardingOpen || wardrobeOpen || walletOpen;
+  const anyModalOpen =
+    exhibitionOpen ||
+    onboardingOpen ||
+    wardrobeOpen ||
+    walletOpen ||
+    Boolean(activeMiniGame) ||
+    miniGameHubOpen ||
+    fishingActive;
 
   return (
     <>
-      {/* Regular Minimalist Cultural-Tourism HUD (hidden in Photo Mode or Onboarding!) */}
-      {!photoMode && !onboardingOpen && (
+      {/* Regular Minimalist Cultural-Tourism HUD (hidden in Photo Mode, Onboarding, or 3D Fishing!) */}
+      {!photoMode && !onboardingOpen && !fishingActive && (
         <div className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-start justify-between gap-2 p-3 sm:p-4">
           {/* Top-Left: Official Brand Capsule + Live Online Pill + Clickable Coins/Passport */}
           <div className="flex flex-col gap-1.5">
@@ -203,6 +248,16 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           {/* Top-Right: Minimalist Action Icons + Quick Emotes + F3/F4 Debug Telemetry */}
           <div className="pointer-events-auto flex flex-col items-end gap-1.5">
             <div className="flex items-center gap-1 rounded-full border border-teal-900/12 bg-[#fbfdf9]/86 p-1 text-[#0f2926] shadow-[0_8px_24px_rgba(15,41,38,0.12)] backdrop-blur-md">
+              <button
+                type="button"
+                onClick={() => onOpenMiniGameHub?.('games')}
+                title="广旅地标小游戏、邕江渔获图鉴与限定车库"
+                className="flex h-8 cursor-pointer items-center gap-1 rounded-full bg-amber-500/15 px-2.5 text-xs font-black text-amber-900 transition hover:bg-amber-500/25"
+              >
+                <span>🎣</span>
+                <span className="hidden sm:inline">游乐/图鉴</span>
+              </button>
+
               <button
                 type="button"
                 onClick={onOpenWardrobe}
@@ -446,7 +501,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
       )}
 
       {/* Driving Speedometer Arc / Minimal Roaming Compass */}
-      {!onboardingOpen && <SpeedometerHud />}
+      {!onboardingOpen && !fishingActive && !activeMiniGame && <SpeedometerHud />}
 
       {/* Mobile Virtual Joystick */}
       {!photoMode && !anyModalOpen && (
@@ -459,7 +514,9 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
       )}
 
       {/* World Switcher Bar */}
-      {!onboardingOpen && !wardrobeOpen && <CarNavBar onSelectWorld={onSelectWorld} />}
+      {!onboardingOpen && !wardrobeOpen && !fishingActive && !activeMiniGame && (
+        <CarNavBar onSelectWorld={onSelectWorld} />
+      )}
 
       {/* Guanglv Digital Exhibition Hall Modal */}
       <ExhibitionModal onClose={onCloseExhibition} onStampEarned={onStampEarned} />
@@ -487,6 +544,37 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         onChangePose={onChangePhotoPose}
         onChangeFov={onChangePhotoFov}
         onChangeTimeOfDay={onChangeTimeOfDay}
+        onPurchaseCosmetic={onPurchaseCosmetic}
+      />
+
+      {/* M5 Unified Mini-Game Plugin Modal (Fruit Merge / Bagui Match-3 / Drum Tower Stack / H5 Sandbox) */}
+      <MiniGameModal
+        onComplete={(res) => onCompleteMiniGame?.(res)}
+        onClose={() => onCloseMiniGame?.()}
+      />
+
+      {/* M5 Real-Scene 3D Yongjiang Fishing HUD */}
+      <FishingHud
+        onStartCharge={() => onFishingStartCharge?.()}
+        onReleaseCast={() => onFishingReleaseCast?.()}
+        onStrike={() => onFishingStrike?.()}
+        onSetReelHeld={(held) => onFishingSetReelHeld?.(held)}
+        onContinueFishing={() => onFishingContinue?.()}
+        onOpenDex={() => onOpenMiniGameHub?.('dex')}
+        onExitFishing={() => onFishingExit?.()}
+      />
+
+      {/* M5 Mini-Game Arcade, Fishing Dex & Limited Vehicle Paint / Filter Garage */}
+      <MiniGameHubModal
+        onLaunchGame={(id) => onLaunchMiniGame?.(id)}
+        onTeleportToLandmark={(coords, yaw, label) => onTeleportToLandmark?.(coords, yaw, label)}
+        onPurchaseCosmetic={onPurchaseCosmetic}
+        onSelectVehiclePaint={async (paintId) => {
+          await onSelectVehiclePaint?.(paintId);
+        }}
+        onEquipPhotoFilter={(f) => onEquipPhotoFilter?.(f)}
+        onOpenWallet={onOpenWallet}
+        onClose={() => onCloseMiniGameHub?.()}
       />
 
       {/* Diegetic Highway Tunnel Navigation Banner */}

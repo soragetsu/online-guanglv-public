@@ -13,7 +13,13 @@ import {
   sanitizeNickname,
   type AvatarConfig,
   type EconomySnapshot,
+  type FishCatchRequest,
+  type FishCatchResponse,
+  type FishingDexEntry,
   type LedgerEntry,
+  type MiniGameHighScore,
+  type MiniGameRecordRequest,
+  type MiniGameRecordResponse,
   type PassportStamp,
   type PlayerProfile,
   type PurchaseCosmeticResponse,
@@ -156,6 +162,39 @@ export class GameDatabase {
         FOREIGN KEY(user_id) REFERENCES users(user_id) ON DELETE CASCADE
       );
 
+      CREATE TABLE IF NOT EXISTS minigame_scores (
+        user_id TEXT NOT NULL,
+        game_id TEXT NOT NULL,
+        best_score INTEGER NOT NULL DEFAULT 0,
+        play_count INTEGER NOT NULL DEFAULT 0,
+        total_coins_earned INTEGER NOT NULL DEFAULT 0,
+        last_played_at INTEGER NOT NULL,
+        PRIMARY KEY(user_id, game_id),
+        FOREIGN KEY(user_id) REFERENCES users(user_id) ON DELETE CASCADE
+      );
+
+      CREATE TABLE IF NOT EXISTS fishing_dex (
+        user_id TEXT NOT NULL,
+        species_id TEXT NOT NULL,
+        species_name TEXT NOT NULL,
+        rarity TEXT NOT NULL,
+        catch_count INTEGER NOT NULL DEFAULT 0,
+        max_weight_kg REAL NOT NULL DEFAULT 0,
+        max_length_cm REAL NOT NULL DEFAULT 0,
+        first_caught_at INTEGER NOT NULL,
+        last_caught_at INTEGER NOT NULL,
+        PRIMARY KEY(user_id, species_id),
+        FOREIGN KEY(user_id) REFERENCES users(user_id) ON DELETE CASCADE
+      );
+
+      CREATE TABLE IF NOT EXISTS minigame_achievements (
+        user_id TEXT NOT NULL,
+        achievement_id TEXT NOT NULL,
+        unlocked_at INTEGER NOT NULL,
+        PRIMARY KEY(user_id, achievement_id),
+        FOREIGN KEY(user_id) REFERENCES users(user_id) ON DELETE CASCADE
+      );
+
       CREATE INDEX IF NOT EXISTS idx_ledger_user_time ON ledger_entries(user_id, created_at DESC);
       CREATE INDEX IF NOT EXISTS idx_vouchers_user_time ON vouchers(user_id, issued_at DESC);
     `);
@@ -185,6 +224,7 @@ export class GameDatabase {
         accentColor: parsed.accentColor ?? colors.accentColor,
         headAccessory: parsed.headAccessory ?? 'none',
         backAccessory: parsed.backAccessory ?? 'none',
+        vehiclePaint: parsed.vehiclePaint ?? 'default',
       };
     } catch {
       return { ...DEFAULT_AVATAR_CONFIG };
@@ -339,6 +379,57 @@ export class GameDatabase {
       createdAt: r.created_at,
     }));
 
+    const mgRows = this.db
+      .prepare('SELECT * FROM minigame_scores WHERE user_id = ?')
+      .all(userId) as unknown as Array<{
+      game_id: string;
+      best_score: number;
+      play_count: number;
+      total_coins_earned: number;
+      last_played_at: number;
+    }>;
+    const miniGameScores: Record<string, MiniGameHighScore> = {};
+    for (const r of mgRows) {
+      miniGameScores[r.game_id] = {
+        gameId: r.game_id,
+        bestScore: r.best_score,
+        playCount: r.play_count,
+        totalCoinsEarned: r.total_coins_earned,
+        lastPlayedAt: r.last_played_at,
+      };
+    }
+
+    const fishRows = this.db
+      .prepare('SELECT * FROM fishing_dex WHERE user_id = ?')
+      .all(userId) as unknown as Array<{
+      species_id: string;
+      species_name: string;
+      rarity: FishingDexEntry['rarity'];
+      catch_count: number;
+      max_weight_kg: number;
+      max_length_cm: number;
+      first_caught_at: number;
+      last_caught_at: number;
+    }>;
+    const fishingDex: Record<string, FishingDexEntry> = {};
+    for (const r of fishRows) {
+      fishingDex[r.species_id] = {
+        speciesId: r.species_id,
+        speciesName: r.species_name,
+        rarity: r.rarity,
+        catchCount: r.catch_count,
+        maxWeightKg: r.max_weight_kg,
+        maxLengthCm: r.max_length_cm,
+        firstCaughtAt: r.first_caught_at,
+        lastCaughtAt: r.last_caught_at,
+      };
+    }
+
+    const achRows = this.db
+      .prepare('SELECT achievement_id FROM minigame_achievements WHERE user_id = ?')
+      .all(userId) as unknown as Array<{ achievement_id: string }>;
+    const miniGameAchievements = achRows.map((r) => r.achievement_id);
+
     return {
       coins,
       totalEarnedCoins,
@@ -346,6 +437,9 @@ export class GameDatabase {
       unlockedItems: Array.from(unlockedSet),
       vouchers: voucherRows.map((r) => this.toVoucher(r)),
       recentLedger,
+      miniGameScores,
+      fishingDex,
+      miniGameAchievements,
     };
   }
 
@@ -380,6 +474,12 @@ export class GameDatabase {
         const bid = `back:${payload.avatar.backAccessory}`;
         if (unlocked.has(bid)) {
           nextAvatar.backAccessory = payload.avatar.backAccessory;
+        }
+      }
+      if (payload.avatar.vehiclePaint) {
+        const pid = `vehicle-paint:${payload.avatar.vehiclePaint}`;
+        if (unlocked.has(pid) || payload.avatar.vehiclePaint === 'default') {
+          nextAvatar.vehiclePaint = payload.avatar.vehiclePaint;
         }
       }
     }
@@ -657,6 +757,271 @@ export class GameDatabase {
       .prepare('SELECT * FROM vouchers WHERE code = ?')
       .get(clean) as unknown as VoucherRow;
     return { ok: true, voucher: this.toVoucher(updated) };
+  }
+
+  public recordMiniGameScore(
+    userId: string,
+    req: MiniGameRecordRequest
+  ): MiniGameRecordResponse {
+    const cleanGameId = req.gameId.trim().slice(0, 64);
+    const cleanTitle = req.gameTitle.trim().slice(0, 64) || cleanGameId;
+    const score = Math.max(0, Math.round(req.score));
+    const safeReward = Math.max(0, Math.min(200, Math.round(req.rewardCoins)));
+    const now = Date.now();
+
+    return this.runInTransaction(() => {
+      const user = this.getUserById(userId);
+      if (!user) throw new Error('User not found');
+
+      const prev = this.db
+        .prepare('SELECT * FROM minigame_scores WHERE user_id = ? AND game_id = ?')
+        .get(userId, cleanGameId) as unknown as
+        | {
+            best_score: number;
+            play_count: number;
+            total_coins_earned: number;
+          }
+        | undefined;
+
+      const isNewBest = !prev || score > prev.best_score;
+      const bestScore = Math.max(prev?.best_score ?? 0, score);
+      const nextPlayCount = (prev?.play_count ?? 0) + 1;
+
+      const bonusCoins = !prev && score > 0 ? 20 : 0;
+      const deltaCoins = safeReward + bonusCoins;
+      const nextTotalForGame = (prev?.total_coins_earned ?? 0) + deltaCoins;
+
+      this.db
+        .prepare(
+          `INSERT INTO minigame_scores (user_id, game_id, best_score, play_count, total_coins_earned, last_played_at)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(user_id, game_id) DO UPDATE SET
+             best_score = excluded.best_score,
+             play_count = excluded.play_count,
+             total_coins_earned = excluded.total_coins_earned,
+             last_played_at = excluded.last_played_at`
+        )
+        .run(userId, cleanGameId, bestScore, nextPlayCount, nextTotalForGame, now);
+
+      if (req.achievementIds && req.achievementIds.length > 0) {
+        const insAch = this.db.prepare(
+          'INSERT OR IGNORE INTO minigame_achievements (user_id, achievement_id, unlocked_at) VALUES (?, ?, ?)'
+        );
+        for (const aid of req.achievementIds.slice(0, 8)) {
+          insAch.run(userId, aid.trim().slice(0, 64), now);
+        }
+      }
+
+      if (deltaCoins > 0) {
+        const nextBalance = user.coins + deltaCoins;
+        const nextTotalEarned = user.total_earned_coins + deltaCoins;
+        this.db
+          .prepare(
+            'UPDATE users SET coins = ?, total_earned_coins = ?, updated_at = ? WHERE user_id = ?'
+          )
+          .run(nextBalance, nextTotalEarned, now, userId);
+
+        const txId = `tx_${crypto.randomBytes(6).toString('hex')}`;
+        this.db
+          .prepare(
+            `INSERT INTO ledger_entries (id, user_id, action_key, delta_coins, balance_after, reason, world_id, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .run(
+            txId,
+            userId,
+            `mg:${cleanGameId}:${now}:${crypto.randomBytes(3).toString('hex')}`,
+            deltaCoins,
+            nextBalance,
+            `游玩「${cleanTitle}」得分 ${score}${bonusCoins > 0 ? '（含首玩礼遇）' : ''}`,
+            req.worldId.slice(0, 64),
+            now
+          );
+      }
+
+      return {
+        ok: true,
+        deltaCoins,
+        isNewBest,
+        bestScore,
+        economy: this.getEconomySnapshot(userId),
+        message:
+          deltaCoins > 0
+            ? `「${cleanTitle}」结算 · 得分 ${score} · 广旅币 +${deltaCoins}`
+            : `「${cleanTitle}」结算 · 得分 ${score}`,
+      };
+    });
+  }
+
+  public recordFishCatch(userId: string, req: FishCatchRequest): FishCatchResponse {
+    const cleanSpeciesId = req.speciesId.trim().slice(0, 64);
+    const cleanName = req.speciesName.trim().slice(0, 64) || cleanSpeciesId;
+    const weightKg = Number(Math.max(0.05, Math.min(99, req.weightKg)).toFixed(2));
+    const lengthCm = Number(Math.max(5, Math.min(300, req.lengthCm)).toFixed(1));
+    const safeReward = Math.max(5, Math.min(250, Math.round(req.rewardCoins)));
+    const now = Date.now();
+
+    return this.runInTransaction(() => {
+      const user = this.getUserById(userId);
+      if (!user) throw new Error('User not found');
+
+      const prev = this.db
+        .prepare('SELECT * FROM fishing_dex WHERE user_id = ? AND species_id = ?')
+        .get(userId, cleanSpeciesId) as unknown as
+        | {
+            catch_count: number;
+            max_weight_kg: number;
+            max_length_cm: number;
+            first_caught_at: number;
+          }
+        | undefined;
+
+      const isNewSpecies = !prev;
+      const isNewRecord = !prev || weightKg > prev.max_weight_kg;
+      const nextCount = (prev?.catch_count ?? 0) + 1;
+      const maxWeightKg = Math.max(prev?.max_weight_kg ?? 0, weightKg);
+      const maxLengthCm = Math.max(prev?.max_length_cm ?? 0, lengthCm);
+      const firstCaughtAt = prev?.first_caught_at ?? now;
+
+      this.db
+        .prepare(
+          `INSERT INTO fishing_dex (user_id, species_id, species_name, rarity, catch_count, max_weight_kg, max_length_cm, first_caught_at, last_caught_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(user_id, species_id) DO UPDATE SET
+             catch_count = excluded.catch_count,
+             max_weight_kg = excluded.max_weight_kg,
+             max_length_cm = excluded.max_length_cm,
+             last_caught_at = excluded.last_caught_at`
+        )
+        .run(
+          userId,
+          cleanSpeciesId,
+          cleanName,
+          req.rarity,
+          nextCount,
+          maxWeightKg,
+          maxLengthCm,
+          firstCaughtAt,
+          now
+        );
+
+      const newSpeciesBonus = isNewSpecies ? 25 : 0;
+      const deltaCoins = safeReward + newSpeciesBonus;
+      const nextBalance = user.coins + deltaCoins;
+      const nextTotalEarned = user.total_earned_coins + deltaCoins;
+
+      this.db
+        .prepare(
+          'UPDATE users SET coins = ?, total_earned_coins = ?, updated_at = ? WHERE user_id = ?'
+        )
+        .run(nextBalance, nextTotalEarned, now, userId);
+
+      const txId = `tx_${crypto.randomBytes(6).toString('hex')}`;
+      this.db
+        .prepare(
+          `INSERT INTO ledger_entries (id, user_id, action_key, delta_coins, balance_after, reason, world_id, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          txId,
+          userId,
+          `fish:${cleanSpeciesId}:${now}:${crypto.randomBytes(3).toString('hex')}`,
+          deltaCoins,
+          nextBalance,
+          `邕江垂钓捕获「${cleanName}」${weightKg}kg${isNewSpecies ? '（新图鉴）' : ''}`,
+          req.worldId.slice(0, 64),
+          now
+        );
+
+      // Update fishing minigame aggregate stats
+      const mgPrev = this.db
+        .prepare('SELECT * FROM minigame_scores WHERE user_id = ? AND game_id = ?')
+        .get(userId, 'yongjiang-fishing') as unknown as
+        | { best_score: number; play_count: number; total_coins_earned: number }
+        | undefined;
+      const fishScore = Math.round(weightKg * 100 + deltaCoins * 2);
+      this.db
+        .prepare(
+          `INSERT INTO minigame_scores (user_id, game_id, best_score, play_count, total_coins_earned, last_played_at)
+           VALUES (?, 'yongjiang-fishing', ?, ?, ?, ?)
+           ON CONFLICT(user_id, game_id) DO UPDATE SET
+             best_score = excluded.best_score,
+             play_count = excluded.play_count,
+             total_coins_earned = excluded.total_coins_earned,
+             last_played_at = excluded.last_played_at`
+        )
+        .run(
+          userId,
+          Math.max(mgPrev?.best_score ?? 0, fishScore),
+          (mgPrev?.play_count ?? 0) + 1,
+          (mgPrev?.total_coins_earned ?? 0) + deltaCoins,
+          now
+        );
+
+      // Optional complimentary voucher for cultural-tourism treasure bottle (first time!)
+      let bonusVoucher: VoucherTicket | undefined;
+      if (req.bonusVoucherTemplateId && isNewSpecies) {
+        const tpl = getVoucherTemplate(req.bonusVoucherTemplateId);
+        if (tpl) {
+          const voucherId = `v_${crypto.randomBytes(6).toString('hex')}`;
+          const code = makeCode();
+          const expiresAt = now + tpl.validDays * 24 * 3600 * 1000;
+          this.db
+            .prepare(
+              `INSERT INTO vouchers (voucher_id, user_id, template_id, code, title, discount_label, venue_name, world_id, issued_at, expires_at, redeemed, redeemed_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL)`
+            )
+            .run(
+              voucherId,
+              userId,
+              tpl.templateId,
+              code,
+              `【邕江垂钓彩蛋】${tpl.title}`,
+              tpl.discountLabel,
+              tpl.venueName,
+              tpl.worldId,
+              now,
+              expiresAt
+            );
+          const vRow = this.db
+            .prepare('SELECT * FROM vouchers WHERE voucher_id = ?')
+            .get(voucherId) as unknown as VoucherRow;
+          bonusVoucher = this.toVoucher(vRow);
+        }
+      }
+
+      if (isNewSpecies) {
+        this.db
+          .prepare(
+            'INSERT OR IGNORE INTO minigame_achievements (user_id, achievement_id, unlocked_at) VALUES (?, ?, ?)'
+          )
+          .run(userId, `fish-dex:${cleanSpeciesId}`, now);
+      }
+
+      const dexEntry: FishingDexEntry = {
+        speciesId: cleanSpeciesId,
+        speciesName: cleanName,
+        rarity: req.rarity,
+        catchCount: nextCount,
+        maxWeightKg,
+        maxLengthCm,
+        firstCaughtAt,
+        lastCaughtAt: now,
+      };
+
+      return {
+        ok: true,
+        deltaCoins,
+        isNewSpecies,
+        isNewRecord,
+        dexEntry,
+        bonusVoucher,
+        economy: this.getEconomySnapshot(userId),
+        message: bonusVoucher
+          ? `钓获彩蛋「${cleanName}」！广旅币 +${deltaCoins}，并获赠模拟礼遇券 ${bonusVoucher.code}`
+          : `成功钓起「${cleanName}」（${weightKg}kg / ${lengthCm}cm）· 广旅币 +${deltaCoins}`,
+      };
+    });
   }
 
   public verifyLedgerBalance(userId: string): { coins: number; ledgerSum: number; matched: boolean } {
