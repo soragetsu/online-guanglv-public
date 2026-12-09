@@ -130,6 +130,8 @@ export class GuanglvEngine {
   private currentFps = 60;
   private resetWasDown = false;
   private interactWasDown = false;
+  private prevDrivingSpeedMs = 0;
+  private collisionAudioCooldown = 0;
   private disposed = false;
   private resizeObserver: ResizeObserver | null = null;
 
@@ -973,6 +975,44 @@ export class GuanglvEngine {
     };
   }
 
+  private extractExtendedAudioTelemetry(
+    veh: VehicleActor,
+    inputState: ReturnType<InputManager['sample']>,
+    inTunnel: boolean
+  ) {
+    // Gracefully consumes M3 extended telemetry fields when present, zero coupling when standalone
+    const raw = veh.getTelemetry(inputState, null, inTunnel) as VehicleTelemetry & {
+      rpm?: number;
+      idleRpm?: number;
+      redlineRpm?: number;
+      gearIndex?: number;
+      maxGear?: number;
+      isDrifting?: boolean;
+      driftAngleDeg?: number;
+      slipRatio?: number;
+      surfaceKind?: 'asphalt' | 'granite' | 'gravel' | 'grass' | 'speedbump' | 'offroad-ramp';
+      isBraking?: boolean;
+      throttleLoad?: number;
+      shiftKick?: number;
+      suspensionCompression?: number;
+    };
+    return {
+      rpm: raw.rpm,
+      idleRpm: raw.idleRpm,
+      redlineRpm: raw.redlineRpm,
+      gearIndex: raw.gearIndex,
+      maxGear: raw.maxGear,
+      isDrifting: raw.isDrifting,
+      driftAngleDeg: raw.driftAngleDeg,
+      slipRatio: raw.slipRatio,
+      surfaceKind: raw.surfaceKind,
+      isBraking: raw.isBraking,
+      throttleLoad: raw.throttleLoad,
+      shiftKick: raw.shiftKick,
+      suspensionCompression: raw.suspensionCompression,
+    };
+  }
+
   private findPlayableEntry(worldId: string): GuanglvWorldRegistryEntry | undefined {
     return this.registry.find((entry) => entry.meta.id === worldId && Boolean(entry.load));
   }
@@ -1026,6 +1066,7 @@ export class GuanglvEngine {
         this.player.updateSeated(dt);
       }
       carrier.updateChaseCamera(this.camera, dt, this.input.getCameraState(), true, null);
+      const tunnelAudioExtra = this.extractExtendedAudioTelemetry(carrier, inputState, true);
       this.audio.update(dt, {
         position: [0, 0, 0],
         inTunnel: true,
@@ -1034,6 +1075,9 @@ export class GuanglvEngine {
         vehicleSpeedMs: carrier.getForwardSpeed(),
         vehicleBoost: inputState.boost,
         vehicleThrottle: inputState.throttle,
+        ...tunnelAudioExtra,
+        isBraking: tunnelAudioExtra.isBraking ?? (inputState.brake || inputState.handbrake),
+        steerAmount: inputState.steer,
         onFootSpeedMs: 0,
         onFootGrounded: false,
         onFootSprinting: false,
@@ -1083,6 +1127,22 @@ export class GuanglvEngine {
         }
         actorPos = veh.getPosition();
 
+        // Speed-graded vehicle collision impact audio detection (non-braking sudden velocity drop)
+        const currentSpeedMs = Math.abs(veh.getForwardSpeed());
+        this.collisionAudioCooldown = Math.max(0, this.collisionAudioCooldown - dt);
+        const speedDrop = this.prevDrivingSpeedMs - currentSpeedMs;
+        const brakingNow = inputState.brake || inputState.handbrake || inputState.throttle < -0.2;
+        if (
+          this.collisionAudioCooldown <= 0 &&
+          speedDrop > (brakingNow ? 7.2 : 4.2) &&
+          this.prevDrivingSpeedMs > 4.5
+        ) {
+          this.audio.playVehicleCollision(speedDrop);
+          this.collisionAudioCooldown = 0.35;
+        }
+        this.prevDrivingSpeedMs = currentSpeedMs;
+
+        const driveAudioExtra = this.extractExtendedAudioTelemetry(veh, inputState, false);
         this.audio.update(dt, {
           position: actorPos,
           inTunnel: false,
@@ -1091,11 +1151,15 @@ export class GuanglvEngine {
           vehicleSpeedMs: veh.getForwardSpeed(),
           vehicleBoost: inputState.boost,
           vehicleThrottle: inputState.throttle,
+          ...driveAudioExtra,
+          isBraking: driveAudioExtra.isBraking ?? brakingNow,
+          steerAmount: inputState.steer,
           onFootSpeedMs: 0,
           onFootGrounded: false,
           onFootSprinting: false,
         });
       } else {
+        this.prevDrivingSpeedMs = 0;
         this.input.updateCamera(dt, { isDriving: false });
         const camState = this.input.getCameraState();
 

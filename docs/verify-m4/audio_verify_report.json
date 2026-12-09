@@ -1,0 +1,311 @@
+{
+  "capturedAt": "2026-12-10 03:53:47",
+  "targetUrl": "http://127.0.0.1:5204/?skipOnboarding=1",
+  "audioInit": {
+    "unlocked": true,
+    "muted": false,
+    "sampleRate": 48000,
+    "compressorReductionDb": -11.06,
+    "qilouProximity": 0,
+    "riverProximity": 0,
+    "engineDuckDb": 0,
+    "vehicle": {
+      "usingWorklet": true,
+      "workletState": "ready",
+      "activeKind": null,
+      "rpm": 900,
+      "gearIndex": 1,
+      "surfaceKind": "asphalt",
+      "inTunnel": false,
+      "engineLoad": 0,
+      "tireScreechLevel": 0,
+      "windLevel": 0
+    }
+  },
+  "fps": {
+    "avgFps": 60.1,
+    "onePctLowFps": 45.2,
+    "p50Ms": 16.7,
+    "p99Ms": 22.1
+  },
+  "standard6sComparison": [
+    {
+      "kind": "escooter",
+      "sampleRate": 48000,
+      "durationSec": 6.36,
+      "wavFile": "audio/m4_escooter_engine_6s.wav",
+      "lufs": {
+        "integratedLufs": -30.13,
+        "rmsDbfs": -30.79,
+        "peakDbfs": -19.11,
+        "clippedSamples": 0
+      },
+      "dominantFreqHz": 234.4,
+      "spectralCentroidHz": 217.2,
+      "spectralFlatness": 3e-05,
+      "bandEnergyPct": {
+        "low_20_180Hz": 25.6,
+        "mid_180_1000Hz": 74.3,
+        "high_1k_8kHz": 0.2
+      }
+    },
+    {
+      "kind": "convertible",
+      "sampleRate": 48000,
+      "durationSec": 6.36,
+      "wavFile": "audio/m4_convertible_engine_6s.wav",
+      "lufs": {
+        "integratedLufs": -22.87,
+        "rmsDbfs": -22.83,
+        "peakDbfs": -15.53,
+        "clippedSamples": 0
+      },
+      "dominantFreqHz": 257.8,
+      "spectralCentroidHz": 285.2,
+      "spectralFlatness": 0.00018,
+      "bandEnergyPct": {
+        "low_20_180Hz": 7.2,
+        "mid_180_1000Hz": 91.3,
+        "high_1k_8kHz": 1.5
+      }
+    },
+    {
+      "kind": "suv",
+      "sampleRate": 48000,
+      "durationSec": 6.36,
+      "wavFile": "audio/m4_suv_engine_6s.wav",
+      "lufs": {
+        "integratedLufs": -24.13,
+        "rmsDbfs": -22.61,
+        "peakDbfs": -15.45,
+        "clippedSamples": 0
+      },
+      "dominantFreqHz": 70.3,
+      "spectralCentroidHz": 170.5,
+      "spectralFlatness": 0.0001,
+      "bandEnergyPct": {
+        "low_20_180Hz": 62.7,
+        "mid_180_1000Hz": 36.5,
+        "high_1k_8kHz": 0.8
+      }
+    },
+    {
+      "kind": "taxi",
+      "sampleRate": 48000,
+      "durationSec": 6.4,
+      "wavFile": "audio/m4_taxi_engine_6s.wav",
+      "lufs": {
+        "integratedLufs": -24.62,
+        "rmsDbfs": -24.57,
+        "peakDbfs": -13.14,
+        "clippedSamples": 0
+      },
+      "dominantFreqHz": 140.6,
+      "spectralCentroidHz": 311.5,
+      "spectralFlatness": 0.0001,
+      "bandEnergyPct": {
+        "low_20_180Hz": 41.0,
+        "mid_180_1000Hz": 55.9,
+        "high_1k_8kHz": 3.1
+      }
+    },
+    {
+      "kind": "bus",
+      "sampleRate": 48000,
+      "durationSec": 6.36,
+      "wavFile": "audio/m4_bus_engine_6s.wav",
+      "lufs": {
+        "integratedLufs": -23.67,
+        "rmsDbfs": -22.46,
+        "peakDbfs": -16.27,
+        "clippedSamples": 0
+      },
+      "dominantFreqHz": 93.8,
+      "spectralCentroidHz": 115.9,
+      "spectralFlatness": 3e-05,
+      "bandEnergyPct": {
+        "low_20_180Hz": 93.7,
+        "mid_180_1000Hz": 6.1,
+        "high_1k_8kHz": 0.2
+      }
+    }
+  ],
+  "blindTest10s": [
+    {
+      "kind": "escooter",
+      "sampleRate": 48000,
+      "durationSec": 10.54,
+      "wavFile": "audio/blind_escooter_10s.wav",
+      "fileSizeKb": 988.0,
+      "lufs": {
+        "integratedLufs": -30.25,
+        "rmsDbfs": -31.23,
+        "peakDbfs": -15.01,
+        "clippedSamples": 0
+      },
+      "dominantFreqHz": 234.4,
+      "spectralCentroidHz": 222.6,
+      "spectralFlatness": 6e-05,
+      "bandEnergyPct": {
+        "low_20_180Hz": 25.6,
+        "mid_180_1000Hz": 74.1,
+        "high_1k_8kHz": 0.3
+      }
+    },
+    {
+      "kind": "convertible",
+      "sampleRate": 48000,
+      "durationSec": 10.58,
+      "wavFile": "audio/blind_convertible_10s.wav",
+      "fileSizeKb": 992.0,
+      "lufs": {
+        "integratedLufs": -23.82,
+        "rmsDbfs": -23.4,
+        "peakDbfs": -12.5,
+        "clippedSamples": 0
+      },
+      "dominantFreqHz": 257.8,
+      "spectralCentroidHz": 295.5,
+      "spectralFlatness": 0.00035,
+      "bandEnergyPct": {
+        "low_20_180Hz": 12.3,
+        "mid_180_1000Hz": 85.6,
+        "high_1k_8kHz": 2.1
+      }
+    },
+    {
+      "kind": "suv",
+      "sampleRate": 48000,
+      "durationSec": 10.54,
+      "wavFile": "audio/blind_suv_10s.wav",
+      "fileSizeKb": 988.0,
+      "lufs": {
+        "integratedLufs": -24.61,
+        "rmsDbfs": -23.05,
+        "peakDbfs": -13.01,
+        "clippedSamples": 0
+      },
+      "dominantFreqHz": 70.3,
+      "spectralCentroidHz": 183.6,
+      "spectralFlatness": 0.00031,
+      "bandEnergyPct": {
+        "low_20_180Hz": 56.6,
+        "mid_180_1000Hz": 42.4,
+        "high_1k_8kHz": 1.0
+      }
+    },
+    {
+      "kind": "taxi",
+      "sampleRate": 48000,
+      "durationSec": 10.54,
+      "wavFile": "audio/blind_taxi_10s.wav",
+      "fileSizeKb": 988.0,
+      "lufs": {
+        "integratedLufs": -25.4,
+        "rmsDbfs": -25.17,
+        "peakDbfs": -11.33,
+        "clippedSamples": 0
+      },
+      "dominantFreqHz": 140.6,
+      "spectralCentroidHz": 317.9,
+      "spectralFlatness": 0.00017,
+      "bandEnergyPct": {
+        "low_20_180Hz": 39.1,
+        "mid_180_1000Hz": 57.7,
+        "high_1k_8kHz": 3.2
+      }
+    },
+    {
+      "kind": "bus",
+      "sampleRate": 48000,
+      "durationSec": 10.54,
+      "wavFile": "audio/blind_bus_10s.wav",
+      "fileSizeKb": 988.0,
+      "lufs": {
+        "integratedLufs": -24.24,
+        "rmsDbfs": -22.85,
+        "peakDbfs": -13.4,
+        "clippedSamples": 0
+      },
+      "dominantFreqHz": 93.8,
+      "spectralCentroidHz": 120.3,
+      "spectralFlatness": 5e-05,
+      "bandEnergyPct": {
+        "low_20_180Hz": 93.2,
+        "mid_180_1000Hz": 6.6,
+        "high_1k_8kHz": 0.3
+      }
+    }
+  ],
+  "subsystems": {
+    "qilouDiag": {
+      "unlocked": true,
+      "muted": false,
+      "sampleRate": 48000,
+      "compressorReductionDb": -0.09,
+      "qilouProximity": 1,
+      "riverProximity": 0,
+      "engineDuckDb": 0,
+      "vehicle": {
+        "usingWorklet": true,
+        "workletState": "ready",
+        "activeKind": null,
+        "rpm": 662,
+        "gearIndex": 1,
+        "surfaceKind": "asphalt",
+        "inTunnel": false,
+        "engineLoad": 0,
+        "tireScreechLevel": 0,
+        "windLevel": 0
+      }
+    },
+    "riverDiag": {
+      "unlocked": true,
+      "muted": false,
+      "sampleRate": 48000,
+      "compressorReductionDb": -0.09,
+      "qilouProximity": 0,
+      "riverProximity": 1,
+      "engineDuckDb": 0,
+      "vehicle": {
+        "usingWorklet": true,
+        "workletState": "ready",
+        "activeKind": null,
+        "rpm": 662,
+        "gearIndex": 1,
+        "surfaceKind": "asphalt",
+        "inTunnel": false,
+        "engineLoad": 0,
+        "tireScreechLevel": 0,
+        "windLevel": 0
+      }
+    },
+    "tunnelRevDiag": {
+      "unlocked": true,
+      "muted": false,
+      "sampleRate": 48000,
+      "compressorReductionDb": -0.35,
+      "qilouProximity": 0,
+      "riverProximity": 0,
+      "engineDuckDb": -6.63,
+      "vehicle": {
+        "usingWorklet": true,
+        "workletState": "ready",
+        "activeKind": "convertible",
+        "rpm": 5692,
+        "gearIndex": 3,
+        "surfaceKind": "asphalt",
+        "inTunnel": true,
+        "engineLoad": 1,
+        "tireScreechLevel": 0,
+        "windLevel": 0.027
+      }
+    }
+  },
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+  ],
+  "pageErrors": [],
+  "failedRequests": []
+}
