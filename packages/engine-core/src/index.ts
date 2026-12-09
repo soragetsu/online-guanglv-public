@@ -5,6 +5,7 @@ export * from './audio-manager';
 export * from './style-unifier';
 export * from './asset-kit';
 export * from './physics';
+export * from './photo-camera';
 export * from './input-manager';
 export * from './player-avatar';
 export * from './vehicle';

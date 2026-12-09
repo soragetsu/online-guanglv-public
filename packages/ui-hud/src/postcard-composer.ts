@@ -1,8 +1,18 @@
+import type { PhotoFilterId } from './store';
+
+export const PHOTO_FILTER_CSS: Record<PhotoFilterId, string> = {
+  none: 'none',
+  'qinglv-film': 'contrast(1.06) saturate(1.18) hue-rotate(-5deg)',
+  'warm-vintage': 'sepia(0.18) saturate(1.12) brightness(1.03) contrast(1.04)',
+  'fresh-bright': 'brightness(1.07) contrast(1.04) saturate(1.2)',
+};
+
 export interface PostcardComposeOptions {
   frameDataUrl: string;
   worldName: string;
   position: [number, number, number];
   logoUrl?: string;
+  filter?: PhotoFilterId;
 }
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
@@ -54,8 +64,11 @@ export async function composePostcardPng(options: PostcardComposeOptions): Promi
   ctx.lineWidth = 3;
   ctx.strokeRect(14, 14, canvas.width - 28, canvas.height - 28);
 
-  // Draw captured 3D WebGL frame
+  // Draw captured 3D WebGL frame with optional photographic filter baked in
+  ctx.save();
+  ctx.filter = PHOTO_FILTER_CSS[options.filter ?? 'none'] ?? 'none';
   ctx.drawImage(sceneImg, pad, pad, photoW, photoH);
+  ctx.restore();
 
   // Crisp subtle inner photo border
   ctx.strokeStyle = 'rgba(15, 41, 38, 0.14)';

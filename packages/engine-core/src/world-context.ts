@@ -29,6 +29,8 @@ export interface WorldRuntimeContext {
   readonly player: PlayerAvatarActor;
   /** Default/active vehicle reference for legacy compatibility. */
   readonly vehicle: VehicleActor;
+  /** Returns live world position of whichever actor (on-foot player or driving vehicle) is active. */
+  getActiveActorPosition?: () => Vec3Tuple;
   /** All registered worlds so each world can auto-generate highway signs / gantries. */
   readonly allWorlds: readonly WorldMeta[];
   /** Register an outbound highway gantry / portal for HUD distance hints & trigger handling. */

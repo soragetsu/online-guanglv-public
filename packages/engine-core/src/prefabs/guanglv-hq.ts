@@ -520,6 +520,7 @@ export interface GuanglvHQBuildResult {
   videoElement: HTMLVideoElement | null;
   checkinBeacon: THREE.Object3D;
   checkinWorldPosition: [number, number, number];
+  updateFlags: (elapsedSec: number) => void;
 }
 
 /**
@@ -544,24 +545,43 @@ export function createGuanglvHQComplex(
   const [ox, oy, oz] = origin;
   const batcher = new GeometryBatcher();
 
-  const darkMetalMat = styleUnifier.getToonMaterial(0x1b2836);
-  const silverMetalMat = styleUnifier.getToonMaterial(0xcbd5e1);
+  const darkMetalMat = new THREE.MeshStandardMaterial({
+    color: 0x1b2836,
+    roughness: 0.34,
+    metalness: 0.72,
+    envMapIntensity: 1.15,
+  });
+  const silverMetalMat = new THREE.MeshStandardMaterial({
+    color: 0xd4dde7,
+    roughness: 0.24,
+    metalness: 0.78,
+    envMapIntensity: 1.35,
+  });
   const goldMat = styleUnifier.getToonMaterial(GUANGLV_PALETTE.brandGold);
   const tealMat = styleUnifier.getToonMaterial(GUANGLV_PALETTE.brandTeal);
-  const crimsonFlagMat = styleUnifier.getToonMaterial(0xdc2626);
   const planterStoneMat = styleUnifier.getToonMaterial(0xd8d2c5);
   const bushMat = styleUnifier.getToonMaterial(GUANGLV_PALETTE.karstMid);
   const bushBrightMat = styleUnifier.getToonMaterial(GUANGLV_PALETTE.karstLight);
 
   // ===========================================================================
-  // 1. Towering 96m–108m Sculpted Main Guanglv HQ Tower (commands the skyline!)
+  // 1. Towering 96m–108m Sculpted Main Guanglv HQ Tower (PMREM Reflective Glass!)
   // ===========================================================================
   const towerGeo = createSlantedEllipticalTowerGeo(15.2, 9.4, 96, 12);
   const glassTex = createGuanglvGlassFacadeTexture();
-  const towerMat = new THREE.MeshLambertMaterial({
+  const towerMat = new THREE.MeshStandardMaterial({
     map: glassTex,
+    roughness: 0.14,
+    metalness: 0.48,
+    envMapIntensity: 1.65,
     emissive: new THREE.Color(0x2d5e6d),
     emissiveIntensity: 0.24,
+  });
+  styleUnifier.registerWarmMaterial({
+    material: towerMat,
+    dayColor: 0x265260,
+    sunsetColor: 0x8a4b1e,
+    dayIntensity: 0.16,
+    sunsetIntensity: 0.24,
   });
 
   const mainTower = new THREE.Mesh(towerGeo, towerMat);
@@ -605,10 +625,20 @@ export function createGuanglvHQComplex(
   // 3. Soft-Denial Closed Reflective Ground Lobby Curtain Wall + Cantilever Canopy
   //    (NO misleading glowing white doorway!)
   // ===========================================================================
-  const closedLobbyMat = new THREE.MeshLambertMaterial({
+  const closedLobbyMat = new THREE.MeshStandardMaterial({
     map: createClosedLobbyCurtainTexture(),
+    roughness: 0.1,
+    metalness: 0.56,
+    envMapIntensity: 1.7,
     emissive: new THREE.Color(0x0f2d36),
-    emissiveIntensity: 0.2,
+    emissiveIntensity: 0.22,
+  });
+  styleUnifier.registerWarmMaterial({
+    material: closedLobbyMat,
+    dayColor: 0x0f2d36,
+    sunsetColor: 0xf59e0b,
+    dayIntensity: 0.2,
+    sunsetIntensity: 0.48,
   });
   const lobbyCurtain = new THREE.Mesh(
     new THREE.CylinderGeometry(15.45, 15.45, 7.6, 28, 1, true, -Math.PI * 0.34, Math.PI * 0.68),
@@ -651,10 +681,20 @@ export function createGuanglvHQComplex(
   // 4. Right Glass Podium Wing & Left Architectural Official Brand-Wall Pavilion
   //    (Batched by shared material to minimize Draw Calls!)
   // ===========================================================================
-  const podiumGlassMat = new THREE.MeshLambertMaterial({
+  const podiumGlassMat = new THREE.MeshStandardMaterial({
     map: glassTex,
+    roughness: 0.15,
+    metalness: 0.45,
+    envMapIntensity: 1.55,
     emissive: new THREE.Color(0x285461),
     emissiveIntensity: 0.18,
+  });
+  styleUnifier.registerWarmMaterial({
+    material: podiumGlassMat,
+    dayColor: 0x26515e,
+    sunsetColor: 0xf59e0b,
+    dayIntensity: 0.18,
+    sunsetIntensity: 0.44,
   });
   batcher.addBox(22, 13.0, 15.5, podiumGlassMat, [23, 6.5, 1.5], { castShadow: true });
   batcher.addBox(22.6, 1.1, 16.1, silverMetalMat, [23, 13.2, 1.5], { castShadow: true });
@@ -675,28 +715,40 @@ export function createGuanglvHQComplex(
   // LEFT PAVILION: Modern dark-glass & mullion gallery wing with REAL Official Sub-Brand Wall!
   batcher.addBox(19, 12.2, 14.5, podiumGlassMat, [-22.5, 6.1, 1.4], { castShadow: true });
 
-  // Architectural roof cornice, vertical aluminum fins & frame around the Brand Wall
+  // Architectural roof cornice, vertical aluminum fins recessed onto glass plane (z=8.65 -> front 8.79)
+  // Cleanly separated (>= 0.30m) behind the foreground Brand Wall (z=9.09) to eliminate all Z-fighting!
   batcher.addBox(19.6, 1.1, 15.1, silverMetalMat, [-22.5, 12.4, 1.4], { castShadow: true });
   batcher.addBox(19.4, 0.6, 14.9, darkMetalMat, [-22.5, 1.0, 1.4]);
   for (let fx = -31; fx <= -14; fx += 3.4) {
-    batcher.addBox(0.35, 11.4, 0.5, silverMetalMat, [fx, 6.2, 8.8]);
+    batcher.addBox(0.32, 11.4, 0.28, silverMetalMat, [fx, 6.2, 8.65]);
   }
-  physics.addStaticBox([ox - 22.5, oy + 6.1, oz + 1.4], [9.6, 6.1, 7.4]);
+  physics.addStaticBox([ox - 22.5, oy + 6.1, oz + 1.4], [9.6, 6.1, 7.6]);
 
-  // Official Guanglv Sub-Brand Matrix Display Wall mounted prominently on front of Left Pavilion!
+  // Dedicated cantilevered dark-metal display backing frame + foreground Official Brand Matrix Wall
+  batcher.addBox(17.1, 8.75, 0.14, darkMetalMat, [-22.5, 6.4, 9.01], { castShadow: true });
   const brandWallMat = new THREE.MeshBasicMaterial({ map: createOfficialBrandWallTexture() });
   const brandWall = new THREE.Mesh(new THREE.PlaneGeometry(16.6, 8.3), brandWallMat);
-  brandWall.position.set(-22.5, 6.4, 9.05);
+  brandWall.position.set(-22.5, 6.4, 9.10);
   group.add(brandWall);
 
   // ===========================================================================
   // 5. Flanking Companion CBD Towers (44m & 48m — batched into 1 Draw Call!)
   // ===========================================================================
   const sideTowerTex = createSideTowerTexture();
-  const sideTowerMat = new THREE.MeshLambertMaterial({
+  const sideTowerMat = new THREE.MeshStandardMaterial({
     map: sideTowerTex,
+    roughness: 0.36,
+    metalness: 0.32,
+    envMapIntensity: 1.05,
     emissive: new THREE.Color(0x334155),
     emissiveIntensity: 0.12,
+  });
+  styleUnifier.registerWarmMaterial({
+    material: sideTowerMat,
+    dayColor: 0x334155,
+    sunsetColor: 0x925422,
+    dayIntensity: 0.1,
+    sunsetIntensity: 0.22,
   });
 
   batcher.addBox(18, 44, 18, sideTowerMat, [-48, 22, -6], { castShadow: true });
@@ -717,12 +769,24 @@ export function createGuanglvHQComplex(
   batcher.addBox(58, 0.22, 14, graniteMat, [0, 0.34, 13.5], { worldUvScale: 0.12 });
   batcher.addBox(36, 0.22, 9, graniteMat, [0, 0.56, 10.5], { worldUvScale: 0.12 });
 
+  // Matching physical colliders + exact flush riser ramps for all 3 ceremonial terraces
+  physics.addStaticBox([ox, oy + 0.12, oz + 18], [43, 0.12, 12]);
+  physics.addStaticBox([ox, oy + 0.34, oz + 13.5], [29, 0.11, 7]);
+  physics.addStaticBox([ox, oy + 0.56, oz + 10.5], [18, 0.11, 4.5]);
+  // Smooth flush riser ramps bridging plaza(0.16)->tier1(0.24)->tier2(0.45)->tier3(0.67)
+  physics.addStaticBox([ox, oy + 0.155, oz + 30.45], [43, 0.04, 0.55], 0, 0.09);
+  physics.addStaticBox([ox, oy + 0.305, oz + 21.05], [29, 0.04, 0.6], 0, 0.19);
+  physics.addStaticBox([ox, oy + 0.52, oz + 15.55], [18, 0.04, 0.6], 0, 0.20);
+
   // Mirror reflecting cascade basin right in front of the lobby curtain wall (natural soft-denial!)
   batcher.addBox(20.6, 0.52, 5.2, planterStoneMat, [0, 0.72, 14.5], { castShadow: true });
-  const poolWaterMat = new THREE.MeshLambertMaterial({
+  const poolWaterMat = new THREE.MeshStandardMaterial({
     map: createWaterRippleTexture(4, 2),
+    roughness: 0.1,
+    metalness: 0.35,
+    envMapIntensity: 1.75,
     emissive: new THREE.Color(0x0284c7),
-    emissiveIntensity: 0.22,
+    emissiveIntensity: 0.18,
   });
   const reflectingPool = new THREE.Mesh(new THREE.PlaneGeometry(19.4, 4.1), poolWaterMat);
   reflectingPool.rotation.x = -Math.PI / 2;
@@ -731,20 +795,51 @@ export function createGuanglvHQComplex(
   // Subtle collider around reflecting pool so players walk around/stop cleanly at the pillar
   physics.addStaticBox([ox, oy + 0.9, oz + 14.5], [10.4, 0.9, 2.7]);
 
-  // Symmetric Ceremonial Flagpole Array (3 Left + 3 Right flanking the grand axis!)
-  const flagColors = [crimsonFlagMat, tealMat, goldMat];
+  // Symmetric Ceremonial Flagpole Array (3 Left + 3 Right) with animated wind-flutter InstancedMesh (1 DC!)
+  const flagGeo = new THREE.BoxGeometry(2.2, 1.35, 0.08);
+  flagGeo.translate(1.12, 0, 0); // Pivot cleanly at flagpole mast
+  const flagMat = styleUnifier.getToonMaterial(0xffffff);
+  const flagInst = new THREE.InstancedMesh(flagGeo, flagMat, 6);
+  flagInst.castShadow = true;
+  const flagPalette = [
+    new THREE.Color(0xdc2626),
+    new THREE.Color(GUANGLV_PALETTE.brandTeal),
+    new THREE.Color(GUANGLV_PALETTE.brandGold),
+  ];
+  const flagAnchors: Array<{ fx: number; fy: number; fz: number; phase: number }> = [];
+  const fDummy = new THREE.Object3D();
+  let flagIdx = 0;
   for (const side of [-1, 1]) {
     for (let i = 0; i < 3; i++) {
       const fx = side * (14.5 + i * 3.4);
       const fz = 21.5 + i * 1.4;
-      // Stone pedestal + slender silver mast + fluttering banner
       batcher.addCylinder(0.45, 0.55, 0.65, 8, planterStoneMat, [fx, 0.45, fz]);
       batcher.addCylinder(0.08, 0.12, 10.5, 6, silverMetalMat, [fx, 5.8, fz]);
-      batcher.addBox(2.2, 1.35, 0.08, flagColors[i % flagColors.length], [fx + 1.15, 10.1, fz], {
-        castShadow: true,
-      });
+      flagAnchors.push({ fx, fy: 10.1, fz, phase: flagIdx * 0.95 });
+      fDummy.position.set(fx, 10.1, fz);
+      fDummy.rotation.set(0, 0, 0);
+      fDummy.updateMatrix();
+      flagInst.setMatrixAt(flagIdx, fDummy.matrix);
+      flagInst.setColorAt(flagIdx, flagPalette[i % flagPalette.length]);
+      flagIdx++;
     }
   }
+  flagInst.instanceMatrix.needsUpdate = true;
+  if (flagInst.instanceColor) flagInst.instanceColor.needsUpdate = true;
+  group.add(flagInst);
+
+  const updateFlags = (elapsedSec: number) => {
+    for (let i = 0; i < flagAnchors.length; i++) {
+      const a = flagAnchors[i];
+      const waveYaw = Math.sin(elapsedSec * 2.8 + a.phase) * 0.18 + Math.sin(elapsedSec * 5.2 + a.phase) * 0.06;
+      const waveRoll = Math.sin(elapsedSec * 3.4 + a.phase) * 0.04;
+      fDummy.position.set(a.fx, a.fy, a.fz);
+      fDummy.rotation.set(waveRoll, waveYaw, 0);
+      fDummy.updateMatrix();
+      flagInst.setMatrixAt(i, fDummy.matrix);
+    }
+    flagInst.instanceMatrix.needsUpdate = true;
+  };
 
   // Sculpted Architectural Planter Boxes + Lush Layered Shrubbery (batched!)
   const bushGeo = new THREE.DodecahedronGeometry(1.05, 1);
@@ -764,15 +859,15 @@ export function createGuanglvHQComplex(
   // ===========================================================================
   // 7. Externalized Core Interaction: Glowing「广旅数字展厅打卡柱」on Grand Axis
   // ===========================================================================
-  const pillarZ = 22.0; // world z = oz + 22 = -22 (right along approach to HQ!)
-  const checkinWorldPosition: [number, number, number] = [ox, oy, oz + pillarZ];
+  const pillarZ = 22.0; // world z = oz + 22 = -22 (on Tier 1 surface y=0.24!)
+  const checkinWorldPosition: [number, number, number] = [ox, oy + 0.24, oz + pillarZ];
 
   // Totem sleek pedestal & brushed-metal frame (batched!)
-  batcher.addBox(2.6, 0.32, 1.6, planterStoneMat, [0, 0.28, pillarZ], { castShadow: true });
-  batcher.addBox(2.15, 3.6, 0.42, darkMetalMat, [0, 2.15, pillarZ], { castShadow: true });
-  batcher.addBox(2.3, 0.18, 0.52, goldMat, [0, 4.02, pillarZ], { castShadow: true });
+  batcher.addBox(2.6, 0.32, 1.6, planterStoneMat, [0, 0.38, pillarZ], { castShadow: true });
+  batcher.addBox(2.15, 3.6, 0.42, darkMetalMat, [0, 2.25, pillarZ], { castShadow: true });
+  batcher.addBox(2.3, 0.18, 0.52, goldMat, [0, 4.12, pillarZ], { castShadow: true });
 
-  // Glowing ground ring halo guiding players visually from 40m away!
+  // Glowing ground ring halo cleanly lifted above Tier 1 granite surface (y=0.265 > 0.24)
   const haloRing = new THREE.Mesh(
     new THREE.RingGeometry(1.75, 2.25, 32),
     new THREE.MeshBasicMaterial({
@@ -784,7 +879,7 @@ export function createGuanglvHQComplex(
     })
   );
   haloRing.rotation.x = -Math.PI / 2;
-  haloRing.position.set(0, 0.24, pillarZ);
+  haloRing.position.set(0, 0.265, pillarZ);
   group.add(haloRing);
 
   // Backlit official Guanglv Digital Exhibition Check-In Totem Face (front & back)
@@ -793,7 +888,7 @@ export function createGuanglvHQComplex(
     side: THREE.DoubleSide,
   });
   const totemFront = new THREE.Mesh(new THREE.PlaneGeometry(1.92, 2.88), totemFaceMat);
-  totemFront.position.set(0, 2.22, pillarZ + 0.24);
+  totemFront.position.set(0, 2.32, pillarZ + 0.24);
   group.add(totemFront);
 
   // Floating rotating golden-teal beacon diamond above the check-in pillar
@@ -812,13 +907,23 @@ export function createGuanglvHQComplex(
   screenGroup.position.set(30, 0, 28);
   screenGroup.rotation.y = -Math.PI * 0.22;
 
-  const screenBatcher = new GeometryBatcher();
+  const screenYaw = -Math.PI * 0.22;
+  const scCos = Math.cos(screenYaw);
+  const scSin = Math.sin(screenYaw);
   for (const lx of [-7.2, 7.2]) {
-    screenBatcher.addCylinder(0.42, 0.52, 7.5, 8, darkMetalMat, [lx, 3.75, 0]);
+    batcher.addCylinder(0.42, 0.52, 7.5, 8, darkMetalMat, [
+      30 + lx * scCos,
+      3.75,
+      28 - lx * scSin,
+    ]);
   }
-  screenBatcher.addBox(17.4, 10.2, 0.75, darkMetalMat, [0, 10.2, 0], { castShadow: true });
-  screenBatcher.addBox(6.8, 0.9, 0.3, goldMat, [0, 15.6, 0.15]);
-  screenGroup.add(screenBatcher.flush('hq-led-frame'));
+  batcher.addBox(17.4, 10.2, 0.75, darkMetalMat, [30, 10.2, 28], {
+    castShadow: true,
+    rotationY: screenYaw,
+  });
+  batcher.addBox(6.8, 0.9, 0.3, goldMat, [30 + scSin * 0.15, 15.6, 28 + scCos * 0.15], {
+    rotationY: screenYaw,
+  });
 
   const posterTex = texLoader.load(CC0_ASSETS.media.guanglvHqAerialImg);
   posterTex.colorSpace = THREE.SRGBColorSpace;
@@ -860,5 +965,5 @@ export function createGuanglvHQComplex(
   // Flush all batched HQ architectural trims, steps, planters, flags, canopy & totem frame!
   group.add(batcher.flush('hq-architectural-batched'));
 
-  return { group, videoElement: videoEl, checkinBeacon, checkinWorldPosition };
+  return { group, videoElement: videoEl, checkinBeacon, checkinWorldPosition, updateFlags };
 }

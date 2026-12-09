@@ -6,6 +6,10 @@ import type {
   WorldMeta,
 } from '@guanglv/shared-protocol';
 
+export type PhotoPoseId = 'stand' | 'wave' | 'cheer';
+export type PhotoFilterId = 'none' | 'qinglv-film' | 'warm-vintage' | 'fresh-bright';
+export type TimeOfDayId = 'day' | 'golden' | 'sunset';
+
 export interface HudStoreState {
   currentWorld: WorldMeta | null;
   worlds: WorldMeta[];
@@ -15,13 +19,21 @@ export interface HudStoreState {
   touchControlsVisible: boolean;
   isReady: boolean;
 
-  // v0.3 Cultural-Tourism UI State Machine
+  // v0.3/v0.4 Cultural-Tourism UI State Machine
   debugVisible: boolean;
   pointerLocked: boolean;
   photoMode: boolean;
+  photoPose: PhotoPoseId;
+  photoFilter: PhotoFilterId;
+  photoGridVisible: boolean;
+  photoFov: number;
+  timeOfDay: TimeOfDayId;
   exhibitionOpen: boolean;
   hqStamped: boolean;
+  stampedLandmarks: string[];
   audioMuted: boolean;
+  bgmMuted: boolean;
+  bgmTrackName: string;
   toastMessage: string | null;
   lastPostcardUrl: string | null;
 
@@ -39,9 +51,17 @@ export interface HudStoreState {
   setPointerLocked: (locked: boolean) => void;
   setPhotoMode: (active: boolean) => void;
   togglePhotoMode: () => void;
+  setPhotoPose: (pose: PhotoPoseId) => void;
+  setPhotoFilter: (filter: PhotoFilterId) => void;
+  togglePhotoGrid: () => void;
+  setPhotoFov: (fov: number) => void;
+  setTimeOfDay: (preset: TimeOfDayId) => void;
   setExhibitionOpen: (open: boolean) => void;
   setHqStamped: (stamped: boolean) => void;
+  addPassportStamp: (landmarkId: string) => boolean;
   setAudioMuted: (muted: boolean) => void;
+  setBgmMuted: (muted: boolean) => void;
+  setBgmTrackName: (name: string) => void;
   setToastMessage: (msg: string | null) => void;
   setLastPostcardUrl: (url: string | null) => void;
 }
@@ -95,16 +115,26 @@ const detectInitialDebug = (): boolean => {
   return params.get('debug') === '1';
 };
 
-const readInitialHqStamped = (): boolean => {
-  if (typeof window === 'undefined') return false;
+const readInitialStamps = (): string[] => {
+  if (typeof window === 'undefined') return [];
   try {
-    return window.localStorage.getItem('guanglv_hq_stamped') === '1';
+    const raw = window.localStorage.getItem('guanglv_passport_stamps');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed.map(String);
+    }
+    if (window.localStorage.getItem('guanglv_hq_stamped') === '1') {
+      return ['hq-exhibition-pillar'];
+    }
   } catch {
-    return false;
+    // Ignore storage errors
   }
+  return [];
 };
 
-export const useHudStore = create<HudStoreState>((set) => ({
+const initialStamps = readInitialStamps();
+
+export const useHudStore = create<HudStoreState>((set, get) => ({
   currentWorld: null,
   worlds: [],
   telemetry: DEFAULT_TELEMETRY,
@@ -116,9 +146,17 @@ export const useHudStore = create<HudStoreState>((set) => ({
   debugVisible: detectInitialDebug(),
   pointerLocked: false,
   photoMode: false,
+  photoPose: 'stand',
+  photoFilter: 'none',
+  photoGridVisible: true,
+  photoFov: 54,
+  timeOfDay: 'day',
   exhibitionOpen: false,
-  hqStamped: readInitialHqStamped(),
+  hqStamped: initialStamps.includes('hq-exhibition-pillar'),
+  stampedLandmarks: initialStamps,
   audioMuted: false,
+  bgmMuted: false,
+  bgmTrackName: '青绿漫步',
   toastMessage: null,
   lastPostcardUrl: null,
 
@@ -137,18 +175,42 @@ export const useHudStore = create<HudStoreState>((set) => ({
   setPointerLocked: (pointerLocked) => set({ pointerLocked }),
   setPhotoMode: (photoMode) => set({ photoMode }),
   togglePhotoMode: () => set((s) => ({ photoMode: !s.photoMode })),
+  setPhotoPose: (photoPose) => set({ photoPose }),
+  setPhotoFilter: (photoFilter) => set({ photoFilter }),
+  togglePhotoGrid: () => set((s) => ({ photoGridVisible: !s.photoGridVisible })),
+  setPhotoFov: (photoFov) => set({ photoFov }),
+  setTimeOfDay: (timeOfDay) => set({ timeOfDay }),
   setExhibitionOpen: (exhibitionOpen) => set({ exhibitionOpen }),
   setHqStamped: (hqStamped) => {
+    if (hqStamped) {
+      get().addPassportStamp('hq-exhibition-pillar');
+    } else {
+      set({ hqStamped: false });
+    }
+  },
+  addPassportStamp: (landmarkId) => {
+    const cur = get().stampedLandmarks;
+    if (cur.includes(landmarkId)) return false;
+    const next = [...cur, landmarkId];
     try {
       if (typeof window !== 'undefined') {
-        window.localStorage.setItem('guanglv_hq_stamped', hqStamped ? '1' : '0');
+        window.localStorage.setItem('guanglv_passport_stamps', JSON.stringify(next));
+        if (next.includes('hq-exhibition-pillar')) {
+          window.localStorage.setItem('guanglv_hq_stamped', '1');
+        }
       }
     } catch {
       // Ignore storage failures
     }
-    set({ hqStamped });
+    set({
+      stampedLandmarks: next,
+      hqStamped: next.includes('hq-exhibition-pillar'),
+    });
+    return true;
   },
   setAudioMuted: (audioMuted) => set({ audioMuted }),
+  setBgmMuted: (bgmMuted) => set({ bgmMuted }),
+  setBgmTrackName: (bgmTrackName) => set({ bgmTrackName }),
   setToastMessage: (toastMessage) => set({ toastMessage }),
   setLastPostcardUrl: (lastPostcardUrl) => set({ lastPostcardUrl }),
 }));

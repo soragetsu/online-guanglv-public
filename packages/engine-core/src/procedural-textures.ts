@@ -347,5 +347,9 @@ export function createGradientSkyDome(options?: {
   clouds.renderOrder = -10;
   group.add(clouds);
 
+  group.userData.skyMaterial = skyMat;
+  group.userData.cloudMaterial = cloudMat;
+  group.userData.cloudsMesh = clouds;
+
   return group;
 }

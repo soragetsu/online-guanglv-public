@@ -2,6 +2,35 @@ import type { Vec3Tuple, VehicleKind } from '@guanglv/shared-protocol';
 
 export type FootstepSurface = 'stone' | 'asphalt' | 'grass';
 
+export interface BgmTrackSpec {
+  id: string;
+  name: string;
+  url: string;
+}
+
+export const BGM_TRACKS: readonly BgmTrackSpec[] = [
+  {
+    id: 'qinglv-stroll',
+    name: '青绿漫步',
+    url: '/assets/audio/bgm-qinglv-stroll.mp3',
+  },
+  {
+    id: 'nanning-breeze',
+    name: '绿城微风',
+    url: '/assets/audio/bgm-nanning-breeze.mp3',
+  },
+];
+
+export interface BgmStateSnapshot {
+  trackIndex: number;
+  trackName: string;
+  trackUrl: string;
+  bgmMuted: boolean;
+  bgmVolume: number;
+  duckingActive: boolean;
+  effectiveGain: number;
+}
+
 /**
  * Three-Layer Procedural Web Audio Soundscape Manager (zero external audio dependencies):
  * - Layer 1 (Ambient): Subtropical city breeze, periodic distant birdsong, and distance-faded Yongjiang river flow.
@@ -30,6 +59,17 @@ export class AudioManager {
   private muted = false;
   private unlocked = false;
   private disposed = false;
+
+  // Layer 4: Multi-Track Adaptive BGM + Ducking
+  private bgmElement: HTMLAudioElement | null = null;
+  private bgmSource: MediaElementAudioSourceNode | null = null;
+  private bgmFilter: BiquadFilterNode | null = null;
+  private bgmGain: GainNode | null = null;
+  private bgmTrackIndex = 0;
+  private bgmMuted = false;
+  private bgmVolume = 0.38;
+  private bgmDucking = false;
+  private bgmTunnelMode = false;
 
   public isMuted(): boolean {
     return this.muted;
@@ -73,14 +113,17 @@ export class AudioManager {
         this.noiseBuffer = this.createNoiseBuffer(this.ctx, 2.5);
         this.setupAmbientLayer(this.ctx);
         this.setupMotorLayer(this.ctx);
+        this.setupBgmLayer(this.ctx);
       }
 
       if (this.ctx.state === 'suspended') {
         void this.ctx.resume().then(() => {
           this.unlocked = true;
+          this.startBgmPlaybackIfReady();
         });
       } else {
         this.unlocked = true;
+        this.startBgmPlaybackIfReady();
       }
     } catch {
       // Gracefully ignore restricted audio contexts
@@ -185,6 +228,111 @@ export class AudioManager {
     this.motorOscSub.start();
   }
 
+  private setupBgmLayer(ctx: AudioContext): void {
+    if (!this.masterGain || typeof Audio === 'undefined') return;
+    if (this.bgmElement) return;
+
+    const track = BGM_TRACKS[this.bgmTrackIndex] ?? BGM_TRACKS[0];
+    const audio = new Audio(track.url);
+    audio.loop = true;
+    audio.preload = 'auto';
+    audio.crossOrigin = 'anonymous';
+    audio.volume = 1.0;
+
+    this.bgmElement = audio;
+    this.bgmSource = ctx.createMediaElementSource(audio);
+    this.bgmFilter = ctx.createBiquadFilter();
+    this.bgmFilter.type = 'lowpass';
+    this.bgmFilter.frequency.value = 18000;
+    this.bgmFilter.Q.value = 0.7;
+
+    this.bgmGain = ctx.createGain();
+    this.bgmGain.gain.value = this.computeEffectiveBgmGain();
+
+    this.bgmSource.connect(this.bgmFilter);
+    this.bgmFilter.connect(this.bgmGain);
+    this.bgmGain.connect(this.masterGain);
+  }
+
+  private computeEffectiveBgmGain(): number {
+    if (this.muted || this.bgmMuted) return 0;
+    const duckFactor = this.bgmDucking ? 0.18 : 1.0;
+    const tunnelFactor = this.bgmTunnelMode ? 1.12 : 1.0;
+    return Math.min(1, this.bgmVolume * duckFactor * tunnelFactor);
+  }
+
+  private syncBgmGainSmooth(timeConst = 0.14): void {
+    if (!this.ctx || !this.bgmGain) return;
+    const now = this.ctx.currentTime;
+    const target = this.computeEffectiveBgmGain();
+    this.bgmGain.gain.cancelScheduledValues(now);
+    this.bgmGain.gain.setTargetAtTime(target, now, timeConst);
+  }
+
+  private startBgmPlaybackIfReady(): void {
+    if (!this.bgmElement || this.disposed) return;
+    if (this.bgmElement.paused) {
+      void this.bgmElement.play().catch(() => {
+        // Ignore browser autoplay guards gracefully until next user gesture
+      });
+    }
+  }
+
+  public setBgmMuted(muted: boolean): void {
+    this.bgmMuted = muted;
+    this.syncBgmGainSmooth(0.06);
+  }
+
+  public toggleBgmMute(): boolean {
+    this.setBgmMuted(!this.bgmMuted);
+    return this.bgmMuted;
+  }
+
+  public setBgmVolume(volume: number): void {
+    this.bgmVolume = Math.max(0, Math.min(1, volume));
+    this.syncBgmGainSmooth(0.08);
+  }
+
+  public setBgmTrack(index: number): BgmTrackSpec {
+    this.bgmTrackIndex = ((index % BGM_TRACKS.length) + BGM_TRACKS.length) % BGM_TRACKS.length;
+    const track = BGM_TRACKS[this.bgmTrackIndex];
+    if (this.bgmElement) {
+      const wasPlaying = !this.bgmElement.paused || this.unlocked;
+      this.bgmElement.src = track.url;
+      this.bgmElement.load();
+      if (wasPlaying) {
+        void this.bgmElement.play().catch(() => {});
+      }
+    }
+    return track;
+  }
+
+  public nextBgmTrack(): BgmTrackSpec {
+    this.unlock();
+    return this.setBgmTrack(this.bgmTrackIndex + 1);
+  }
+
+  /**
+   * Smoothly duck BGM when Exhibition Hall aerial video modal is open, and restore on close.
+   */
+  public setExhibitionDucking(active: boolean): void {
+    this.bgmDucking = active;
+    this.syncBgmGainSmooth(0.16);
+  }
+
+  public getBgmState(): BgmStateSnapshot {
+    const track = BGM_TRACKS[this.bgmTrackIndex] ?? BGM_TRACKS[0];
+    return {
+      trackIndex: this.bgmTrackIndex,
+      trackName: track.name,
+      trackUrl: track.url,
+      bgmMuted: this.bgmMuted,
+      bgmVolume: this.bgmVolume,
+      duckingActive: this.bgmDucking,
+      effectiveGain: Number(this.computeEffectiveBgmGain().toFixed(4)),
+    };
+  }
+
   /**
    * Per-frame continuous update for ambient river proximity, distant birds, footsteps, and vehicle motors.
    */
@@ -205,6 +353,15 @@ export class AudioManager {
   ): void {
     if (!this.ctx || this.ctx.state !== 'running' || this.disposed) return;
     const now = this.ctx.currentTime;
+
+    // --- Layer 4: Adaptive BGM Tunnel Transition ---
+    if (this.bgmTunnelMode !== state.inTunnel) {
+      this.bgmTunnelMode = state.inTunnel;
+      this.syncBgmGainSmooth(0.25);
+      if (this.bgmFilter) {
+        this.bgmFilter.frequency.setTargetAtTime(state.inTunnel ? 1650 : 18000, now, 0.28);
+      }
+    }
 
     // --- Layer 1: Ambient Environment ---
     if (this.windGain) {
@@ -559,6 +716,12 @@ export class AudioManager {
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    if (this.bgmElement) {
+      this.bgmElement.pause();
+      this.bgmElement.removeAttribute('src');
+      this.bgmElement.load();
+      this.bgmElement = null;
+    }
     try {
       this.motorOscMain?.stop();
       this.motorOscSub?.stop();

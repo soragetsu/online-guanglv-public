@@ -86,6 +86,9 @@ export class InputManager {
   private targetElement: HTMLElement | null = null;
   private onPointerLockChangeCb: ((locked: boolean) => void) | null = null;
   private onFirstUserGestureCb: (() => void) | null = null;
+  private onPhotoLookDeltaCb: ((dx: number, dy: number) => void) | null = null;
+  private onPhotoWheelDeltaCb: ((dy: number) => void) | null = null;
+  private photoModeActive = false;
   private firstGestureFired = false;
 
   public readonly isTouchCapable: boolean;
@@ -102,6 +105,29 @@ export class InputManager {
 
   public setOnFirstUserGesture(cb: (() => void) | null): void {
     this.onFirstUserGestureCb = cb;
+  }
+
+  public setPhotoHandlers(
+    onLook: ((dx: number, dy: number) => void) | null,
+    onWheel: ((dy: number) => void) | null
+  ): void {
+    this.onPhotoLookDeltaCb = onLook;
+    this.onPhotoWheelDeltaCb = onWheel;
+  }
+
+  public setPhotoModeActive(active: boolean): void {
+    this.photoModeActive = active;
+    if (active) {
+      this.exitPointerLock();
+      this.isMouseDragging = false;
+      this.pendingJump = false;
+      this.pendingInteract = false;
+      this.pendingCameraReset = false;
+    }
+  }
+
+  public getPressedKeys(): ReadonlySet<string> {
+    return this.keys;
   }
 
   public setPointerLockEnabled(enabled: boolean): void {
@@ -309,6 +335,21 @@ export class InputManager {
     this.pendingJump = false;
     this.pendingCameraReset = false;
 
+    if (this.photoModeActive) {
+      return {
+        throttle: 0,
+        steer: 0,
+        brake: false,
+        handbrake: false,
+        jump: false,
+        boost: false,
+        horn: false,
+        cameraReset: false,
+        interact: false,
+        source: 'keyboard',
+      };
+    }
+
     if (this.autopilot) {
       const steerFactor = this.autopilot.allowPlayerSteerFactor ?? 0.3;
       return {
@@ -346,6 +387,10 @@ export class InputManager {
   }
 
   private applyLookDelta(dx: number, dy: number, yawSens: number, pitchSens: number): void {
+    if (this.photoModeActive) {
+      this.onPhotoLookDeltaCb?.(dx, dy);
+      return;
+    }
     // Filter rare browser pointer-lock jump spikes
     const clampedDx = clamp(dx, -220, 220);
     const clampedDy = clamp(dy, -220, 220);
@@ -379,6 +424,10 @@ export class InputManager {
 
   private readonly handleWheel = (e: WheelEvent): void => {
     e.preventDefault();
+    if (this.photoModeActive) {
+      this.onPhotoWheelDeltaCb?.(e.deltaY);
+      return;
+    }
     const delta = clamp(e.deltaY, -180, 180);
     this.targetCameraZoom = clamp(this.targetCameraZoom + delta * 0.0009, MIN_ZOOM, MAX_ZOOM);
   };
@@ -454,6 +503,12 @@ export class InputManager {
     }
 
     if (e.button === 0) {
+      if (this.photoModeActive) {
+        this.isMouseDragging = true;
+        this.lastMouseX = e.clientX;
+        this.lastMouseY = e.clientY;
+        return;
+      }
       const altHeld = this.keys.has('AltLeft') || this.keys.has('AltRight') || e.altKey;
       if (
         !altHeld &&

@@ -7,7 +7,7 @@ import { GUANGLV_PALETTE } from './palette';
 import { PhysicsWorld } from './physics';
 import { StyleUnifier } from './style-unifier';
 
-type AvatarAnimName = 'idle' | 'walk' | 'sprint' | 'jump' | 'drive';
+type AvatarAnimName = 'idle' | 'walk' | 'sprint' | 'jump' | 'drive' | 'wave' | 'cheer';
 
 export interface PlayerMotionEvents {
   horizSpeed: number;
@@ -66,8 +66,20 @@ export class PlayerAvatarActor {
   private horizSpeed = 0;
   private jumpWasDown = false;
   private grounded = true;
+  private takeoffLockSec = 0;
+  private airborneSec = 0;
+  private groundElevationY = 0;
   private walkPhase = 0;
   private mountedOpenVehicle = false;
+  private movementFrozen = false;
+  private photoPose: 'none' | 'stand' | 'wave' | 'cheer' = 'none';
+  private photoPoseTime = 0;
+
+  // Fixed-timestep pose interpolation state
+  private readonly prevPhysPos = new THREE.Vector3(0, 0.95, 0);
+  private readonly currPhysPos = new THREE.Vector3(0, 0.95, 0);
+  private prevPhysYaw = 0;
+  private currPhysYaw = 0;
 
   // Follow camera smoothing & collision spring
   private readonly camCurrentPos = new THREE.Vector3(0, 3.2, 6);
@@ -125,6 +137,8 @@ export class PlayerAvatarActor {
         sprint: ['sprint', 'walk'],
         jump: ['jump', 'fall'],
         drive: ['drive', 'sit', 'idle'],
+        wave: ['interact-right', 'interact-left', 'emote-yes', 'idle'],
+        cheer: ['emote-yes', 'jump', 'interact-right', 'idle'],
       };
 
       for (const [key, candidates] of Object.entries(mapping) as Array<[AvatarAnimName, string[]]>) {
@@ -199,13 +213,22 @@ export class PlayerAvatarActor {
     this.detachFromPhysics();
     this.physics = physics;
     this.mountedOpenVehicle = false;
+    this.movementFrozen = false;
+    this.photoPose = 'none';
     this.root.visible = true;
     this.contactShadow.visible = true;
     const spawnY = Math.max(position[1] + 0.92, 0.95);
     this.body = physics.createCharacterBody([position[0], spawnY, position[2]]);
     this.yaw = yaw;
+    this.prevPhysYaw = yaw;
+    this.currPhysYaw = yaw;
+    this.prevPhysPos.set(position[0], spawnY, position[2]);
+    this.currPhysPos.set(position[0], spawnY, position[2]);
     this.horizSpeed = 0;
     this.grounded = true;
+    this.takeoffLockSec = 0;
+    this.airborneSec = 0;
+    this.groundElevationY = Math.max(0, position[1]);
     this.root.position.set(position[0], Math.max(0, position[1]), position[2]);
     this.root.rotation.set(0, yaw, 0);
     this.cameraSnapped = false;
@@ -222,16 +245,56 @@ export class PlayerAvatarActor {
 
   public teleport(position: Vec3Tuple, yaw: number): void {
     this.yaw = yaw;
+    this.prevPhysYaw = yaw;
+    this.currPhysYaw = yaw;
     this.horizSpeed = 0;
     this.grounded = true;
+    this.takeoffLockSec = 0;
+    this.airborneSec = 0;
+    this.groundElevationY = Math.max(0, position[1]);
     const spawnY = Math.max(position[1] + 0.92, 0.95);
     if (this.body) {
       this.body.setTranslation({ x: position[0], y: spawnY, z: position[2] }, true);
       this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     }
+    this.prevPhysPos.set(position[0], spawnY, position[2]);
+    this.currPhysPos.set(position[0], spawnY, position[2]);
     this.root.position.set(position[0], Math.max(0, position[1]), position[2]);
     this.root.rotation.set(0, yaw, 0);
     this.cameraSnapped = false;
+  }
+
+  public setMovementFrozen(frozen: boolean): void {
+    this.movementFrozen = frozen;
+    if (this.body) {
+      this.body.setGravityScale(frozen ? 0 : 1, true);
+      if (frozen) {
+        this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        const t = this.body.translation();
+        this.prevPhysPos.set(t.x, t.y, t.z);
+        this.currPhysPos.set(t.x, t.y, t.z);
+        this.horizSpeed = 0;
+      }
+    }
+    if (!frozen) {
+      this.photoPose = 'none';
+      this.visualPivot.rotation.set(0, 0, 0);
+      this.visualPivot.position.set(0, 0, 0);
+    }
+  }
+
+  public setPhotoPose(pose: 'none' | 'stand' | 'wave' | 'cheer'): void {
+    this.photoPose = pose;
+    this.photoPoseTime = 0;
+    if (pose === 'stand' || pose === 'none') {
+      this.visualPivot.rotation.set(0, 0, 0);
+      this.visualPivot.position.set(0, 0, 0);
+      this.playAnimation('idle');
+    } else if (pose === 'wave') {
+      this.playAnimation('idle');
+    } else if (pose === 'cheer') {
+      this.playAnimation('jump');
+    }
   }
 
   public setSeatedOnVehicle(seated: boolean): void {
@@ -263,7 +326,21 @@ export class PlayerAvatarActor {
     return this.horizSpeed * 3.6;
   }
 
-  public updateOnFoot(
+  public capturePrePhysicsStep(): void {
+    if (!this.body) return;
+    const t = this.body.translation();
+    this.prevPhysPos.set(t.x, t.y, t.z);
+    this.prevPhysYaw = this.yaw;
+  }
+
+  public capturePostPhysicsStep(): void {
+    if (!this.body) return;
+    const t = this.body.translation();
+    this.currPhysPos.set(t.x, t.y, t.z);
+    this.currPhysYaw = this.yaw;
+  }
+
+  public applyControls(
     dt: number,
     input: InputState,
     cameraState: Pick<CameraOrbitState, 'yaw' | 'pitch'>
@@ -273,14 +350,58 @@ export class PlayerAvatarActor {
     let justLanded = false;
     const wasGrounded = this.grounded;
 
+    if (this.movementFrozen) {
+      if (this.body) {
+        this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      }
+      this.horizSpeed = 0;
+      this.jumpWasDown = input.jump;
+      return {
+        horizSpeed: 0,
+        grounded: true,
+        sprinting: false,
+        justJumped: false,
+        justLanded: false,
+      };
+    }
+
     if (this.body) {
       const linvel = this.body.linvel();
       const pos = this.body.translation();
+      this.takeoffLockSec = Math.max(0, this.takeoffLockSec - clampedDt);
 
-      // Ground check: capsule center ~0.90m above y=0 floor (or raised plaza/bridge deck when vy ~ 0)
-      this.grounded = pos.y <= 1.15 || (Math.abs(linvel.y) < 0.2 && pos.y < 14);
-      if (this.grounded && !wasGrounded) {
-        justLanded = true;
+      let rayGrounded = false;
+      if (this.physics) {
+        const bodyCenter: Vec3Tuple = [pos.x, pos.y, pos.z];
+        rayGrounded = this.physics.checkFootGrounded(bodyCenter, 0.9, this.body);
+        const dropDist = this.physics.castGroundRay(
+          [pos.x, pos.y - 0.66, pos.z],
+          6.0,
+          this.body
+        );
+        if (dropDist !== null) {
+          this.groundElevationY = Math.max(0, pos.y - 0.66 - dropDist);
+        } else {
+          this.groundElevationY = 0;
+        }
+      } else {
+        rayGrounded = pos.y <= 0.96;
+        this.groundElevationY = 0;
+      }
+
+      if (this.takeoffLockSec > 0 || linvel.y > 1.5) {
+        this.grounded = false;
+      } else {
+        this.grounded = rayGrounded;
+      }
+
+      if (this.grounded) {
+        this.airborneSec = 0;
+        if (!wasGrounded) {
+          justLanded = true;
+        }
+      } else {
+        this.airborneSec += clampedDt;
       }
 
       const moveForward = input.throttle;
@@ -324,27 +445,66 @@ export class PlayerAvatarActor {
       if (input.jump && !this.jumpWasDown && this.grounded) {
         vy = this.jumpImpulse;
         this.grounded = false;
+        this.takeoffLockSec = 0.12;
+        this.airborneSec = 0;
         justJumped = true;
       }
       this.jumpWasDown = input.jump;
 
       this.body.setLinvel({ x: vx, y: vy, z: vz }, true);
       this.horizSpeed = Math.hypot(vx, vz);
-
-      const nextPos = this.body.translation();
-      const footY = Math.max(0, nextPos.y - 0.9);
-      this.root.position.set(nextPos.x, footY, nextPos.z);
-      this.root.rotation.set(0, this.yaw, 0);
-
-      // Keep contact shadow anchored near ground and subtly smaller while jumping
-      const airHeight = Math.max(0, footY - 0.16);
-      const shadowScale = Math.max(0.45, 1 - airHeight * 0.16);
-      this.contactShadow.scale.setScalar(shadowScale);
-      this.contactShadow.position.y = Math.max(0.04, -airHeight + 0.04);
     }
 
-    // Choose animation state
-    if (!this.grounded && this.root.position.y > 0.35) {
+    return {
+      horizSpeed: this.horizSpeed,
+      grounded: this.grounded && this.takeoffLockSec <= 0,
+      sprinting: input.boost && this.horizSpeed > 7.5 && this.grounded,
+      justJumped,
+      justLanded,
+    };
+  }
+
+  public syncVisual(dt: number, alpha: number): void {
+    const clampedDt = Math.min(dt, 0.05);
+    const t = Math.max(0, Math.min(1, alpha));
+
+    if (this.body && !this.movementFrozen) {
+      const ix = this.prevPhysPos.x + (this.currPhysPos.x - this.prevPhysPos.x) * t;
+      const iy = this.prevPhysPos.y + (this.currPhysPos.y - this.prevPhysPos.y) * t;
+      const iz = this.prevPhysPos.z + (this.currPhysPos.z - this.prevPhysPos.z) * t;
+      const yawDiff = Math.atan2(
+        Math.sin(this.currPhysYaw - this.prevPhysYaw),
+        Math.cos(this.currPhysYaw - this.prevPhysYaw)
+      );
+      const iyaw = this.prevPhysYaw + yawDiff * t;
+
+      const footY = Math.max(0, iy - 0.9);
+      this.root.position.set(ix, footY, iz);
+      this.root.rotation.set(0, iyaw, 0);
+
+      // Keep contact shadow glued to ground/step surface below feet
+      const airHeight = Math.max(0, footY - this.groundElevationY);
+      const shadowScale = Math.max(0.42, 1 - airHeight * 0.16);
+      this.contactShadow.scale.setScalar(shadowScale);
+      this.contactShadow.position.y = -airHeight + 0.04;
+    }
+
+    if (this.movementFrozen && this.photoPose !== 'none') {
+      this.photoPoseTime += clampedDt;
+      if (this.photoPose === 'wave') {
+        this.playAnimation('wave');
+        this.visualPivot.position.y = 0;
+        this.visualPivot.rotation.z = Math.sin(this.photoPoseTime * 5.0) * 0.06;
+      } else if (this.photoPose === 'cheer') {
+        this.playAnimation('cheer');
+        this.visualPivot.position.y = Math.abs(Math.sin(this.photoPoseTime * 4.2)) * 0.12;
+        this.visualPivot.rotation.z = Math.sin(this.photoPoseTime * 4.2) * 0.04;
+      } else {
+        this.playAnimation('idle');
+        this.visualPivot.position.set(0, 0, 0);
+        this.visualPivot.rotation.set(0, 0, 0);
+      }
+    } else if (!this.grounded && (this.takeoffLockSec > 0 || this.airborneSec > 0.12)) {
       this.playAnimation('jump');
     } else if (this.horizSpeed > 8.2) {
       this.playAnimation('sprint');
@@ -364,14 +524,18 @@ export class PlayerAvatarActor {
       this.fallbackParts.leftArm.rotation.x = -swing * 0.8;
       this.fallbackParts.rightArm.rotation.x = swing * 0.8;
     }
+  }
 
-    return {
-      horizSpeed: this.horizSpeed,
-      grounded: this.grounded,
-      sprinting: input.boost && this.horizSpeed > 7.5,
-      justJumped,
-      justLanded,
-    };
+  public updateOnFoot(
+    dt: number,
+    input: InputState,
+    cameraState: Pick<CameraOrbitState, 'yaw' | 'pitch'>
+  ): PlayerMotionEvents {
+    const events = this.applyControls(dt, input, cameraState);
+    this.capturePrePhysicsStep();
+    this.capturePostPhysicsStep();
+    this.syncVisual(dt, 1);
+    return events;
   }
 
   public updateFollowCamera(
@@ -466,6 +630,11 @@ export class PlayerAvatarActor {
 
   public snapCameraNextFrame(): void {
     this.cameraSnapped = false;
+  }
+
+  public seedCameraPosition(pos: THREE.Vector3): void {
+    this.camCurrentPos.copy(pos);
+    this.cameraSnapped = true;
   }
 
   public dispose(): void {

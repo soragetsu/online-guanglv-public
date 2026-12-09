@@ -56,8 +56,15 @@ export const ExhibitionModal: React.FC<ExhibitionModalProps> = ({
 }) => {
   const open = useHudStore((s) => s.exhibitionOpen);
   const hqStamped = useHudStore((s) => s.hqStamped);
+  const stampedLandmarks = useHudStore((s) => s.stampedLandmarks);
   const setHqStamped = useHudStore((s) => s.setHqStamped);
   const [stampingAnim, setStampingAnim] = useState(false);
+
+  const hubLandmarks = [
+    { id: 'hq-exhibition-pillar', label: '总部展厅' },
+    { id: 'nanning-hotel-pillar', label: '南宁饭店' },
+    { id: 'yongjiang-bridge-pillar', label: '邕江观景' },
+  ];
 
   if (!open) return null;
 
@@ -139,7 +146,7 @@ export const ExhibitionModal: React.FC<ExhibitionModalProps> = ({
                   广旅探索护照
                 </span>
                 <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                  {hqStamped ? '已点亮 1/6' : '待打卡'}
+                  已点亮 {stampedLandmarks.length}/6
                 </span>
               </div>
               <p className="mt-1.5 text-xs leading-relaxed text-[#476661]">
@@ -189,8 +196,28 @@ export const ExhibitionModal: React.FC<ExhibitionModalProps> = ({
                   : 'bg-gradient-to-r from-teal-600 to-emerald-600 text-white hover:brightness-105 active:scale-98',
               ].join(' ')}
             >
-              {hqStamped ? '✓ 已盖章 · 广旅积分 +100' : '盖下广旅总部首枚护照印章'}
+              {hqStamped ? '✓ 总部已盖章 · 广旅积分 +100' : '盖下广旅总部首枚护照印章'}
             </button>
+
+            <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
+              {hubLandmarks.map((lm) => {
+                const done = stampedLandmarks.includes(lm.id);
+                return (
+                  <span
+                    key={lm.id}
+                    className={[
+                      'rounded-full px-2 py-0.5 text-[10px] font-bold',
+                      done
+                        ? 'bg-emerald-600/15 text-emerald-800'
+                        : 'bg-slate-200/70 text-slate-500',
+                    ].join(' ')}
+                  >
+                    {done ? '✓ ' : '○ '}
+                    {lm.label}
+                  </span>
+                );
+              })}
+            </div>
           </div>
         </div>
 

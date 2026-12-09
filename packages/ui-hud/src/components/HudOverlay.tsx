@@ -1,5 +1,5 @@
 import React from 'react';
-import { useHudStore } from '../store';
+import { useHudStore, type PhotoPoseId, type TimeOfDayId } from '../store';
 import { CarNavBar } from './CarNavBar';
 import { DaylightBloomOverlay } from './DaylightBloomOverlay';
 import { ExhibitionModal } from './ExhibitionModal';
@@ -15,8 +15,13 @@ export interface HudOverlayProps {
   onToggleInteract: () => void;
   onResetVehicle: () => void;
   onToggleMute: () => void;
+  onToggleBgmMute?: () => void;
+  onNextBgmTrack?: () => void;
   onTogglePhotoMode: () => void;
   onCapturePostcard: () => void;
+  onChangePhotoPose: (pose: PhotoPoseId) => void;
+  onChangePhotoFov: (fov: number) => void;
+  onChangeTimeOfDay?: (preset: TimeOfDayId) => void;
   onCloseExhibition: () => void;
   onStampEarned: () => void;
 }
@@ -28,8 +33,13 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   onToggleInteract,
   onResetVehicle,
   onToggleMute,
+  onToggleBgmMute,
+  onNextBgmTrack,
   onTogglePhotoMode,
   onCapturePostcard,
+  onChangePhotoPose,
+  onChangePhotoFov,
+  onChangeTimeOfDay,
   onCloseExhibition,
   onStampEarned,
 }) => {
@@ -44,7 +54,11 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   const photoMode = useHudStore((s) => s.photoMode);
   const exhibitionOpen = useHudStore((s) => s.exhibitionOpen);
   const hqStamped = useHudStore((s) => s.hqStamped);
+  const stampedCount = useHudStore((s) => s.stampedLandmarks.length);
   const audioMuted = useHudStore((s) => s.audioMuted);
+  const bgmMuted = useHudStore((s) => s.bgmMuted);
+  const bgmTrackName = useHudStore((s) => s.bgmTrackName);
+  const timeOfDay = useHudStore((s) => s.timeOfDay);
   const toastMessage = useHudStore((s) => s.toastMessage);
   const touchVisible = useHudStore((s) => s.touchControlsVisible);
   const toggleTouchControls = useHudStore((s) => s.toggleTouchControls);
@@ -75,9 +89,9 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                   <span className="text-xs font-black tracking-wide text-[#0f2926]">
                     网上广旅
                   </span>
-                  {hqStamped && (
+                  {(hqStamped || stampedCount > 0) && (
                     <span className="rounded-full bg-emerald-600/15 px-1.5 py-0.5 text-[9px] font-extrabold text-emerald-800">
-                      已盖章
+                      护照 {stampedCount}/6
                     </span>
                   )}
                 </div>
@@ -131,6 +145,47 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                     <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
                   </svg>
                 )}
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleBgmMute}
+                title={bgmMuted ? `开启背景音乐（${bgmTrackName}）` : `暂停背景音乐（${bgmTrackName}）`}
+                className={[
+                  'flex h-8 cursor-pointer items-center gap-1 rounded-full px-2 text-xs font-bold transition',
+                  bgmMuted
+                    ? 'text-slate-400 hover:bg-teal-600/10'
+                    : 'text-teal-800 hover:bg-teal-600/12',
+                ].join(' ')}
+              >
+                <span>{bgmMuted ? '🎵×' : '🎵'}</span>
+                <span className="hidden lg:inline">{bgmTrackName}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onNextBgmTrack}
+                title="切换背景音乐曲目"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-[11px] font-bold text-teal-800 transition hover:bg-teal-600/12"
+                aria-label="切换 BGM 曲目"
+              >
+                ⏭
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const order: TimeOfDayId[] = ['day', 'golden', 'sunset'];
+                  const next = order[(order.indexOf(timeOfDay) + 1) % order.length];
+                  onChangeTimeOfDay?.(next);
+                }}
+                title="切换南宁光影时段（晴昼 / 暖金 / 邕江日落）"
+                className="flex h-8 cursor-pointer items-center gap-1 rounded-full px-2.5 text-xs font-bold text-amber-800 transition hover:bg-amber-500/15"
+              >
+                <span>{timeOfDay === 'day' ? '☀️' : timeOfDay === 'golden' ? '🌤️' : '🌇'}</span>
+                <span className="hidden sm:inline">
+                  {timeOfDay === 'day' ? '晴昼' : timeOfDay === 'golden' ? '暖金' : '日落'}
+                </span>
               </button>
 
               <button
@@ -269,6 +324,9 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
       <PostcardOverlay
         onCapturePostcard={onCapturePostcard}
         onExitPhotoMode={onTogglePhotoMode}
+        onChangePose={onChangePhotoPose}
+        onChangeFov={onChangePhotoFov}
+        onChangeTimeOfDay={onChangeTimeOfDay}
       />
 
       {/* Diegetic Highway Tunnel Navigation Banner */}

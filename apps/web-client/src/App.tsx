@@ -1,6 +1,13 @@
 import React, { useCallback, useEffect, useRef } from 'react';
 import { GuanglvEngine } from '@guanglv/engine-core';
-import { HudOverlay, composePostcardPng, useHudStore } from '@guanglv/ui-hud';
+import {
+  HudOverlay,
+  PHOTO_FILTER_CSS,
+  composePostcardPng,
+  useHudStore,
+  type PhotoPoseId,
+  type TimeOfDayId,
+} from '@guanglv/ui-hud';
 import {
   DEFAULT_WORLD_ID,
   WORLD_REGISTRY,
@@ -72,6 +79,17 @@ export const App: React.FC = () => {
             engine.audio.playUiConfirm();
             engine.setModalOpen(true);
             useHudStore.getState().setExhibitionOpen(true);
+          } else if (interactable.kind === 'landmark') {
+            const store = useHudStore.getState();
+            const isNew = store.addPassportStamp(interactable.id);
+            const total = useHudStore.getState().stampedLandmarks.length;
+            if (isNew) {
+              engine.audio.playStampCeremony();
+              showToast(`已点亮「${interactable.sublabel ?? interactable.label}」护照印章（${total}/6）· 积分 +100！`);
+            } else {
+              engine.audio.playUiConfirm();
+              showToast(`「${interactable.sublabel ?? interactable.label}」已打卡（当前探索进度 ${total}/6）`);
+            }
           }
         },
       },
@@ -108,6 +126,28 @@ export const App: React.FC = () => {
     };
   }, []);
 
+  // Sync PhotoMode entry/exit with engine Free-Fly PhotoCameraController & actor freeze
+  const photoMode = useHudStore((s) => s.photoMode);
+  const photoFilter = useHudStore((s) => s.photoFilter);
+
+  useEffect(() => {
+    const eng = engineRef.current;
+    if (!eng) return;
+    if (photoMode) {
+      eng.enterPhotoMode();
+      useHudStore.getState().setPhotoFov(eng.getPhotoCameraStatus().fov);
+      const timer = window.setInterval(() => {
+        const status = eng.getPhotoCameraStatus();
+        if (status.active) {
+          useHudStore.getState().setPhotoFov(status.fov);
+        }
+      }, 100);
+      return () => window.clearInterval(timer);
+    } else {
+      eng.exitPhotoMode();
+    }
+  }, [photoMode]);
+
   // Global keyboard shortcuts: F3 (debug telemetry), P (photo postcard mode), Escape (close modal)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -123,8 +163,11 @@ export const App: React.FC = () => {
         const state = useHudStore.getState();
         if (state.exhibitionOpen || state.transition.active) return;
         e.preventDefault();
+        const nextPhoto = !state.photoMode;
+        if (nextPhoto) engineRef.current?.enterPhotoMode();
+        else engineRef.current?.exitPhotoMode();
         engineRef.current?.audio.playUiConfirm();
-        state.togglePhotoMode();
+        state.setPhotoMode(nextPhoto);
         return;
       }
       if (e.code === 'Escape') {
@@ -170,15 +213,58 @@ export const App: React.FC = () => {
     eng.audio.unlock();
     const muted = eng.audio.toggleMute();
     useHudStore.getState().setAudioMuted(muted);
-    showToast(muted ? '已静音' : '已开启环境与驾驶音效');
+    showToast(muted ? '已静音全部声音' : '已开启环境、驾驶音效与 BGM');
+  }, [showToast]);
+
+  const handleToggleBgmMute = useCallback(() => {
+    const eng = engineRef.current;
+    if (!eng) return;
+    eng.audio.unlock();
+    const bgmMuted = eng.audio.toggleBgmMute();
+    useHudStore.getState().setBgmMuted(bgmMuted);
+    const snap = eng.audio.getBgmState();
+    showToast(bgmMuted ? '已静音背景音乐' : `正在播放 BGM：${snap.trackName}`);
+  }, [showToast]);
+
+  const handleNextBgmTrack = useCallback(() => {
+    const eng = engineRef.current;
+    if (!eng) return;
+    const track = eng.audio.nextBgmTrack();
+    useHudStore.getState().setBgmTrackName(track.name);
+    if (eng.audio.getBgmState().bgmMuted) {
+      eng.audio.setBgmMuted(false);
+      useHudStore.getState().setBgmMuted(false);
+    }
+    showToast(`切换文旅配乐：${track.name}`);
   }, [showToast]);
 
   const handleTogglePhotoMode = useCallback(() => {
     const state = useHudStore.getState();
-    if (state.exhibitionOpen) return;
+    if (state.exhibitionOpen || state.transition.active) return;
+    const nextPhoto = !state.photoMode;
+    if (nextPhoto) engineRef.current?.enterPhotoMode();
+    else engineRef.current?.exitPhotoMode();
     engineRef.current?.audio.playUiConfirm();
-    state.togglePhotoMode();
+    state.setPhotoMode(nextPhoto);
   }, []);
+
+  const handleChangePhotoPose = useCallback((pose: PhotoPoseId) => {
+    engineRef.current?.audio.playUiConfirm();
+    engineRef.current?.setPhotoPose(pose);
+  }, []);
+
+  const handleChangePhotoFov = useCallback((fov: number) => {
+    useHudStore.getState().setPhotoFov(fov);
+    engineRef.current?.setPhotoFov(fov);
+  }, []);
+
+  const handleChangeTimeOfDay = useCallback((preset: TimeOfDayId) => {
+    engineRef.current?.audio.playUiConfirm();
+    engineRef.current?.setTimeOfDay(preset);
+    useHudStore.getState().setTimeOfDay(preset);
+    const label = preset === 'day' ? '清透晴昼' : preset === 'golden' ? '暖金午后' : '邕江日落';
+    showToast(`已切换光影时段：${label}`);
+  }, [showToast]);
 
   const handleCloseExhibition = useCallback(() => {
     useHudStore.getState().setExhibitionOpen(false);
@@ -205,6 +291,7 @@ export const App: React.FC = () => {
       frameDataUrl: rawFrame,
       worldName,
       position,
+      filter: state.photoFilter,
     }).then((postcardUrl) => {
       if (!postcardUrl) return;
       useHudStore.getState().setLastPostcardUrl(postcardUrl);
@@ -222,7 +309,11 @@ export const App: React.FC = () => {
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#dff2f7]">
-      <div ref={canvasContainerRef} className="h-full w-full" />
+      <div
+        ref={canvasContainerRef}
+        className="h-full w-full transition-[filter] duration-200"
+        style={{ filter: photoMode ? PHOTO_FILTER_CSS[photoFilter] : 'none' }}
+      />
       <HudOverlay
         onSelectWorld={handleSelectWorld}
         onStickChange={handleStickChange}
@@ -230,8 +321,13 @@ export const App: React.FC = () => {
         onToggleInteract={handleToggleInteract}
         onResetVehicle={handleResetVehicle}
         onToggleMute={handleToggleMute}
+        onToggleBgmMute={handleToggleBgmMute}
+        onNextBgmTrack={handleNextBgmTrack}
         onTogglePhotoMode={handleTogglePhotoMode}
         onCapturePostcard={handleCapturePostcard}
+        onChangePhotoPose={handleChangePhotoPose}
+        onChangePhotoFov={handleChangePhotoFov}
+        onChangeTimeOfDay={handleChangeTimeOfDay}
         onCloseExhibition={handleCloseExhibition}
         onStampEarned={handleStampEarned}
       />

@@ -22,6 +22,96 @@ export interface UnifyOptions {
   receiveShadow?: boolean;
 }
 
+export type TimeOfDayPreset = 'day' | 'golden' | 'sunset';
+
+export interface TimeOfDayConfig {
+  label: string;
+  zenithColor: number;
+  midColor: number;
+  horizonColor: number;
+  sunGlowColor: number;
+  cloudColor: number;
+  fogColor: number;
+  fogNear: number;
+  fogFar: number;
+  sunPosition: [number, number, number];
+  sunColor: number;
+  sunIntensity: number;
+  hemiSkyColor: number;
+  hemiGroundColor: number;
+  hemiIntensity: number;
+  warmGlowFactor: number;
+  exposure: number;
+}
+
+export const TIME_OF_DAY_CONFIGS: Record<TimeOfDayPreset, TimeOfDayConfig> = {
+  day: {
+    label: '清透晴昼',
+    zenithColor: 0x3590d4,
+    midColor: 0x82cdf2,
+    horizonColor: 0xe3f4f8,
+    sunGlowColor: 0xfff6dd,
+    cloudColor: 0xffffff,
+    fogColor: 0xdcf0f6,
+    fogNear: 180,
+    fogFar: 740,
+    sunPosition: [145, 220, 125],
+    sunColor: 0xfff3d8,
+    sunIntensity: 1.72,
+    hemiSkyColor: 0xc8ebff,
+    hemiGroundColor: 0x628c74,
+    hemiIntensity: 1.04,
+    warmGlowFactor: 0.15,
+    exposure: 1.06,
+  },
+  golden: {
+    label: '暖金午后',
+    zenithColor: 0x3c7ab6,
+    midColor: 0x9ec5d6,
+    horizonColor: 0xfde2b4,
+    sunGlowColor: 0xffce73,
+    cloudColor: 0xfff1dc,
+    fogColor: 0xf4dec0,
+    fogNear: 165,
+    fogFar: 690,
+    sunPosition: [215, 118, 130],
+    sunColor: 0xffd292,
+    sunIntensity: 1.88,
+    hemiSkyColor: 0xffe2ba,
+    hemiGroundColor: 0x5c7860,
+    hemiIntensity: 0.96,
+    warmGlowFactor: 0.55,
+    exposure: 1.09,
+  },
+  sunset: {
+    label: '邕江日落',
+    zenithColor: 0x263b72,
+    midColor: 0x94628a,
+    horizonColor: 0xf69862,
+    sunGlowColor: 0xff7542,
+    cloudColor: 0xffcbb0,
+    fogColor: 0xe6a688,
+    fogNear: 145,
+    fogFar: 640,
+    sunPosition: [-235, 52, 95],
+    sunColor: 0xff8c58,
+    sunIntensity: 1.76,
+    hemiSkyColor: 0xd1a0c0,
+    hemiGroundColor: 0x384a54,
+    hemiIntensity: 0.86,
+    warmGlowFactor: 1.0,
+    exposure: 1.12,
+  },
+};
+
+export interface WarmEmissiveBinding {
+  material: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
+  dayColor: number;
+  sunsetColor: number;
+  dayIntensity: number;
+  sunsetIntensity: number;
+}
+
 export interface AtmosphereOptions {
   skyColor?: number;
   fogColor?: number;
@@ -32,6 +122,7 @@ export interface AtmosphereOptions {
   hemiIntensity?: number;
   shadowBounds?: number;
   useSkyDome?: boolean;
+  preset?: TimeOfDayPreset;
 }
 
 const SHARED_MATERIAL_TAG = '__guanglvSharedMat';
@@ -48,7 +139,19 @@ export class StyleUnifier {
   private readonly texturedMaterialCache = new Map<string, THREE.MeshToonMaterial>();
   private readonly outlineMaterial: THREE.MeshBasicMaterial;
   private readonly tmpColor = new THREE.Color();
+  private readonly tmpColor2 = new THREE.Color();
   private readonly swatchColors: THREE.Color[];
+
+  // IBL & Live Time-of-Day state
+  private renderer: THREE.WebGLRenderer | null = null;
+  private pmremGenerator: THREE.PMREMGenerator | null = null;
+  private readonly envCache = new Map<TimeOfDayPreset, THREE.WebGLRenderTarget>();
+  private activeScene: THREE.Scene | null = null;
+  private activeSunLight: THREE.DirectionalLight | null = null;
+  private activeHemiLight: THREE.HemisphereLight | null = null;
+  private activeSkyDome: THREE.Group | null = null;
+  private currentPreset: TimeOfDayPreset = 'day';
+  private warmBindings: WarmEmissiveBinding[] = [];
 
   constructor() {
     this.gradientMap = this.createThreeBandRamp();
@@ -207,49 +310,220 @@ export class StyleUnifier {
     return outline;
   }
 
+  public attachRenderer(renderer: THREE.WebGLRenderer): void {
+    if (this.renderer === renderer) return;
+    this.renderer = renderer;
+    this.pmremGenerator?.dispose();
+    this.pmremGenerator = new THREE.PMREMGenerator(renderer);
+    this.pmremGenerator.compileEquirectangularShader();
+  }
+
+  public getTimeOfDay(): TimeOfDayPreset {
+    return this.currentPreset;
+  }
+
+  public clearSceneBindings(): void {
+    this.warmBindings = [];
+    this.activeScene = null;
+    this.activeSunLight = null;
+    this.activeHemiLight = null;
+    this.activeSkyDome = null;
+  }
+
+  public registerWarmMaterial(binding: WarmEmissiveBinding): void {
+    this.warmBindings.push(binding);
+    this.applyWarmBinding(binding, TIME_OF_DAY_CONFIGS[this.currentPreset].warmGlowFactor);
+  }
+
+  private applyWarmBinding(b: WarmEmissiveBinding, factor: number): void {
+    this.tmpColor.setHex(b.dayColor);
+    this.tmpColor2.setHex(b.sunsetColor);
+    b.material.emissive.copy(this.tmpColor).lerp(this.tmpColor2, factor);
+    b.material.emissiveIntensity =
+      b.dayIntensity + (b.sunsetIntensity - b.dayIntensity) * factor;
+  }
+
+  private getOrBuildEnvironmentMap(preset: TimeOfDayPreset): THREE.Texture | null {
+    if (!this.pmremGenerator) return null;
+    const cached = this.envCache.get(preset);
+    if (cached) return cached.texture;
+
+    const cfg = TIME_OF_DAY_CONFIGS[preset];
+    const envScene = new THREE.Scene();
+    const envGeo = new THREE.SphereGeometry(40, 24, 14);
+    const envMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      uniforms: {
+        uZenith: { value: new THREE.Color(cfg.zenithColor) },
+        uMid: { value: new THREE.Color(cfg.midColor) },
+        uHorizon: { value: new THREE.Color(cfg.horizonColor) },
+        uSunGlow: { value: new THREE.Color(cfg.sunGlowColor) },
+        uGround: { value: new THREE.Color(cfg.hemiGroundColor) },
+        uSunDir: { value: new THREE.Vector3(...cfg.sunPosition).normalize() },
+      },
+      vertexShader: `
+        varying vec3 vDir;
+        void main() {
+          vDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uZenith;
+        uniform vec3 uMid;
+        uniform vec3 uHorizon;
+        uniform vec3 uSunGlow;
+        uniform vec3 uGround;
+        uniform vec3 uSunDir;
+        varying vec3 vDir;
+        void main() {
+          vec3 d = normalize(vDir);
+          if (d.y < 0.0) {
+            vec3 groundCol = mix(uHorizon * 0.85, uGround, smoothstep(0.0, -0.5, d.y));
+            gl_FragColor = vec4(groundCol, 1.0);
+            return;
+          }
+          float h = clamp(d.y, 0.0, 1.0);
+          vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.34, h));
+          col = mix(col, uZenith, smoothstep(0.28, 0.92, h));
+          // Stylized bright cloud reflection bands for realistic glass curtain-wall highlights
+          float cloudBand = smoothstep(0.12, 0.35, h) * (1.0 - smoothstep(0.45, 0.72, h));
+          float cloudWave = 0.5 + 0.5 * sin(d.x * 9.0 + d.z * 6.0);
+          col = mix(col, vec3(1.0, 0.99, 0.97), cloudBand * cloudWave * 0.32);
+          float sunAmt = max(dot(d, uSunDir), 0.0);
+          col += uSunGlow * pow(sunAmt, 14.0) * 0.45;
+          col += uSunGlow * pow(sunAmt, 84.0) * 0.9;
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    });
+    envScene.add(new THREE.Mesh(envGeo, envMat));
+
+    const rt = this.pmremGenerator.fromScene(envScene, 0.035);
+    envGeo.dispose();
+    envMat.dispose();
+    this.envCache.set(preset, rt);
+    return rt.texture;
+  }
+
   /**
-   * Apply Guanglv crisp daylight lighting & atmospheric distance fog to a world scene.
+   * Apply Guanglv crisp daylight lighting, PMREM IBL & atmospheric distance fog to a world scene.
    */
   public applyAtmosphere(scene: THREE.Scene, options: AtmosphereOptions = {}): void {
-    const skyColor = options.skyColor ?? GUANGLV_PALETTE.skyHorizon;
-    const fogColor = options.fogColor ?? GUANGLV_PALETTE.fogDay;
-    const fogNear = options.fogNear ?? 110;
-    const fogFar = options.fogFar ?? 460;
+    const preset = options.preset ?? this.currentPreset;
+    const cfg = TIME_OF_DAY_CONFIGS[preset];
+
+    const skyColor = options.skyColor ?? cfg.horizonColor;
+    const fogColor = options.fogColor ?? cfg.fogColor;
+    const fogNear = options.fogNear ?? cfg.fogNear;
+    const fogFar = options.fogFar ?? cfg.fogFar;
 
     scene.background = new THREE.Color(skyColor);
     scene.fog = new THREE.Fog(fogColor, fogNear, fogFar);
+    this.activeScene = scene;
+
+    const envTex = this.getOrBuildEnvironmentMap(preset);
+    if (envTex) {
+      scene.environment = envTex;
+    }
 
     if (options.useSkyDome !== false) {
-      scene.add(createGradientSkyDome());
+      const dome = createGradientSkyDome({
+        zenithColor: cfg.zenithColor,
+        midColor: cfg.midColor,
+        horizonColor: cfg.horizonColor,
+        sunGlowColor: cfg.sunGlowColor,
+      });
+      this.activeSkyDome = dome;
+      scene.add(dome);
     }
 
     // Warm sunlit key vs cool sky-blue hemisphere fill for vibrant subtropical depth
     const hemi = new THREE.HemisphereLight(
-      0xc7e8ff,
-      0x6b8e78,
-      options.hemiIntensity ?? 1.02
+      cfg.hemiSkyColor,
+      cfg.hemiGroundColor,
+      options.hemiIntensity ?? cfg.hemiIntensity
     );
     hemi.position.set(0, 140, 0);
+    this.activeHemiLight = hemi;
     scene.add(hemi);
 
     const sun = new THREE.DirectionalLight(
-      0xfff1d6,
-      options.sunIntensity ?? 1.65
+      cfg.sunColor,
+      options.sunIntensity ?? cfg.sunIntensity
     );
-    const [sx, sy, sz] = options.sunPosition ?? [125, 195, 105];
+    const [sx, sy, sz] = options.sunPosition ?? cfg.sunPosition;
     sun.position.set(sx, sy, sz);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.near = 10;
-    sun.shadow.camera.far = Math.max(460, (options.shadowBounds ?? 160) * 3.2);
-    const shadowBounds = options.shadowBounds ?? 160;
+    sun.shadow.camera.far = Math.max(520, (options.shadowBounds ?? 260) * 3.2);
+    const shadowBounds = options.shadowBounds ?? 220;
     sun.shadow.camera.left = -shadowBounds;
     sun.shadow.camera.right = shadowBounds;
     sun.shadow.camera.top = shadowBounds;
     sun.shadow.camera.bottom = -shadowBounds;
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.04;
+    this.activeSunLight = sun;
     scene.add(sun);
+
+    this.applyTimeOfDay(preset);
+  }
+
+  public applyTimeOfDay(preset: TimeOfDayPreset): void {
+    this.currentPreset = preset;
+    const cfg = TIME_OF_DAY_CONFIGS[preset];
+
+    if (this.activeScene) {
+      this.activeScene.background = new THREE.Color(cfg.horizonColor);
+      if (this.activeScene.fog instanceof THREE.Fog) {
+        this.activeScene.fog.color.setHex(cfg.fogColor);
+        this.activeScene.fog.near = cfg.fogNear;
+        this.activeScene.fog.far = cfg.fogFar;
+      }
+      const envTex = this.getOrBuildEnvironmentMap(preset);
+      if (envTex) {
+        this.activeScene.environment = envTex;
+      }
+    }
+
+    if (this.activeHemiLight) {
+      this.activeHemiLight.color.setHex(cfg.hemiSkyColor);
+      this.activeHemiLight.groundColor.setHex(cfg.hemiGroundColor);
+      this.activeHemiLight.intensity = cfg.hemiIntensity;
+    }
+
+    if (this.activeSunLight) {
+      this.activeSunLight.color.setHex(cfg.sunColor);
+      this.activeSunLight.intensity = cfg.sunIntensity;
+      this.activeSunLight.position.set(...cfg.sunPosition);
+    }
+
+    if (this.activeSkyDome) {
+      const skyMat = this.activeSkyDome.userData.skyMaterial as THREE.ShaderMaterial | undefined;
+      if (skyMat?.uniforms) {
+        skyMat.uniforms.uZenith.value.setHex(cfg.zenithColor);
+        skyMat.uniforms.uMid.value.setHex(cfg.midColor);
+        skyMat.uniforms.uHorizon.value.setHex(cfg.horizonColor);
+        skyMat.uniforms.uSunGlow.value.setHex(cfg.sunGlowColor);
+        skyMat.uniforms.uSunDir.value.set(...cfg.sunPosition).normalize();
+      }
+      const cloudMat = this.activeSkyDome.userData.cloudMaterial as
+        | THREE.MeshBasicMaterial
+        | undefined;
+      if (cloudMat) {
+        cloudMat.color.setHex(cfg.cloudColor);
+      }
+    }
+
+    if (this.renderer) {
+      this.renderer.toneMappingExposure = cfg.exposure;
+    }
+
+    for (const binding of this.warmBindings) {
+      this.applyWarmBinding(binding, cfg.warmGlowFactor);
+    }
   }
 
   private findNearestSwatch(color: THREE.Color): THREE.Color {
@@ -299,6 +573,13 @@ export class StyleUnifier {
   }
 
   public dispose(): void {
+    this.clearSceneBindings();
+    for (const rt of this.envCache.values()) {
+      rt.dispose();
+    }
+    this.envCache.clear();
+    this.pmremGenerator?.dispose();
+    this.pmremGenerator = null;
     for (const mat of this.materialCache.values()) {
       mat.dispose();
     }

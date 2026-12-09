@@ -234,6 +234,7 @@ export class VehicleActor {
   private readonly chassisGroup = new THREE.Group();
   private readonly visualHolder = new THREE.Group();
   private readonly wheels: THREE.Object3D[] = [];
+  private parkedWheelsMesh: THREE.Mesh | null = null;
   private readonly frontWheelPivots: THREE.Object3D[] = [];
   private readonly headlightCones: THREE.Mesh[] = [];
   private readonly headlightSpotLeft: THREE.SpotLight;
@@ -251,6 +252,13 @@ export class VehicleActor {
   private hornWaveTimer = 0;
   private hornWasDown = false;
   private audioCtx: AudioContext | null = null;
+  private movementFrozen = false;
+
+  // Fixed-timestep pose interpolation state
+  private readonly prevPhysPos = new THREE.Vector3(0, 0.55, 0);
+  private readonly currPhysPos = new THREE.Vector3(0, 0.55, 0);
+  private prevPhysYaw = 0;
+  private currPhysYaw = 0;
 
   private readonly maxForwardSpeed: number;
   private readonly boostSpeed: number;
@@ -432,8 +440,43 @@ export class VehicleActor {
     }
 
     this.visualHolder.add(inst.root);
+    this.parkedWheelsMesh = null;
+    const wheelBuckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
     for (const w of wheelNodes) {
       this.wheels.push(w);
+      w.traverse((sub) => {
+        if (!(sub instanceof THREE.Mesh) || !sub.geometry) return;
+        const mat = Array.isArray(sub.material) ? sub.material[0] : sub.material;
+        if (!mat) return;
+        const g = sub.geometry.index ? sub.geometry.toNonIndexed() : sub.geometry.clone();
+        g.applyMatrix4(sub.matrixWorld);
+        if (!g.attributes.normal) g.computeVertexNormals();
+        if (!g.attributes.uv) {
+          g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+        }
+        for (const k of Object.keys(g.attributes)) {
+          if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
+        }
+        const list = wheelBuckets.get(mat);
+        if (list) list.push(g);
+        else wheelBuckets.set(mat, [g]);
+      });
+    }
+    if (wheelBuckets.size === 1) {
+      const [[wMat, wGeos]] = Array.from(wheelBuckets.entries());
+      const mergedWheels = mergeGeometries(wGeos, false);
+      for (const g of wGeos) g.dispose();
+      if (mergedWheels) {
+        const wMesh = new THREE.Mesh(mergedWheels, wMat);
+        wMesh.castShadow = true;
+        wMesh.receiveShadow = true;
+        this.visualHolder.add(wMesh);
+        this.parkedWheelsMesh = wMesh;
+      }
+    } else {
+      for (const geos of wheelBuckets.values()) {
+        for (const g of geos) g.dispose();
+      }
     }
   }
 
@@ -479,7 +522,7 @@ export class VehicleActor {
     headlampGeo.rotateX(Math.PI / 2);
     headlampGeo.translate(0, 1.2, -0.72);
     creamGeos.push(trunkGeo, headlampGeo);
-    addMergedParts(this.visualHolder, creamMat, creamGeos, true);
+    addMergedParts(this.visualHolder, creamMat, creamGeos, false);
 
     // 4. Steering column + handlebars + basket + mirrors (only 2 DCs inside steerPivot!)
     const steerPivot = new THREE.Group();
@@ -503,7 +546,7 @@ export class VehicleActor {
 
     const basket = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.24, 0.26), accentMat);
     basket.position.set(0, 0.02, -0.24);
-    basket.castShadow = true;
+    basket.castShadow = false;
     steerPivot.add(basket);
 
     this.visualHolder.add(steerPivot);
@@ -577,19 +620,29 @@ export class VehicleActor {
     this.detachFromPhysics();
     this.physics = physics;
     this.yaw = yaw;
+    this.prevPhysYaw = yaw;
+    this.currPhysYaw = yaw;
     this.forwardSpeed = 0;
     this.steerAngle = 0;
+    this.movementFrozen = false;
     this.chassisGroup.rotation.set(0, 0, 0);
 
     const he = this.spec.halfExtents;
+    const bodyY = Math.max(position[1], 0) + he[1];
     this.parkedBody = physics.addStaticBoxBody(
-      [position[0], Math.max(position[1], 0) + he[1], position[2]],
+      [position[0], bodyY, position[2]],
       he,
       yaw
     );
+    this.prevPhysPos.set(position[0], bodyY, position[2]);
+    this.currPhysPos.set(position[0], bodyY, position[2]);
     this.root.position.set(position[0], Math.max(0, position[1]), position[2]);
     this.root.rotation.set(0, yaw, 0);
     this.setHeadlights(false);
+    if (this.parkedWheelsMesh) {
+      this.parkedWheelsMesh.visible = true;
+      for (const w of this.wheels) w.visible = false;
+    }
   }
 
   /**
@@ -598,14 +651,24 @@ export class VehicleActor {
   public attachToPhysics(physics: PhysicsWorld, position: Vec3Tuple, yaw: number): void {
     this.detachFromPhysics();
     this.physics = physics;
+    if (this.parkedWheelsMesh) {
+      this.parkedWheelsMesh.visible = false;
+      for (const w of this.wheels) w.visible = true;
+    }
     const he = this.spec.halfExtents;
+    const bodyY = Math.max(position[1], 0) + he[1] + 0.12;
     this.body = physics.createVehicleBody(
-      [position[0], Math.max(position[1], 0) + he[1] + 0.12, position[2]],
+      [position[0], bodyY, position[2]],
       yaw,
       he
     );
     this.yaw = yaw;
+    this.prevPhysYaw = yaw;
+    this.currPhysYaw = yaw;
     this.forwardSpeed = 0;
+    this.movementFrozen = false;
+    this.prevPhysPos.set(position[0], bodyY, position[2]);
+    this.currPhysPos.set(position[0], bodyY, position[2]);
     this.root.position.set(position[0], Math.max(0, position[1]), position[2]);
     this.root.rotation.set(0, yaw, 0);
     this.cameraSnapped = false;
@@ -621,8 +684,27 @@ export class VehicleActor {
     this.physics = null;
   }
 
+  public setMovementFrozen(frozen: boolean): void {
+    this.movementFrozen = frozen;
+    if (this.body) {
+      this.body.setGravityScale(frozen ? 0 : 1, true);
+      if (frozen) {
+        this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+        const t = this.body.translation();
+        this.prevPhysPos.set(t.x, t.y, t.z);
+        this.currPhysPos.set(t.x, t.y, t.z);
+        this.prevPhysYaw = this.yaw;
+        this.currPhysYaw = this.yaw;
+        this.forwardSpeed = 0;
+      }
+    }
+  }
+
   public teleport(position: Vec3Tuple, yaw: number, entrySpeed = 0): void {
     this.yaw = yaw;
+    this.prevPhysYaw = yaw;
+    this.currPhysYaw = yaw;
     this.forwardSpeed = entrySpeed;
     this.steerAngle = 0;
     const he = this.spec.halfExtents;
@@ -641,6 +723,8 @@ export class VehicleActor {
       this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     }
 
+    this.prevPhysPos.set(position[0], spawnY, position[2]);
+    this.currPhysPos.set(position[0], spawnY, position[2]);
     this.root.position.set(position[0], Math.max(0, position[1]), position[2]);
     this.root.rotation.set(0, yaw, 0);
     this.cameraSnapped = false;
@@ -678,79 +762,114 @@ export class VehicleActor {
     return Math.abs(this.forwardSpeed) * 3.6;
   }
 
-  public updateInWorld(dt: number, input: InputState): void {
-    const clampedDt = Math.min(dt, 0.05);
+  public stepPhysicsControl(fixedDt: number, input: InputState): void {
+    if (!this.body) return;
 
-    if (this.body) {
-      const linvel = this.body.linvel();
-      const fwdX = -Math.sin(this.yaw);
-      const fwdZ = -Math.cos(this.yaw);
-      const currentForward = linvel.x * fwdX + linvel.z * fwdZ;
+    const prePos = this.body.translation();
+    this.prevPhysPos.set(prePos.x, prePos.y, prePos.z);
+    this.prevPhysYaw = this.yaw;
 
-      const targetMax = input.boost ? this.boostSpeed : this.maxForwardSpeed;
-      const accel = input.boost ? this.acceleration * 1.45 : this.acceleration;
-
-      let nextSpeed = currentForward;
-      if (input.handbrake || input.brake) {
-        const brakeDecel = 38 * clampedDt;
-        if (Math.abs(nextSpeed) <= brakeDecel) {
-          nextSpeed = 0;
-        } else {
-          nextSpeed -= Math.sign(nextSpeed) * brakeDecel;
-        }
-      } else if (Math.abs(input.throttle) > 0.02) {
-        if (input.throttle > 0) {
-          nextSpeed = Math.min(targetMax, nextSpeed + input.throttle * accel * clampedDt);
-        } else {
-          nextSpeed = Math.max(
-            -this.maxReverseSpeed,
-            nextSpeed + input.throttle * accel * 0.85 * clampedDt
-          );
-        }
-      } else {
-        nextSpeed *= Math.exp(-1.8 * clampedDt);
-        if (Math.abs(nextSpeed) < 0.08) nextSpeed = 0;
-      }
-
-      const speedRatio = Math.min(1, Math.abs(nextSpeed) / 5.5);
-      const reverseSign = nextSpeed >= -0.2 ? 1 : -1;
-      const highSpeedSteerDamp = 1 - Math.min(0.4, Math.abs(nextSpeed) / 68);
-      const yawDelta =
-        -input.steer *
-        this.turnRate *
-        speedRatio *
-        highSpeedSteerDamp *
-        reverseSign *
-        clampedDt;
-
-      this.yaw += yawDelta;
-      this.forwardSpeed = nextSpeed;
-
-      const newFwdX = -Math.sin(this.yaw);
-      const newFwdZ = -Math.cos(this.yaw);
-      const lateralGrip = input.handbrake ? 0.9 : 0.72;
-      const rightX = Math.cos(this.yaw);
-      const rightZ = -Math.sin(this.yaw);
-      const currentLateral = (linvel.x * rightX + linvel.z * rightZ) * lateralGrip;
-
-      this.body.setLinvel(
-        {
-          x: newFwdX * nextSpeed + rightX * currentLateral,
-          y: Math.min(linvel.y, 1.5),
-          z: newFwdZ * nextSpeed + rightZ * currentLateral,
-        },
-        true
-      );
-      const half = this.yaw * 0.5;
-      this.body.setRotation({ x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) }, true);
+    if (this.movementFrozen) {
+      this.forwardSpeed = 0;
+      this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
       this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
-
-      const pos = this.body.translation();
-      this.root.position.set(pos.x, Math.max(0, pos.y - this.spec.halfExtents[1]), pos.z);
-      this.root.rotation.set(0, this.yaw, 0);
+      return;
     }
 
+    const linvel = this.body.linvel();
+    const fwdX = -Math.sin(this.yaw);
+    const fwdZ = -Math.cos(this.yaw);
+    const currentForward = linvel.x * fwdX + linvel.z * fwdZ;
+
+    const targetMax = input.boost ? this.boostSpeed : this.maxForwardSpeed;
+    const accel = input.boost ? this.acceleration * 1.45 : this.acceleration;
+
+    let nextSpeed = currentForward;
+    if (input.handbrake || input.brake) {
+      const brakeDecel = 38 * fixedDt;
+      if (Math.abs(nextSpeed) <= brakeDecel) {
+        nextSpeed = 0;
+      } else {
+        nextSpeed -= Math.sign(nextSpeed) * brakeDecel;
+      }
+    } else if (Math.abs(input.throttle) > 0.02) {
+      if (input.throttle > 0) {
+        nextSpeed = Math.min(targetMax, nextSpeed + input.throttle * accel * fixedDt);
+      } else {
+        nextSpeed = Math.max(
+          -this.maxReverseSpeed,
+          nextSpeed + input.throttle * accel * 0.85 * fixedDt
+        );
+      }
+    } else {
+      nextSpeed *= Math.exp(-1.8 * fixedDt);
+      if (Math.abs(nextSpeed) < 0.08) nextSpeed = 0;
+    }
+
+    const speedRatio = Math.min(1, Math.abs(nextSpeed) / 5.5);
+    const reverseSign = nextSpeed >= -0.2 ? 1 : -1;
+    const highSpeedSteerDamp = 1 - Math.min(0.4, Math.abs(nextSpeed) / 68);
+    const yawDelta =
+      -input.steer *
+      this.turnRate *
+      speedRatio *
+      highSpeedSteerDamp *
+      reverseSign *
+      fixedDt;
+
+    this.yaw += yawDelta;
+    this.forwardSpeed = nextSpeed;
+
+    const newFwdX = -Math.sin(this.yaw);
+    const newFwdZ = -Math.cos(this.yaw);
+    const lateralGrip = input.handbrake ? 0.9 : 0.72;
+    const rightX = Math.cos(this.yaw);
+    const rightZ = -Math.sin(this.yaw);
+    const currentLateral = (linvel.x * rightX + linvel.z * rightZ) * lateralGrip;
+
+    this.body.setLinvel(
+      {
+        x: newFwdX * nextSpeed + rightX * currentLateral,
+        y: Math.min(linvel.y, 1.5),
+        z: newFwdZ * nextSpeed + rightZ * currentLateral,
+      },
+      true
+    );
+    const half = this.yaw * 0.5;
+    this.body.setRotation({ x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) }, true);
+    this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+  }
+
+  public capturePostPhysicsStep(): void {
+    if (!this.body) return;
+    const pos = this.body.translation();
+    this.currPhysPos.set(pos.x, pos.y, pos.z);
+    this.currPhysYaw = this.yaw;
+  }
+
+  public syncVisual(dt: number, alpha: number, input: InputState): void {
+    const clampedDt = Math.min(dt, 0.05);
+    const t = Math.max(0, Math.min(1, alpha));
+    if (this.body) {
+      const ix = this.prevPhysPos.x + (this.currPhysPos.x - this.prevPhysPos.x) * t;
+      const iy = this.prevPhysPos.y + (this.currPhysPos.y - this.prevPhysPos.y) * t;
+      const iz = this.prevPhysPos.z + (this.currPhysPos.z - this.prevPhysPos.z) * t;
+      const yawDiff = Math.atan2(
+        Math.sin(this.currPhysYaw - this.prevPhysYaw),
+        Math.cos(this.currPhysYaw - this.prevPhysYaw)
+      );
+      const iyaw = this.prevPhysYaw + yawDiff * t;
+      this.root.position.set(ix, Math.max(0, iy - this.spec.halfExtents[1]), iz);
+      this.root.rotation.set(0, iyaw, 0);
+    }
     this.updateVisualAnimations(clampedDt, input);
+  }
+
+  public updateInWorld(dt: number, input: InputState): void {
+    const clampedDt = Math.min(dt, 0.05);
+    this.stepPhysicsControl(clampedDt, input);
+    this.capturePostPhysicsStep();
+    this.syncVisual(clampedDt, 1, input);
   }
 
   public updateInTunnel(
@@ -970,6 +1089,11 @@ export class VehicleActor {
 
   public snapCameraNextFrame(): void {
     this.cameraSnapped = false;
+  }
+
+  public seedCameraPosition(pos: THREE.Vector3): void {
+    this.camCurrentPos.copy(pos);
+    this.cameraSnapped = true;
   }
 
   public getTelemetry(

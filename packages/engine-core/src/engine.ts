@@ -16,9 +16,10 @@ import type {
 import { AssetKit } from './asset-kit';
 import { AudioManager } from './audio-manager';
 import { InputManager, type TouchActionKey } from './input-manager';
+import { PhotoCameraController, type PhotoCameraStatus } from './photo-camera';
 import { PhysicsWorld } from './physics';
 import { PlayerAvatarActor } from './player-avatar';
-import { StyleUnifier } from './style-unifier';
+import { StyleUnifier, type TimeOfDayPreset } from './style-unifier';
 import {
   IDLE_TRANSITION_STATE,
   TransitionManager,
@@ -68,6 +69,7 @@ export class GuanglvEngine {
   public readonly assetKit: AssetKit;
   public readonly audio: AudioManager;
   public readonly input: InputManager;
+  public readonly photoCamera: PhotoCameraController;
   public readonly player: PlayerAvatarActor;
   public readonly defaultVehicle: VehicleActor;
   public readonly transitions: TransitionManager;
@@ -149,10 +151,16 @@ export class GuanglvEngine {
     );
 
     this.styleUnifier = new StyleUnifier();
+    this.styleUnifier.attachRenderer(this.renderer);
     this.assetKit = new AssetKit();
     this.audio = new AudioManager();
     this.input = new InputManager();
+    this.photoCamera = new PhotoCameraController();
     this.input.attach(this.renderer.domElement);
+    this.input.setPhotoHandlers(
+      (dx, dy) => this.photoCamera.applyLookDelta(dx, dy),
+      (dy) => this.photoCamera.applyWheelZoom(dy)
+    );
     this.input.setOnPointerLockChange((locked) => {
       this.callbacks.onPointerLockChange?.(locked);
     });
@@ -262,6 +270,60 @@ export class GuanglvEngine {
    */
   public setModalOpen(open: boolean): void {
     this.input.setPointerLockEnabled(!open);
+    this.audio.setExhibitionDucking(open);
+  }
+
+  public enterPhotoMode(): void {
+    if (this.transitions.isBusy() || this.photoCamera.isActive()) return;
+    const anchorPos =
+      this.controlMode === 'driving' && this.activeVehicle
+        ? this.activeVehicle.getPosition()
+        : this.player.getPosition();
+
+    this.player.setMovementFrozen(true);
+    if (this.controlMode === 'on-foot') {
+      this.player.setPhotoPose('stand');
+    }
+    this.activeVehicle?.setMovementFrozen(true);
+    this.photoCamera.enter(this.camera, anchorPos);
+    this.input.setPhotoModeActive(true);
+  }
+
+  public exitPhotoMode(): void {
+    if (!this.photoCamera.isActive()) return;
+    this.input.setPhotoModeActive(false);
+    const currentCamPos = this.camera.position.clone();
+    this.photoCamera.exit(this.camera, 58);
+
+    if (this.controlMode === 'driving' && this.activeVehicle) {
+      this.activeVehicle.seedCameraPosition(currentCamPos);
+      this.activeVehicle.setMovementFrozen(false);
+    } else {
+      this.player.seedCameraPosition(currentCamPos);
+    }
+    this.player.setMovementFrozen(false);
+  }
+
+  public setPhotoPose(pose: 'stand' | 'wave' | 'cheer'): void {
+    if (this.controlMode === 'on-foot') {
+      this.player.setPhotoPose(pose);
+    }
+  }
+
+  public setPhotoFov(fov: number): void {
+    this.photoCamera.setFov(fov);
+  }
+
+  public getPhotoCameraStatus(): PhotoCameraStatus {
+    return this.photoCamera.getStatus();
+  }
+
+  public setTimeOfDay(preset: TimeOfDayPreset): void {
+    this.styleUnifier.applyTimeOfDay(preset);
+  }
+
+  public getTimeOfDay(): TimeOfDayPreset {
+    return this.styleUnifier.getTimeOfDay();
   }
 
   /**
@@ -582,6 +644,7 @@ export class GuanglvEngine {
   }
 
   private async disposeActiveWorld(): Promise<void> {
+    this.styleUnifier.clearSceneBindings();
     // Detach parked vehicles that are NOT the active tunnel carrier
     for (const v of this.worldVehicles) {
       if (v === this.tunnelVehicle || v === this.defaultVehicle) continue;
@@ -623,13 +686,22 @@ export class GuanglvEngine {
     interactables: WorldInteractableConfig[],
     vehicles: VehicleActor[]
   ): WorldRuntimeContext {
+    const engine = this;
     return {
       scene,
       physics,
       styleUnifier: this.styleUnifier,
       assetKit: this.assetKit,
       player: this.player,
-      vehicle: this.vehicle,
+      get vehicle() {
+        return engine.vehicle;
+      },
+      getActiveActorPosition: (): Vec3Tuple => {
+        if (engine.controlMode === 'driving' && engine.activeVehicle) {
+          return engine.activeVehicle.getPosition();
+        }
+        return engine.player.getPosition();
+      },
       allWorlds: this.registry.map((r) => r.meta),
       registerPortal: (portal) => {
         if (!portals.some((p) => p.id === portal.id)) {
@@ -734,33 +806,43 @@ export class GuanglvEngine {
       let actorPos: Vec3Tuple;
 
       if (this.controlMode === 'driving' && this.activeVehicle) {
-        this.activeVehicle.updateInWorld(dt, inputState);
-        if (this.activeVehicle.spec.openRider) {
+        const veh = this.activeVehicle;
+        this.worldPhysics.step(
+          dt,
+          (fixedDt) => veh.stepPhysicsControl(fixedDt, inputState),
+          () => veh.capturePostPhysicsStep()
+        );
+        const alpha = this.worldPhysics.getInterpolationAlpha();
+        veh.syncVisual(dt, alpha, inputState);
+        if (veh.spec.openRider) {
           this.player.updateSeated(dt);
         }
-        this.worldPhysics.step(dt);
         this.currentWorld.update(dt, this.currentWorldCtx);
 
         const drivingForwardStraight =
           inputState.throttle > 0.25 &&
           Math.abs(inputState.steer) < 0.15 &&
-          this.activeVehicle.getForwardSpeed() > 2.0;
+          veh.getForwardSpeed() > 2.0;
 
         this.input.updateCamera(dt, {
           isDriving: true,
-          vehicleYaw: this.activeVehicle.getYaw(),
+          vehicleYaw: veh.getYaw(),
           drivingForwardStraight,
         });
         const camState = this.input.getCameraState();
-        this.activeVehicle.updateChaseCamera(this.camera, dt, camState, false, this.worldPhysics);
-        actorPos = this.activeVehicle.getPosition();
+        if (this.photoCamera.isActive()) {
+          this.photoCamera.update(dt, this.camera, this.input.getPressedKeys(), this.worldPhysics);
+        } else {
+          veh.updateChaseCamera(this.camera, dt, camState, false, this.worldPhysics);
+        }
+        actorPos = veh.getPosition();
 
         this.audio.update(dt, {
           position: actorPos,
           inTunnel: false,
           isDriving: true,
-          vehicleKind: this.activeVehicle.kind,
-          vehicleSpeedMs: this.activeVehicle.getForwardSpeed(),
+          vehicleKind: veh.kind,
+          vehicleSpeedMs: veh.getForwardSpeed(),
           vehicleBoost: inputState.boost,
           vehicleThrottle: inputState.throttle,
           onFootSpeedMs: 0,
@@ -771,14 +853,24 @@ export class GuanglvEngine {
         this.input.updateCamera(dt, { isDriving: false });
         const camState = this.input.getCameraState();
 
-        const motion = this.player.updateOnFoot(dt, inputState, camState);
+        const motion = this.player.applyControls(dt, inputState, camState);
         if (motion.justJumped) this.audio.playJump();
         if (motion.justLanded) this.audio.playLand();
 
-        this.worldPhysics.step(dt);
+        this.worldPhysics.step(
+          dt,
+          () => this.player.capturePrePhysicsStep(),
+          () => this.player.capturePostPhysicsStep()
+        );
+        const alpha = this.worldPhysics.getInterpolationAlpha();
+        this.player.syncVisual(dt, alpha);
         this.currentWorld.update(dt, this.currentWorldCtx);
 
-        this.player.updateFollowCamera(this.camera, dt, camState, this.worldPhysics);
+        if (this.photoCamera.isActive()) {
+          this.photoCamera.update(dt, this.camera, this.input.getPressedKeys(), this.worldPhysics);
+        } else {
+          this.player.updateFollowCamera(this.camera, dt, camState, this.worldPhysics);
+        }
         actorPos = this.player.getPosition();
         nearbyInteractable = this.findNearestInteractable(actorPos);
         nearbyVehicle = this.findNearestVehicle(actorPos, 4.6);
