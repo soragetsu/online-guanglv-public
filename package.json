@@ -9,6 +9,8 @@
     "dev:world": "pnpm --filter @guanglv/web-client dev --",
     "build": "pnpm --filter @guanglv/web-client build",
     "preview": "pnpm --filter @guanglv/web-client preview",
+    "deploy": "powershell -ExecutionPolicy Bypass -File deploy/sync-server.ps1",
+    "deploy:fast": "powershell -ExecutionPolicy Bypass -File deploy/sync-server.ps1 -SkipTypecheck",
     "typecheck": "pnpm -r --if-present typecheck",
     "clean": "pnpm -r --if-present clean"
   },
