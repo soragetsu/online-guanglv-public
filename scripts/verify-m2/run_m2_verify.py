@@ -108,6 +108,41 @@ M2_SPOTLIGHT_CAMERAS: list[dict[str, Any]] = [
     },
 ]
 
+BUGFIX_CLOSEUP_CAMERAS: list[dict[str, Any]] = [
+    {
+        "id": "fix01-bus-shelter-and-shophouse",
+        "label": "Fix 1: Glass Bus Shelter + 2F Lingnan Shophouse (South Blvd)",
+        "timeOfDay": "day",
+        "pos": [-22.0, 3.2, 162.0],
+        "lookAt": [12.0, 3.4, 146.0],
+        "fov": 54.0,
+    },
+    {
+        "id": "fix02-hq-west-park-sign",
+        "label": "Fix 2: Auto-Fit Signboard (八桂微缩文旅园 · 街头活力角)",
+        "timeOfDay": "day",
+        "pos": [-106.0, 2.8, 53.0],
+        "lookAt": [-105.0, 2.8, 42.0],
+        "fov": 52.0,
+    },
+    {
+        "id": "fix03-coffee-truck-and-lounge",
+        "label": "Fix 3: Retro Coffee Truck + Timber Lounge + Double-Sided Lightbox",
+        "timeOfDay": "day",
+        "pos": [34.5, 2.8, 12.5],
+        "lookAt": [46.0, 2.4, 24.5],
+        "fov": 55.0,
+    },
+    {
+        "id": "fix04-escooter-canopy",
+        "label": "Fix 4: Braced Cantilever E-Scooter Canopy (Zero Sign Overlap)",
+        "timeOfDay": "day",
+        "pos": [-22.5, 2.7, 49.5],
+        "lookAt": [-15.5, 2.9, 34.5],
+        "fov": 55.0,
+    },
+]
+
 
 def load_cjk_font(size: int = 18) -> Any:
     for p in [
@@ -289,7 +324,7 @@ def main() -> None:
             page.screenshot(path=str(shot_path))
             std_results.append({"id": cam["id"], "label": cam["label"], **metrics})
 
-        # 3. Capture 4 M2 Spotlight Cameras
+        # 3. Capture 4 M2 Spotlight Cameras + 4 Bugfix Close-up Cameras
         spot_results: list[dict[str, Any]] = []
         for cam in M2_SPOTLIGHT_CAMERAS:
             metrics = set_camera_pose(page, cam)
@@ -297,6 +332,11 @@ def main() -> None:
             shot_path = shots_dir / f"{cam['id']}.png"
             page.screenshot(path=str(shot_path))
             spot_results.append({"id": cam["id"], "label": cam["label"], **metrics})
+
+        for cam in BUGFIX_CLOSEUP_CAMERAS:
+            set_camera_pose(page, cam)
+            time.sleep(0.15)
+            page.screenshot(path=str(shots_dir / f"{cam['id']}.png"))
 
         # Resume live RAF so gameplay, NPC horn reaction & interaction checks run live!
         resume_engine_raf(page)
@@ -389,6 +429,11 @@ def main() -> None:
     make_grid_collage(
         [(shots_dir / f"{c['id']}.png", c["label"]) for c in M2_SPOTLIGHT_CAMERAS],
         shots_dir / "m2_spotlights_2x2.png",
+        cols=2,
+    )
+    make_grid_collage(
+        [(shots_dir / f"{c['id']}.png", c["label"]) for c in BUGFIX_CLOSEUP_CAMERAS],
+        shots_dir / "m2_bugfix_4pack.png",
         cols=2,
     )
 

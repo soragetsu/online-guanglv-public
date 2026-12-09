@@ -1,9 +1,9 @@
 {
-  "capturedAt": "2026-12-10 02:42:42",
+  "capturedAt": "2026-12-10 02:51:12",
   "targetUrl": "http://127.0.0.1:5202/?skipOnboarding=1",
   "fpsBenchmark": {
     "frames": 180,
-    "avgFps": 60.2,
+    "avgFps": 60.3,
     "low1PctFps": 59.5,
     "p50Ms": 16.7,
     "p99Ms": 16.8
@@ -12,50 +12,50 @@
     {
       "id": "cam01-hero-hq-plaza",
       "label": "Hero 1: Guanglv HQ Plaza + Balloons (Day)",
-      "drawCalls": 111,
-      "triangles": 224301,
-      "geometries": 174,
-      "textures": 56
+      "drawCalls": 113,
+      "triangles": 231961,
+      "geometries": 176,
+      "textures": 54
     },
     {
       "id": "cam02-hero-qilou-street",
       "label": "Hero 2: East Qilou Street + Vendors & NPCs (Golden)",
-      "drawCalls": 88,
-      "triangles": 217334,
-      "geometries": 185,
-      "textures": 79
+      "drawCalls": 89,
+      "triangles": 224936,
+      "geometries": 187,
+      "textures": 77
     },
     {
       "id": "cam03-hero-yongjiang-sunset",
       "label": "Hero 3: Yongjiang Sunset Pier & Anglers (Sunset)",
       "drawCalls": 67,
-      "triangles": 167576,
-      "geometries": 205,
-      "textures": 88
+      "triangles": 172904,
+      "geometries": 207,
+      "textures": 86
     },
     {
       "id": "cam04-overview-westbank-void",
       "label": "Diag 4: West Bank Camp & Off-Road Track Overview (Day)",
       "drawCalls": 59,
-      "triangles": 167151,
-      "geometries": 210,
-      "textures": 91
+      "triangles": 172479,
+      "geometries": 212,
+      "textures": 89
     },
     {
       "id": "cam05-overview-hq-west-green",
       "label": "Diag 5: HQ West Cultural Park & Basketball Overview (Day)",
-      "drawCalls": 113,
-      "triangles": 222222,
-      "geometries": 213,
-      "textures": 101
+      "drawCalls": 115,
+      "triangles": 229880,
+      "geometries": 215,
+      "textures": 99
     },
     {
       "id": "cam06-road-showroom-closeup",
       "label": "Diag 6: Showroom & E-Scooter Canopy Closeup (Day)",
-      "drawCalls": 111,
-      "triangles": 221049,
-      "geometries": 214,
-      "textures": 102
+      "drawCalls": 113,
+      "triangles": 228715,
+      "geometries": 216,
+      "textures": 100
     }
   ],
   "spotlightCameras": [
@@ -63,33 +63,33 @@
       "id": "m2-spot01-westbank-camp",
       "label": "M2 Spotlight 1: West Bank Wellness Camping Park & Windmills",
       "drawCalls": 44,
-      "triangles": 159659,
-      "geometries": 214,
-      "textures": 106
+      "triangles": 164985,
+      "geometries": 216,
+      "textures": 104
     },
     {
       "id": "m2-spot02-westbank-track",
       "label": "M2 Spotlight 2: Off-Road Hills, Speed Bumps & Drift Skidpad",
       "drawCalls": 30,
-      "triangles": 156328,
-      "geometries": 214,
-      "textures": 108
+      "triangles": 161432,
+      "geometries": 216,
+      "textures": 106
     },
     {
       "id": "m2-spot03-hq-west-park",
       "label": "M2 Spotlight 3: Bagui Wind-Rain Bridge, Basketball & Market",
-      "drawCalls": 64,
-      "triangles": 201483,
-      "geometries": 214,
-      "textures": 110
+      "drawCalls": 65,
+      "triangles": 209077,
+      "geometries": 216,
+      "textures": 108
     },
     {
       "id": "m2-spot04-plaza-midground",
       "label": "M2 Spotlight 4: Plaza Flower Islands, Coffee Truck & Balloons",
-      "drawCalls": 116,
-      "triangles": 223523,
-      "geometries": 215,
-      "textures": 111
+      "drawCalls": 118,
+      "triangles": 231193,
+      "geometries": 217,
+      "textures": 109
     }
   ],
   "spatialAudit": {
@@ -271,5 +271,5 @@
   "pageErrors": [],
   "asset404s": [],
   "allInteractablesDetected": true,
-  "maxStandardDrawCalls": 113
+  "maxStandardDrawCalls": 115
 }

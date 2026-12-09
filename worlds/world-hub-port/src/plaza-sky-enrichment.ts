@@ -22,7 +22,7 @@ export interface HotAirBalloonAgent {
 export interface PlazaSkyEnrichmentResult {
   balloons: HotAirBalloonAgent[];
   update: (dt: number, elapsed: number) => void;
-  /** Additional static CC0 car placements to merge in a single batched group (~2 DC for 18 cars!) */
+  /** Additional static CC0 car placements to merge in a single batched group (~1 DC for 18 cars!) */
   parkedCarPlacements: StaticCC0Placement[];
   /** Extra trees along North Expressway & South Blvd edges */
   corridorTrees: Array<[number, number, number]>;
@@ -34,15 +34,15 @@ export interface PlazaSkyEnrichmentResult {
  * Builds:
  * 1. HQ Forecourt Mid-ground Enrichment:
  *    - 2 symmetric stepped landscape flower islands (-24, 4) & (24, 4)
- *    - 2 outdoor shaded pergola seating lounges (-46, 34) & (50, 36)
- *    - Nanning E-Scooter Sharing Station weather canopy framing (-16, 39)
- *    - Guanglv Coffee & Creative Pop-up Food Truck at (42, 18)
+ *    - 2 detailed timber-pergola plaza seating lounges (-48, 32) & (52, 34) with real legs, benches & planters
+ *    - Nanning E-Scooter Cantilever Canopy at (-16.2, 39.8) with 45° steel braces & generous clearance from signboard
+ *    - Detailed Retro Guanglv Coffee & Creative Pop-up Food Truck at (42, 18) with cab, windshield, headlights & serving window
  * 2. Vertical Skyline Landmarks:
- *    - 3 slow-floating Guanglv Hot Air Balloons (visible from every district & hero camera!)
+ *    - 3 slow-floating Guanglv Hot Air Balloons framing the HQ & Yongjiang skyline
  * 3. South Boulevard, Qilou Backstreet & North Expressway Enrichment:
- *    - Low-rise Lingnan courtyard walls/pavilions along South Blvd & Qilou backstreets
- *    - 4 modern glass bus shelters along Minzu Blvd & South Axis
- *    - 18 batched parked vehicles (merged via buildBatchedCC0Group with exact Rapier colliders)
+ *    - Authentic 2-story Lingnan courtyard shophouses (plinth, doors, framed windows, cornice eaves & gables — zero plain boxes!)
+ *    - 4 modern glass bus shelters on stone platforms with real bench legs & standalone transit signposts
+ *    - 18 batched parked vehicles (merged into 1 shared Draw Call with exact Rapier colliders)
  *    - Low decorative shrub hedges along sidewalks
  *    - North Expressway (z ∈ [-318, -164]) side guardrails, highway kilometer signs & green buffer trees
  */
@@ -81,11 +81,14 @@ export function buildPlazaSkyAndCorridors(
   const hedgeGreenMat = mats.qilouEaveMat;
   const creamMat = mats.plazaWarmMat;
   const coralMat = styleUnifier.getToonMaterial(GUANGLV_PALETTE.brandCoral);
-  const skyBlueSignMat = mats.tealMat;
-  const glassMat = mats.curbMat;
-
-  // Reuse global urbanBatcher so all shared city materials merge into 0 extra Draw Calls!
-  const corridorBatcher = urbanBatcher;
+  const warmWindowMat = styleUnifier.getToonMaterial(0xfef3c7);
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0xa5dff2,
+    roughness: 0.12,
+    metalness: 0.25,
+    transparent: true,
+    opacity: 0.44,
+  });
 
   const corridorTrees: Array<[number, number, number]> = [];
   const corridorFlowers: Array<[number, number, number]> = [];
@@ -100,7 +103,6 @@ export function buildPlazaSkyAndCorridors(
     const iz = 4;
     urbanBatcher.addBox(7.6, 0.38, 4.4, mats.curbMat, [ix, 0.28, iz], { castShadow: true });
     urbanBatcher.addBox(6.8, 0.32, 3.6, hedgeGreenMat, [ix, 0.62, iz], { castShadow: true });
-    // Sculpted ornamental teal planter centerpiece
     urbanBatcher.addCylinder(0.85, 0.62, 0.9, 10, mats.tealMat, [ix, 1.02, iz], { castShadow: true });
     corridorFlowers.push([ix - 2.1, 0.78, iz], [ix + 2.1, 0.78, iz], [ix, 1.46, iz]);
 
@@ -111,25 +113,39 @@ export function buildPlazaSkyAndCorridors(
     });
   }
 
-  // 1B. Nanning Shared E-Scooter Cantilever Canopy at (-16, 39)
-  //     Rear-mounted twin structural columns on the west edge (x = -21.3) keep the front view
-  //     and "南宁共享小电驴" signboard 100% unobstructed from the plaza center!
-  for (const pz of [34.5, 43.5]) {
-    urbanBatcher.addCylinder(0.15, 0.18, 3.55, 8, mats.tealMat, [-21.3, 1.88, pz], { castShadow: true });
-    // Cantilever support arm projecting east across the scooter deck
-    urbanBatcher.addBox(9.2, 0.18, 0.24, mats.darkMetalMat, [-16.9, 3.6, pz], { castShadow: true });
-    physics.addStaticCylinder([-21.3, 1.88, pz], 1.8, 0.22);
-    spatial.registerBox(`escooter-canopy-post-${pz}`, 'pavilion', [-21.3, 1.88, pz], [0.44, 3.6, 0.44], {
+  // 1B. Nanning Shared E-Scooter Cantilever Canopy at (-16.2, 39.8)
+  //     Cleanly spaced 2.6m south of the "南宁共享小电驴" sign (z=30.8) & 0.85m higher -> ZERO overlap!
+  //     Twin rear structural steel columns on west edge (x=-21.2) + flange bases + 45° steel knee braces.
+  const canopyZ = 39.8;
+  for (const pz of [35.4, 44.2]) {
+    // Column base flange plate + vertical steel column
+    urbanBatcher.addBox(0.68, 0.16, 0.68, mats.darkMetalMat, [-21.2, 0.24, pz]);
+    urbanBatcher.addCylinder(0.16, 0.2, 4.05, 8, mats.tealMat, [-21.2, 2.24, pz], { castShadow: true });
+    // Cantilever horizontal roof girder beam
+    urbanBatcher.addBox(9.2, 0.2, 0.24, mats.darkMetalMat, [-16.8, 4.2, pz], { castShadow: true });
+    // 45° diagonal steel knee brace giving authentic architectural structural stability!
+    const braceGeo = new THREE.BoxGeometry(2.6, 0.14, 0.16);
+    urbanBatcher.add(
+      braceGeo,
+      mats.darkMetalMat,
+      { position: [-20.0, 3.32, pz], rotation: [0, 0, Math.PI * 0.24] },
+      { cast: true }
+    );
+    braceGeo.dispose();
+
+    physics.addStaticCylinder([-21.2, 2.1, pz], 2.1, 0.26);
+    spatial.registerBox(`escooter-canopy-post-${pz}`, 'pavilion', [-21.2, 2.1, pz], [0.52, 4.2, 0.52], {
       hasCollider: true,
       hardBlocker: true,
     });
   }
-  // Curved modern lightweight cantilevered roof slab (y = 3.76m, 100% walk-under & ride-under clearance!)
-  urbanBatcher.addBox(10.6, 0.16, 12.2, mats.plazaWarmMat, [-16.6, 3.76, 39], { castShadow: true });
-  urbanBatcher.addBox(10.8, 0.14, 0.32, mats.goldMat, [-16.6, 3.8, 32.9]);
-  urbanBatcher.addBox(10.8, 0.14, 0.32, mats.goldMat, [-16.6, 3.8, 45.1]);
+  // Sleek thin architectural roof fascia (z ∈ [33.5..46.1], y = 4.34m) — completely clears signboard at z=30.8!
+  urbanBatcher.addBox(10.0, 0.12, 12.6, mats.whiteLineMat, [-16.4, 4.34, canopyZ], { castShadow: true });
+  urbanBatcher.addBox(10.2, 0.16, 0.26, mats.goldMat, [-16.4, 4.36, canopyZ - 6.3]);
+  urbanBatcher.addBox(10.2, 0.16, 0.26, mats.goldMat, [-16.4, 4.36, canopyZ + 6.3]);
+  urbanBatcher.addBox(0.24, 0.16, 12.8, mats.tealMat, [-11.35, 4.36, canopyZ]);
 
-  // 1C. Two Shaded Plaza Seating Lounges at (-46, 34) & (50, 36)
+  // 1C. Two Architectural Timber-Pergola Plaza Seating Lounges at (-48, 32) & (52, 34)
   const lounges: Array<{ id: string; x: number; z: number; yaw: number }> = [
     { id: 'plaza-lounge-west', x: -48, z: 32, yaw: 0.25 },
     { id: 'plaza-lounge-east', x: 52, z: 34, yaw: -0.25 },
@@ -137,84 +153,193 @@ export function buildPlazaSkyAndCorridors(
   for (const lg of lounges) {
     const cos = Math.cos(lg.yaw);
     const sin = Math.sin(lg.yaw);
-    urbanBatcher.addBox(6.2, 0.18, 4.6, mats.woodMat, [lg.x, 0.18, lg.z], { rotationY: lg.yaw });
-    for (const lx of [-2.7, 2.7]) {
-      for (const lz of [-1.9, 1.9]) {
-        const wx = lg.x + lx * cos - lz * sin;
-        const wz = lg.z + lx * sin + lz * cos;
-        urbanBatcher.addBox(0.18, 3.0, 0.18, mats.darkMetalMat, [wx, 1.68, wz], { rotationY: lg.yaw });
+    const localToWorld = (lx: number, ly: number, lz: number): [number, number, number] => [
+      lg.x + lx * cos - lz * sin,
+      ly,
+      lg.z + lx * sin + lz * cos,
+    ];
+
+    // Stepped stone border + warm wooden terrace deck
+    urbanBatcher.addBox(6.8, 0.12, 5.2, mats.curbMat, [lg.x, 0.14, lg.z], { rotationY: lg.yaw });
+    urbanBatcher.addBox(6.3, 0.14, 4.7, mats.woodMat, [lg.x, 0.24, lg.z], { rotationY: lg.yaw });
+
+    // 4 solid timber pergola posts + stone plinth collars + overhead perimeter ring beams
+    for (const lx of [-2.75, 2.75]) {
+      for (const lz of [-1.95, 1.95]) {
+        urbanBatcher.addBox(0.36, 0.34, 0.36, mats.curbMat, localToWorld(lx, 0.42, lz), {
+          rotationY: lg.yaw,
+        });
+        urbanBatcher.addBox(0.22, 2.95, 0.22, mats.woodMat, localToWorld(lx, 1.85, lz), {
+          rotationY: lg.yaw,
+          castShadow: true,
+        });
       }
     }
-    // Slatted timber shade roof
-    for (let s = -1.8; s <= 1.81; s += 0.72) {
-      urbanBatcher.addBox(6.0, 0.14, 0.26, mats.woodMat, [lg.x - sin * s, 3.22, lg.z + cos * s], {
+    // Perimeter pergola fascia beams
+    for (const lz of [-1.95, 1.95]) {
+      urbanBatcher.addBox(6.0, 0.24, 0.22, mats.tealMat, localToWorld(0, 3.24, lz), {
         rotationY: lg.yaw,
         castShadow: true,
       });
     }
-    // Lounge table
-    urbanBatcher.addBox(2.2, 0.76, 1.1, creamMat, [lg.x, 0.58, lg.z], { rotationY: lg.yaw, castShadow: true });
-    physics.addStaticBox([lg.x, 1.2, lg.z], [2.8, 1.2, 2.0], lg.yaw);
-    spatial.registerBox(lg.id, 'pavilion', [lg.x, 1.6, lg.z], [5.8, 3.2, 4.4], {
+    for (const lx of [-2.75, 2.75]) {
+      urbanBatcher.addBox(0.22, 0.24, 4.3, mats.tealMat, localToWorld(lx, 3.24, 0), {
+        rotationY: lg.yaw,
+        castShadow: true,
+      });
+    }
+    // Slatted wooden shade louvers
+    for (let s = -1.6; s <= 1.61; s += 0.64) {
+      urbanBatcher.addBox(5.6, 0.1, 0.18, mats.woodMat, localToWorld(0, 3.38, s), {
+        rotationY: lg.yaw,
+        castShadow: true,
+      });
+    }
+
+    // Real wooden café table with 4 grounded legs + tabletop small planter
+    urbanBatcher.addBox(2.2, 0.1, 1.0, mats.woodMat, localToWorld(0, 0.96, 0), {
+      rotationY: lg.yaw,
+      castShadow: true,
+    });
+    for (const tx of [-0.88, 0.88]) {
+      for (const tz of [-0.36, 0.36]) {
+        urbanBatcher.addBox(0.1, 0.64, 0.1, mats.darkMetalMat, localToWorld(tx, 0.62, tz), {
+          rotationY: lg.yaw,
+        });
+      }
+    }
+    urbanBatcher.addCylinder(0.18, 0.14, 0.22, 8, mats.tealMat, localToWorld(0, 1.12, 0));
+    urbanBatcher.addCylinder(0.22, 0.16, 0.22, 8, hedgeGreenMat, localToWorld(0, 1.3, 0));
+
+    // Symmetric pair of grounded wooden benches with backrests facing the table
+    for (const side of [-1, 1]) {
+      const bz = side * 1.12;
+      urbanBatcher.addBox(2.2, 0.1, 0.48, mats.woodMat, localToWorld(0, 0.68, bz), {
+        rotationY: lg.yaw,
+        castShadow: true,
+      });
+      urbanBatcher.addBox(2.2, 0.42, 0.08, mats.woodMat, localToWorld(0, 0.96, bz + side * 0.2), {
+        rotationY: lg.yaw,
+        castShadow: true,
+      });
+      for (const bx of [-0.85, 0.85]) {
+        urbanBatcher.addBox(0.1, 0.38, 0.42, mats.darkMetalMat, localToWorld(bx, 0.48, bz), {
+          rotationY: lg.yaw,
+        });
+      }
+    }
+
+    physics.addStaticBox([lg.x, 1.2, lg.z], [2.9, 1.2, 2.1], lg.yaw);
+    spatial.registerBox(lg.id, 'pavilion', [lg.x, 1.6, lg.z], [6.2, 3.4, 4.8], {
       hasCollider: true,
       hardBlocker: true,
     });
   }
 
-  // 1D. Guanglv Coffee & Cultural Pop-Up Food Truck (广旅咖啡文创快闪餐车) at (42, 18)
+  // 1D. Detailed Retro Guanglv Coffee & Creative Pop-Up Food Truck at (42, 18)
+  //     Features: sculpted cab with windshield & headlights, recessed dark serving window,
+  //     coffee machine & cup props, striped awning with diagonal struts, wheels with rims, stools!
   const ftX = 42;
   const ftZ = 18;
   const ftYaw = -Math.PI * 0.45;
   const ftCos = Math.cos(ftYaw);
   const ftSin = Math.sin(ftYaw);
+  const ftWorld = (lx: number, ly: number, lz: number): [number, number, number] => [
+    ftX + lx * ftCos + lz * ftSin,
+    ly,
+    ftZ - lx * ftSin + lz * ftCos,
+  ];
 
-  // Retro curved-feel van chassis + teal lower wrap + cream upper cab + raised serving awning
-  urbanBatcher.addBox(2.4, 1.1, 5.4, mats.tealMat, [ftX, 0.92, ftZ], { rotationY: ftYaw, castShadow: true });
-  urbanBatcher.addBox(2.35, 1.15, 5.2, creamMat, [ftX, 2.02, ftZ], { rotationY: ftYaw, castShadow: true });
-  urbanBatcher.addBox(2.48, 0.22, 5.5, mats.goldMat, [ftX, 2.66, ftZ], { rotationY: ftYaw });
-  // Open service hatch awning projecting toward plaza center (-X local)
-  urbanBatcher.addBox(1.5, 0.12, 3.2, coralMat, [ftX - ftCos * 1.65, 2.38, ftZ + ftSin * 1.65], {
+  // Chassis bumpers (front +Z, rear -Z)
+  urbanBatcher.addBox(2.55, 0.24, 0.28, mats.darkMetalMat, ftWorld(0, 0.56, 2.86), { rotationY: ftYaw });
+  urbanBatcher.addBox(2.55, 0.24, 0.28, mats.darkMetalMat, ftWorld(0, 0.56, -2.72), { rotationY: ftYaw });
+
+  // Lower Qinglv body shell + ivory upper serving cabin + golden trim roof cap
+  urbanBatcher.addBox(2.42, 0.95, 5.4, mats.tealMat, ftWorld(0, 0.95, 0.05), {
     rotationY: ftYaw,
     castShadow: true,
   });
-  // Serving shelf counter
-  urbanBatcher.addBox(0.55, 0.1, 3.0, mats.woodMat, [ftX - ftCos * 1.38, 1.28, ftZ + ftSin * 1.38], {
+  urbanBatcher.addBox(2.38, 1.2, 4.1, mats.whiteLineMat, ftWorld(0, 2.02, -0.58), {
+    rotationY: ftYaw,
+    castShadow: true,
+  });
+  urbanBatcher.addBox(2.52, 0.18, 4.3, mats.goldMat, ftWorld(0, 2.7, -0.58), { rotationY: ftYaw });
+
+  // Front driver cab hood (+Z nose), sloped panoramic windshield, headlights & radiator grille!
+  urbanBatcher.addBox(2.34, 0.72, 1.15, mats.tealMat, ftWorld(0, 1.48, 2.15), {
+    rotationY: ftYaw,
+    castShadow: true,
+  });
+  urbanBatcher.addBox(2.14, 0.78, 0.14, glassMat, ftWorld(0, 2.02, 1.56), { rotationY: ftYaw });
+  urbanBatcher.addBox(2.26, 0.14, 0.85, mats.goldMat, ftWorld(0, 2.48, 1.82), { rotationY: ftYaw });
+  urbanBatcher.addBox(1.1, 0.34, 0.12, mats.darkMetalMat, ftWorld(0, 0.98, 2.77), { rotationY: ftYaw });
+  for (const hx of [-0.82, 0.82]) {
+    urbanBatcher.addCylinder(0.16, 0.16, 0.12, 10, warmWindowMat, ftWorld(hx, 1.05, 2.77), {
+      rotation: [Math.PI / 2, ftYaw, 0],
+    });
+  }
+
+  // Recessed dark café serving window opening facing plaza center (-X local) + espresso machine & cups!
+  urbanBatcher.addBox(0.14, 1.02, 2.85, mats.darkMetalMat, ftWorld(-1.22, 1.88, -0.65), {
     rotationY: ftYaw,
   });
-  // 4 wheels
-  const wheelGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.24, 10);
+  urbanBatcher.addBox(0.28, 0.34, 0.42, mats.goldMat, ftWorld(-1.12, 1.56, -0.25), { rotationY: ftYaw }); // espresso machine
+  urbanBatcher.addCylinder(0.08, 0.06, 0.16, 8, coralMat, ftWorld(-1.26, 1.48, -0.95)); // coffee cup 1
+  urbanBatcher.addCylinder(0.08, 0.06, 0.16, 8, mats.whiteLineMat, ftWorld(-1.26, 1.48, -1.25)); // coffee cup 2
+
+  // Timber serving counter shelf + coral hinged awning + two sleek awning support struts + 2 café stools
+  urbanBatcher.addBox(0.56, 0.1, 3.05, mats.woodMat, ftWorld(-1.42, 1.32, -0.65), {
+    rotationY: ftYaw,
+    castShadow: true,
+  });
+  urbanBatcher.addBox(1.42, 0.1, 3.15, coralMat, ftWorld(-1.82, 2.44, -0.65), {
+    rotationY: ftYaw,
+    castShadow: true,
+  });
+  for (const sz of [-1.95, 0.65]) {
+    urbanBatcher.addCylinder(0.035, 0.035, 1.15, 6, mats.darkMetalMat, ftWorld(-1.62, 1.88, sz));
+  }
+  for (const sz of [-1.25, -0.05]) {
+    urbanBatcher.addCylinder(0.22, 0.22, 0.08, 10, mats.woodMat, ftWorld(-2.05, 0.78, sz));
+    urbanBatcher.addCylinder(0.05, 0.07, 0.62, 6, mats.darkMetalMat, ftWorld(-2.05, 0.44, sz));
+  }
+
+  // 4 full tires + white hubcaps
+  const wheelGeo = new THREE.CylinderGeometry(0.4, 0.4, 0.26, 12);
   wheelGeo.rotateZ(Math.PI / 2);
-  for (const lx of [-1.15, 1.15]) {
+  const rimGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.29, 10);
+  rimGeo.rotateZ(Math.PI / 2);
+  for (const lx of [-1.18, 1.18]) {
     for (const lz of [-1.65, 1.65]) {
       urbanBatcher.add(
         wheelGeo,
         mats.darkMetalMat,
-        {
-          position: [ftX + lx * ftCos + lz * ftSin, 0.46, ftZ - lx * ftSin + lz * ftCos],
-          rotation: [0, ftYaw, 0],
-        },
+        { position: ftWorld(lx, 0.48, lz), rotation: [0, ftYaw, 0] },
         { cast: true }
       );
+      urbanBatcher.add(rimGeo, mats.whiteLineMat, { position: ftWorld(lx, 0.48, lz), rotation: [0, ftYaw, 0] });
     }
   }
   wheelGeo.dispose();
+  rimGeo.dispose();
 
+  // Well-proportioned rooftop menu signboard sitting flush atop the golden roof cap (matches 768x200 aspect!)
   addFramedSign(
     'sign-plaza-coffee-truck',
-    ftX - ftCos * 0.2,
-    3.28,
-    ftZ + ftSin * 0.2,
-    3.8,
-    0.95,
+    ftX - ftCos * 0.15,
+    3.38,
+    ftZ + ftSin * 0.15,
+    4.0,
+    1.05,
     ftYaw - Math.PI / 2,
     '广旅咖啡 · 文创快闪车',
-    '按 [F] 参与广旅鼓楼叠叠乐领积分',
+    '按 [F] 参与鼓楼叠叠乐赢广旅币',
     '#0f766e',
     false
   );
 
-  physics.addStaticBox([ftX, 1.4, ftZ], [1.45, 1.4, 2.85], ftYaw);
-  spatial.registerBox('plaza-coffee-truck', 'stall', [ftX, 1.5, ftZ], [5.8, 3.0, 3.2], {
+  physics.addStaticBox([ftX, 1.4, ftZ], [1.55, 1.4, 2.95], ftYaw);
+  spatial.registerBox('plaza-coffee-truck', 'stall', [ftX, 1.5, ftZ], [6.0, 3.0, 3.4], {
     hasCollider: true,
     hardBlocker: true,
   });
@@ -232,7 +357,6 @@ export function buildPlazaSkyAndCorridors(
     phase: number;
     orbitR: number;
   }> = [
-    // Right sky gap between HQ main tower and east wing — visible directly in Hero Cam01!
     {
       x: 22,
       y: 48,
@@ -243,7 +367,6 @@ export function buildPlazaSkyAndCorridors(
       phase: 0.4,
       orbitR: 2.8,
     },
-    // Visible over Yongjiang Sunset & West Bank in Hero Cam03 & Cam04!
     {
       x: -188,
       y: 52,
@@ -254,7 +377,6 @@ export function buildPlazaSkyAndCorridors(
       phase: 2.3,
       orbitR: 5.5,
     },
-    // Left sky gap between HQ main tower and west wing — visible in Hero Cam01 & Cam05!
     {
       x: -24,
       y: 44,
@@ -279,13 +401,11 @@ export function buildPlazaSkyAndCorridors(
     const pMat = bs.primaryMat;
     const sMat = bs.stripeMat;
 
-    // Sculpted balloon envelope + gold/ivory equatorial band + lower tapered skirt + wicker basket (only 3 DC/balloon!)
     bBatch.add(envSphereGeo, pMat, { position: [0, 7.6, 0], scale: [1, 1.12, 1] }, { cast: false });
     bBatch.add(equatorGeo, sMat, { position: [0, 8.2, 0] }, { cast: false });
     bBatch.add(equatorGeo, sMat, { position: [0, 5.8, 0], scale: [0.82, 0.82, 0.82] }, { cast: false });
     bBatch.add(envCollarGeo, sMat, { position: [0, 2.3, 0] }, { cast: false });
 
-    // 4 suspension ropes + woven wicker gondola basket (sharing woodMat)
     for (const rx of [-0.75, 0.75]) {
       for (const rz of [-0.75, 0.75]) {
         bBatch.addCylinder(0.05, 0.05, 2.8, 4, mats.woodMat, [rx, -1.5, rz], {
@@ -318,7 +438,7 @@ export function buildPlazaSkyAndCorridors(
   // 3. SOUTH BOULEVARD, QILOU BACKSTREET & BUS SHELTERS ENRICHMENT
   // =========================================================================
 
-  // 3A. 4 Modern Glass Bus Shelters (strictly outside road-clearance & street lamps!)
+  // 3A. 4 Modern Glass Bus Shelters on Paved Stone Platforms with Grounded Bench Legs & Transit Signposts
   const busShelters: Array<{ id: string; x: number; z: number; yaw: number }> = [
     { id: 'bus-shelter-minzu-w', x: -58, z: 79.5, yaw: Math.PI },
     { id: 'bus-shelter-minzu-e', x: 108, z: 79.5, yaw: Math.PI },
@@ -328,71 +448,131 @@ export function buildPlazaSkyAndCorridors(
   for (const sh of busShelters) {
     const cos = Math.cos(sh.yaw);
     const sin = Math.sin(sh.yaw);
-    // Steel frame back + cantilevered teal roof + glass backdrop + wooden bench
-    corridorBatcher.addBox(5.2, 0.18, 2.0, mats.tealMat, [sh.x, 2.75, sh.z], {
+    const shPos = (lx: number, ly: number, lz: number): [number, number, number] => [
+      sh.x + lx * cos + lz * sin,
+      ly,
+      sh.z - lx * sin + lz * cos,
+    ];
+
+    // Raised paved granite waiting platform so shelter sits solidly on stone instead of grass!
+    urbanBatcher.addBox(6.6, 0.18, 2.6, mats.curbMat, shPos(0.25, 0.09, 0), { rotationY: sh.yaw });
+    // Cantilevered teal roof canopy with gold trim accent
+    urbanBatcher.addBox(5.4, 0.16, 2.05, mats.tealMat, shPos(0, 2.82, 0), {
       rotationY: sh.yaw,
       castShadow: true,
     });
-    for (const lx of [-2.3, 0, 2.3]) {
-      corridorBatcher.addCylinder(0.08, 0.09, 2.7, 6, mats.darkMetalMat, [
-        sh.x + lx * cos - -0.75 * sin,
-        1.38,
-        sh.z - lx * sin + -0.75 * cos,
-      ]);
+    urbanBatcher.addBox(5.5, 0.08, 0.12, mats.goldMat, shPos(0, 2.84, 1.02), { rotationY: sh.yaw });
+
+    // 3 grounded structural rear columns + transparent glass back wall + top/bottom aluminum rails
+    for (const lx of [-2.4, 0, 2.4]) {
+      urbanBatcher.addCylinder(0.075, 0.085, 2.68, 6, mats.darkMetalMat, shPos(lx, 1.5, -0.78));
     }
-    corridorBatcher.addBox(4.8, 2.1, 0.08, glassMat, [sh.x + sin * 0.75, 1.45, sh.z - cos * 0.75], {
+    urbanBatcher.addBox(4.8, 0.08, 0.1, mats.darkMetalMat, shPos(0, 0.34, -0.78), { rotationY: sh.yaw });
+    urbanBatcher.addBox(4.8, 0.08, 0.1, mats.darkMetalMat, shPos(0, 2.62, -0.78), { rotationY: sh.yaw });
+    urbanBatcher.addBox(4.74, 2.2, 0.06, glassMat, shPos(0, 1.48, -0.78), {
       rotationY: sh.yaw,
       castShadow: false,
     });
-    corridorBatcher.addBox(3.4, 0.14, 0.52, mats.woodMat, [sh.x + sin * 0.35, 0.58, sh.z - cos * 0.35], {
-      rotationY: sh.yaw,
-    });
-    // Bus stop pole sign
-    corridorBatcher.addBox(0.52, 0.85, 0.14, skyBlueSignMat, [
-      sh.x + 2.85 * cos,
-      2.2,
-      sh.z - 2.85 * sin,
-    ], { rotationY: sh.yaw });
 
-    physics.addStaticBox([sh.x, 1.4, sh.z], [2.65, 1.4, 0.95], sh.yaw);
-    const sx = Math.abs(cos) * 5.3 + Math.abs(sin) * 1.9;
-    const sz = Math.abs(sin) * 5.3 + Math.abs(cos) * 1.9;
+    // Grounded wooden waiting bench with real steel legs & backrest!
+    urbanBatcher.addBox(3.4, 0.1, 0.48, mats.woodMat, shPos(0, 0.62, -0.34), {
+      rotationY: sh.yaw,
+      castShadow: true,
+    });
+    urbanBatcher.addBox(3.4, 0.32, 0.08, mats.woodMat, shPos(0, 0.88, -0.56), { rotationY: sh.yaw });
+    for (const bx of [-1.4, 0, 1.4]) {
+      urbanBatcher.addBox(0.08, 0.42, 0.4, mats.darkMetalMat, shPos(bx, 0.38, -0.34), {
+        rotationY: sh.yaw,
+      });
+    }
+
+    // Standalone grounded bus-stop signpost beside the shelter (pole + circular finial + route board)
+    urbanBatcher.addCylinder(0.055, 0.07, 2.75, 6, mats.darkMetalMat, shPos(3.05, 1.52, 0.15));
+    urbanBatcher.addBox(0.56, 0.88, 0.12, mats.tealMat, shPos(3.05, 2.38, 0.15), { rotationY: sh.yaw });
+    urbanBatcher.addBox(0.46, 0.52, 0.14, mats.whiteLineMat, shPos(3.05, 2.32, 0.15), { rotationY: sh.yaw });
+    urbanBatcher.addBox(0.62, 0.12, 0.16, mats.goldMat, shPos(3.05, 2.86, 0.15), { rotationY: sh.yaw });
+
+    physics.addStaticBox([sh.x, 1.4, sh.z], [2.85, 1.4, 1.05], sh.yaw);
+    const sx = Math.abs(cos) * 5.7 + Math.abs(sin) * 2.1;
+    const sz = Math.abs(sin) * 5.7 + Math.abs(cos) * 2.1;
     spatial.registerBox(sh.id, 'pavilion', [sh.x, 1.4, sh.z], [sx, 2.8, sz], {
       hasCollider: true,
       hardBlocker: true,
     });
   }
 
-  // 3B. Low-rise Lingnan Courtyard Pavilions & Walls along South Blvd (x = ±27) & Qilou Backstreet (x = 95 / 224)
+  // 3B. Detailed 2-Story Lingnan Shophouses along South Blvd (x = ±27) & Qilou Backstreet (x = 94 / 228)
+  //     Complete architectural articulation: granite plinth, ground storefront windows & doors,
+  //     2F belt cornice, framed 2F windows on BOTH street & side facades, overhanging tiled eaves & gable crest!
   const courtyards: Array<{ id: string; x: number; z: number; w: number; d: number; h: number }> = [
-    // South Blvd East & West human-scale streetfront between towers (x=±46) and road (x=±10)
-    { id: 'south-court-w1', x: -27, z: 102, w: 10, d: 14, h: 5.2 },
-    { id: 'south-court-w2', x: -27, z: 148, w: 10, d: 14, h: 4.8 },
-    { id: 'south-court-w3', x: -27, z: 200, w: 10, d: 14, h: 5.4 },
-    { id: 'south-court-e1', x: 27, z: 102, w: 10, d: 14, h: 5.0 },
-    { id: 'south-court-e2', x: 27, z: 148, w: 10, d: 14, h: 5.2 },
-    { id: 'south-court-e3', x: 27, z: 200, w: 10, d: 14, h: 4.8 },
-    // Qilou West Backstreet courtyards (x = 95, cleanly between hq-east-lane x=83 and backdrop buildings x=112)
-    { id: 'qilou-back-w1', x: 94, z: -86, w: 9, d: 16, h: 4.6 },
-    { id: 'qilou-back-w2', x: 94, z: -42, w: 9, d: 16, h: 5.0 },
-    { id: 'qilou-back-w3', x: 94, z: 4, w: 9, d: 16, h: 4.8 },
-    { id: 'qilou-back-w4', x: 94, z: 116, w: 9, d: 16, h: 4.8 },
-    // Qilou East Backstreet courtyards (x = 228, between east backdrop x=204 and towers x=264)
-    { id: 'qilou-back-e1', x: 228, z: -76, w: 10, d: 18, h: 5.2 },
-    { id: 'qilou-back-e2', x: 228, z: -12, w: 10, d: 18, h: 4.8 },
-    { id: 'qilou-back-e3', x: 228, z: 116, w: 10, d: 18, h: 5.0 },
+    { id: 'south-court-w1', x: -27, z: 102, w: 10, d: 14, h: 6.4 },
+    { id: 'south-court-w2', x: -27, z: 148, w: 10, d: 14, h: 6.0 },
+    { id: 'south-court-w3', x: -27, z: 200, w: 10, d: 14, h: 6.6 },
+    { id: 'south-court-e1', x: 27, z: 102, w: 10, d: 14, h: 6.2 },
+    { id: 'south-court-e2', x: 27, z: 148, w: 10, d: 14, h: 6.4 },
+    { id: 'south-court-e3', x: 27, z: 200, w: 10, d: 14, h: 6.0 },
+    { id: 'qilou-back-w1', x: 94, z: -86, w: 9, d: 16, h: 5.8 },
+    { id: 'qilou-back-w2', x: 94, z: -42, w: 9, d: 16, h: 6.2 },
+    { id: 'qilou-back-w3', x: 94, z: 4, w: 9, d: 16, h: 6.0 },
+    { id: 'qilou-back-w4', x: 94, z: 116, w: 9, d: 16, h: 6.0 },
+    { id: 'qilou-back-e1', x: 228, z: -76, w: 10, d: 18, h: 6.4 },
+    { id: 'qilou-back-e2', x: 228, z: -12, w: 10, d: 18, h: 6.0 },
+    { id: 'qilou-back-e3', x: 228, z: 116, w: 10, d: 18, h: 6.2 },
   ];
   for (const cy of courtyards) {
-    corridorBatcher.addBox(cy.w, cy.h, cy.d, creamMat, [cy.x, cy.h * 0.5 + 0.12, cy.z], {
+    const hw = cy.w * 0.5;
+    const hd = cy.d * 0.5;
+
+    // 1. Granite base plinth + main 2-story warm Lingnan plaster volume + mid-floor cornice band
+    urbanBatcher.addBox(cy.w + 0.35, 0.65, cy.d + 0.35, mats.curbMat, [cy.x, 0.42, cy.z], {
       castShadow: true,
     });
-    // Qinglv tiled pitched cornice eave
-    corridorBatcher.addBox(cy.w + 1.0, 0.42, cy.d + 1.0, mats.qilouEaveMat, [cy.x, cy.h + 0.32, cy.z], {
+    urbanBatcher.addBox(cy.w, cy.h, cy.d, creamMat, [cy.x, cy.h * 0.5 + 0.2, cy.z], {
       castShadow: true,
     });
-    // Courtyard garden wall extension
-    corridorBatcher.addBox(cy.w + 1.4, 1.75, 0.38, mats.plazaWarmMat, [cy.x, 1.0, cy.z + cy.d * 0.5 + 3.2]);
-    physics.addStaticBox([cy.x, cy.h * 0.5, cy.z], [cy.w * 0.5, cy.h * 0.5, cy.d * 0.5]);
+    urbanBatcher.addBox(cy.w + 0.45, 0.24, cy.d + 0.45, mats.woodMat, [cy.x, 3.45, cy.z]);
+
+    // 2. Sculpted Qinglv overhanging tiled roof + stepped Lingnan gable parapet crest + ridge beam
+    const roofY = cy.h + 0.36;
+    urbanBatcher.addBox(cy.w + 1.2, 0.36, cy.d + 1.2, mats.qilouEaveMat, [cy.x, roofY, cy.z], {
+      castShadow: true,
+    });
+    urbanBatcher.addBox(cy.w * 0.72, 0.95, cy.d * 0.86, mats.qilouEaveMat, [cy.x, roofY + 0.62, cy.z], {
+      castShadow: true,
+    });
+    urbanBatcher.addBox(0.32, 0.32, cy.d * 0.9, mats.goldMat, [cy.x, roofY + 1.18, cy.z]);
+
+    // 3. Articulated storefront doors, awnings & 2F timber-framed windows on BOTH East & West long facades!
+    for (const side of [-1, 1]) {
+      const fx = cy.x + side * (hw + 0.08);
+      // Center ground-floor entrance door + timber lintel awning
+      urbanBatcher.addBox(0.18, 2.35, 1.75, mats.darkMetalMat, [fx, 1.5, cy.z]);
+      urbanBatcher.addBox(0.24, 2.0, 1.35, mats.woodMat, [fx, 1.46, cy.z]);
+      urbanBatcher.addBox(1.05, 0.16, 3.2, mats.tealMat, [cy.x + side * (hw + 0.52), 2.86, cy.z], {
+        castShadow: true,
+      });
+
+      // Ground-floor flanking shopfront windows + 3 upper-story framed windows along Z
+      for (const dz of [-4.2, 4.2]) {
+        urbanBatcher.addBox(0.16, 1.75, 2.2, mats.woodMat, [fx, 1.75, cy.z + dz]);
+        urbanBatcher.addBox(0.22, 1.4, 1.85, warmWindowMat, [fx, 1.75, cy.z + dz]);
+      }
+      for (const dz of [-4.2, 0, 4.2]) {
+        urbanBatcher.addBox(0.16, 1.55, 1.75, mats.woodMat, [fx, 4.78, cy.z + dz]);
+        urbanBatcher.addBox(0.22, 1.24, 1.42, warmWindowMat, [fx, 4.78, cy.z + dz]);
+      }
+    }
+
+    // 4. North & South gable-end windows so ZERO blank wall faces exist from any driving angle!
+    for (const endSide of [-1, 1]) {
+      const fz = cy.z + endSide * (hd + 0.08);
+      for (const dx of [-2.2, 2.2]) {
+        urbanBatcher.addBox(1.55, 1.45, 0.16, mats.woodMat, [cy.x + dx, 4.78, fz]);
+        urbanBatcher.addBox(1.24, 1.14, 0.22, warmWindowMat, [cy.x + dx, 4.78, fz]);
+      }
+    }
+
+    physics.addStaticBox([cy.x, cy.h * 0.5, cy.z], [hw, cy.h * 0.5, hd]);
     spatial.registerBox(cy.id, 'building', [cy.x, cy.h * 0.5, cy.z], [cy.w, cy.h, cy.d], {
       hasCollider: true,
       hardBlocker: true,
@@ -411,8 +591,8 @@ export function buildPlazaSkyAndCorridors(
     [206, 81, 24, 1.2],
   ];
   hedgeRuns.forEach(([hx, hz, hw, hd], idx) => {
-    corridorBatcher.addBox(hw, 0.72, hd, hedgeGreenMat, [hx, 0.44, hz], { castShadow: true });
-    corridorBatcher.addBox(hw + 0.24, 0.24, hd + 0.24, mats.curbMat, [hx, 0.14, hz]);
+    urbanBatcher.addBox(hw, 0.72, hd, hedgeGreenMat, [hx, 0.44, hz], { castShadow: true });
+    urbanBatcher.addBox(hw + 0.24, 0.24, hd + 0.24, mats.curbMat, [hx, 0.14, hz]);
     physics.addStaticBox([hx, 0.45, hz], [hw * 0.5 + 0.1, 0.45, hd * 0.5 + 0.1]);
     spatial.registerBox(`corridor-hedge-${idx}`, 'planter', [hx, 0.45, hz], [hw + 0.2, 0.9, hd + 0.2], {
       hasCollider: true,
@@ -421,8 +601,7 @@ export function buildPlazaSkyAndCorridors(
     corridorFlowers.push([hx, 0.82, hz]);
   });
 
-  // 3D. 18 Batched Static Parked Cars (merged via buildBatchedCC0Group -> ~2 DC total!)
-  //     Strictly outside all road-clearance zones, benches, lamps & buildings.
+  // 3D. 18 Batched Static Parked Cars (merged via buildBatchedCC0Group -> 1 DC total!)
   const carPool = [
     CC0_ASSETS.cars.sedanSports,
     CC0_ASSETS.cars.hatchbackSports,
@@ -431,25 +610,21 @@ export function buildPlazaSkyAndCorridors(
     CC0_ASSETS.cars.delivery,
   ];
   const parkedCarCoords: Array<[number, number, number, number]> = [
-    // South Blvd West parking bay (x = -19.5, road ends at -10, courtyard starts at -22)
     [-19.5, 96, 0, 0],
     [-19.5, 104, 0, 1],
     [-19.5, 128, 0, 2],
     [-19.5, 136, 0, 3],
     [-19.5, 218, 0, 0],
     [-19.5, 226, 0, 4],
-    // South Blvd East parking bay (x = +19.5)
     [19.5, 96, Math.PI, 2],
     [19.5, 104, Math.PI, 0],
     [19.5, 128, Math.PI, 1],
     [19.5, 136, Math.PI, 3],
     [19.5, 218, Math.PI, 2],
     [19.5, 226, Math.PI, 1],
-    // Qilou West Backstreet parking strip (x = 87.5, road hq-east-lane ends at 83, courtyard starts at 89.5)
     [87.0, -64, 0, 1],
     [87.0, -56, 0, 0],
     [87.0, -18, 0, 3],
-    // West Bank Camp/Track visitor parking pad (x = -296, z ∈ [26, 42])
     [-296, 26, Math.PI / 2, 2],
     [-296, 33, Math.PI / 2, 1],
     [-296, 40, Math.PI / 2, 0],
@@ -479,11 +654,9 @@ export function buildPlazaSkyAndCorridors(
 
   // =========================================================================
   // 4. NORTH OUTBOUND EXPRESSWAY ENRICHMENT (x = 0, z ∈ [-318, -164])
-  //    Road width is 18m (x ∈ [-9, +9]); guardrails sit cleanly at x = ±11.2!
   // =========================================================================
   for (const side of [-1, 1]) {
     const gx = side * 11.2;
-    // Continuous galvanized W-beam highway guardrail
     urbanBatcher.addBox(0.24, 0.42, 146, mats.curbMat, [gx, 0.78, -240], { castShadow: true });
     for (let gz = -310; gz <= -170; gz += 10) {
       urbanBatcher.addBox(0.16, 0.95, 0.16, mats.darkMetalMat, [gx, 0.48, gz]);
@@ -494,17 +667,14 @@ export function buildPlazaSkyAndCorridors(
       hardBlocker: true,
     });
 
-    // Green landscaped embankment berms flanking the expressway
     urbanBatcher.addBox(9.5, 0.9, 142, hedgeGreenMat, [side * 18.5, 0.42, -240]);
 
-    // Scenic transition tree rows framing the highway corridor toward the Karst gateway
     for (let tz = -308; tz <= -172; tz += 18) {
       corridorTrees.push([side * 22.5, 0, tz]);
       corridorTrees.push([side * 34, 0, tz + 8]);
     }
   }
 
-  // Highway distance milestone signs (里程牌) on east shoulder (x = 13.5)
   const milestones: Array<{ z: number; km: string; sub: string }> = [
     { z: -186, km: 'G75 · 1.5 KM', sub: '广旅八桂山水快线' },
     { z: -242, km: 'G75 · 1.0 KM', sub: '前方进入景区隧道' },

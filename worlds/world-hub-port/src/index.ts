@@ -88,23 +88,38 @@ function createCleanSignTexture(
   accentColor = '#fef08a'
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 160;
+  canvas.width = 768;
+  canvas.height = 200;
   const ctx = canvas.getContext('2d');
   if (ctx) {
     ctx.fillStyle = bgColor;
-    ctx.fillRect(0, 0, 512, 160);
+    ctx.fillRect(0, 0, 768, 200);
     ctx.strokeStyle = accentColor;
-    ctx.lineWidth = 8;
-    ctx.strokeRect(8, 8, 496, 144);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 54px "Microsoft YaHei", "PingFang SC", sans-serif';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(10, 10, 748, 180);
+
+    // Auto-fit title font size so long Chinese titles NEVER clip or distort!
+    const maxTitleW = 688;
+    let titleSize = 62;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(title, 256, 66);
+    while (titleSize > 30) {
+      ctx.font = `900 ${titleSize}px "Microsoft YaHei", "PingFang SC", sans-serif`;
+      if (ctx.measureText(title).width <= maxTitleW) break;
+      titleSize -= 4;
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(title, 384, 78, maxTitleW);
+
+    const maxSubW = 688;
+    let subSize = 30;
+    while (subSize > 18) {
+      ctx.font = `700 ${subSize}px "Microsoft YaHei", "PingFang SC", sans-serif`;
+      if (ctx.measureText(subtitle).width <= maxSubW) break;
+      subSize -= 2;
+    }
     ctx.fillStyle = accentColor;
-    ctx.font = '700 26px "Microsoft YaHei", "PingFang SC", sans-serif';
-    ctx.fillText(subtitle, 256, 120);
+    ctx.fillText(subtitle, 384, 148, maxSubW);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -705,13 +720,30 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
           });
         }
       }
-      const plane = new THREE.Mesh(
-        new THREE.PlaneGeometry(w, h),
-        new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })
-      );
-      plane.position.set(x + sin * 0.14, y, z + cos * 0.14);
-      plane.rotation.y = yaw;
-      scene.add(plane);
+      const faceMat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.FrontSide });
+      const frontGeo = new THREE.PlaneGeometry(w, h);
+      const isDoubleSided = withPoles || id === 'sign-plaza-coffee-truck' || id === 'sign-track-entrance';
+      if (isDoubleSided) {
+        // Double-sided signboard merged into 1 single Mesh (1 DC total — zero ugly black backs!)
+        const backGeo = new THREE.PlaneGeometry(w, h);
+        backGeo.rotateY(Math.PI);
+        frontGeo.translate(0, 0, 0.14);
+        backGeo.translate(0, 0, -0.14);
+        const mergedFace = mergeGeometries([frontGeo, backGeo], false);
+        frontGeo.dispose();
+        backGeo.dispose();
+        if (mergedFace) {
+          const plane = new THREE.Mesh(mergedFace, faceMat);
+          plane.position.set(x, y, z);
+          plane.rotation.y = yaw;
+          scene.add(plane);
+        }
+      } else {
+        const plane = new THREE.Mesh(frontGeo, faceMat);
+        plane.position.set(x + sin * 0.14, y, z + cos * 0.14);
+        plane.rotation.y = yaw;
+        scene.add(plane);
+      }
     };
 
     // E-Scooter Sharing Station Pad + Showroom Test-Drive Deck
