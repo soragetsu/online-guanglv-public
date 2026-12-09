@@ -140,8 +140,8 @@ export function buildEastQilouDistrict(
       const rearGroundCenterX = (shopWallX + rearOuterX) * 0.5;
       const faceYaw = side === -1 ? Math.PI / 2 : -Math.PI / 2;
 
-      // 1. Solid Ground-Floor Shopfront Building Core (behind arcade, y = 0.22..4.4m) + Collider!
-      urbanBatcher.addBox(rearBackDepth, 4.3, segLen, qilouCreamMat, [rearGroundCenterX, 2.35, zMid], {
+      // 1. Solid Ground-Floor Shopfront Building Core (strictly y = 0.20..4.38, zero coplanar seam with 2F at y=4.40!)
+      urbanBatcher.addBox(rearBackDepth, 4.18, segLen, qilouCreamMat, [rearGroundCenterX, 2.29, zMid], {
         castShadow: true,
       });
       physics.addStaticBox(
@@ -227,8 +227,14 @@ export function buildEastQilouDistrict(
         const endFaceZ = endZ + endOutDir * 0.06;
         const endBayHeight = endIdx === 0 ? 7.8 : (blk.bayCount - 1) % 3 === 0 ? 7.8 : (blk.bayCount - 1) % 3 === 1 ? 6.6 : 7.2;
 
-        // End-wall horizontal timber cornice beam tying the arcade column cleanly back into the ground wall
-        urbanBatcher.addBox(upperDepth + 0.18, 0.46, 0.28, qilouTimberMat, [upperCenterX, 4.32, endZ]);
+        // End-wall horizontal timber cornice beam proudly projecting 0.08m outward at y ∈ [3.96..4.38] (ZERO Z-fighting!)
+        urbanBatcher.addBox(
+          upperDepth + 0.16,
+          0.42,
+          0.22,
+          qilouTimberMat,
+          [upperCenterX, 4.17, endZ + endOutDir * 0.08]
+        );
         // Rear ground-floor decorative window on the solid end-wall section (x ∈ [rearOuterX..shopWallX])
         urbanBatcher.addBox(2.4, 2.1, 0.16, qilouTimberMat, [rearGroundCenterX, 1.95, endFaceZ]);
         urbanBatcher.addBox(2.05, 1.75, 0.22, qilouWindowMat, [rearGroundCenterX, 1.95, endFaceZ]);
@@ -249,16 +255,18 @@ export function buildEastQilouDistrict(
         urbanBatcher.addBox(4.8, 0.2, 0.48, qilouRoofTileMat, [upperCenterX, endTopY + 1.18, endZ]);
       }
 
-      // Continuous timber arcade fascia beam + ceiling soffit (strictly flush with segLen & column edges!)
-      urbanBatcher.addBox(0.58, 0.5, segLen, qilouTimberMat, [colX, 4.3, zMid], {
+      // Continuous timber arcade fascia beam (projects 0.04m proudly past columns, strictly y ∈ [3.96..4.38] below 2F!)
+      // Ceiling soffit recessed cleanly INSIDE the arcade between shopWallX and column inner face (ZERO coplanar overlap!)
+      urbanBatcher.addBox(0.72, 0.42, segLen, qilouTimberMat, [colX, 4.17, zMid], {
         castShadow: true,
       });
+      const soffitInnerFrontX = colX + (side === -1 ? -0.34 : 0.34);
       urbanBatcher.addBox(
-        Math.abs(frontOuterX - shopWallX),
-        0.24,
-        segLen,
+        Math.abs(soffitInnerFrontX - shopWallX),
+        0.22,
+        segLen - 0.1,
         qilouRoofTileMat,
-        [(frontOuterX + shopWallX) * 0.5, 4.54, zMid]
+        [(soffitInnerFrontX + shopWallX) * 0.5, 4.27, zMid]
       );
       spatial.registerBox(
         `qilou-canopy-${blk.id}-${side}`,
@@ -268,11 +276,11 @@ export function buildEastQilouDistrict(
         { hasCollider: false, hardBlocker: false }
       );
 
-      // 3. Qilou Structural Columns at EXACT bay boundaries — inset 0.32m at block ends so ZERO half-column pokes out!
+      // 3. Qilou Structural Columns stopping cleanly at y = 3.96 (underside of fascia beam — ZERO top Z-fighting!)
       for (let k = 0; k <= blk.bayCount; k++) {
         const rawPz = blk.zStart + k * baySize;
         const pz = k === 0 ? rawPz + 0.32 : k === blk.bayCount ? rawPz - 0.32 : rawPz;
-        urbanBatcher.addBox(0.64, 4.2, 0.64, qilouCreamMat, [colX, 2.32, pz], {
+        urbanBatcher.addBox(0.64, 3.74, 0.64, qilouCreamMat, [colX, 2.09, pz], {
           castShadow: true,
         });
         urbanBatcher.addBox(0.84, 0.42, 0.84, qilouTimberMat, [colX, 0.42, pz]);
