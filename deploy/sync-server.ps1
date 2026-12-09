@@ -56,10 +56,13 @@ try {
     throw "Build output not found at $distDir"
   }
 
-  # Write deploy-meta.json into dist for live release verification
+  # Write deploy-meta.json into dist for live release verification (safe on untagged commits)
+  $prevEap = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
   $gitSha = (git rev-parse --short HEAD 2>$null)
   $gitBranch = (git rev-parse --abbrev-ref HEAD 2>$null)
-  $gitTag = (git describe --tags --exact-match 2>$null)
+  $gitTag = (git describe --tags --always 2>$null)
+  $ErrorActionPreference = $prevEap
   $shaPart = if ($gitSha) { $gitSha } else { 'local' }
   $releaseId = (Get-Date -Format 'yyyyMMdd-HHmmss') + "-" + $shaPart
   $meta = [ordered]@{
