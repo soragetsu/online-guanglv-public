@@ -96,6 +96,7 @@ export class AudioManager {
   private disposed = false;
 
   // Adaptive BGM + Exhibition & Engine Frequency-Selective Ducking
+  private static readonly DEFAULT_MASTER_GAIN = 0.38;
   private bgmElement: HTMLAudioElement | null = null;
   private bgmSource: MediaElementAudioSourceNode | null = null;
   private bgmFilter: BiquadFilterNode | null = null;
@@ -103,7 +104,7 @@ export class AudioManager {
   private bgmGain: GainNode | null = null;
   private bgmTrackIndex = 0;
   private bgmMuted = false;
-  private bgmVolume = 0.36;
+  private bgmVolume = 0.34;
   private bgmDucking = false;
   private bgmTunnelMode = false;
   private engineDuckFactor = 1.0;
@@ -122,7 +123,7 @@ export class AudioManager {
     if (this.ctx && this.masterGain) {
       const now = this.ctx.currentTime;
       this.masterGain.gain.cancelScheduledValues(now);
-      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.94, now, 0.04);
+      this.masterGain.gain.setTargetAtTime(muted ? 0 : AudioManager.DEFAULT_MASTER_GAIN, now, 0.04);
     }
   }
 
@@ -147,18 +148,18 @@ export class AudioManager {
 
         // Mastering Chain: sfxBus / motorGain / bgmGain -> DynamicsCompressor -> Soft Limiter -> MasterGain -> Destination
         this.masterCompressor = this.ctx.createDynamicsCompressor();
-        this.masterCompressor.threshold.value = -14;
-        this.masterCompressor.knee.value = 12;
-        this.masterCompressor.ratio.value = 4.5;
-        this.masterCompressor.attack.value = 0.004;
-        this.masterCompressor.release.value = 0.14;
+        this.masterCompressor.threshold.value = -16;
+        this.masterCompressor.knee.value = 14;
+        this.masterCompressor.ratio.value = 3.5;
+        this.masterCompressor.attack.value = 0.005;
+        this.masterCompressor.release.value = 0.16;
 
         this.masterLimiter = this.ctx.createWaveShaper();
         this.masterLimiter.curve = this.createMasterLimiterCurve();
         this.masterLimiter.oversample = '2x';
 
         this.masterGain = this.ctx.createGain();
-        this.masterGain.gain.value = this.muted ? 0 : 0.94;
+        this.masterGain.gain.value = this.muted ? 0 : AudioManager.DEFAULT_MASTER_GAIN;
 
         this.sfxBus = this.ctx.createGain();
         this.sfxBus.gain.value = 1.0;

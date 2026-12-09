@@ -232,17 +232,17 @@ def plot_m0_vs_m4_comparison(
 
 def plot_spectral_profile(records: list[dict[str, Any]], out_path: Path) -> None:
     fig, axes = plt.subplots(1, 3, figsize=(16, 4.8), dpi=135)
-    fig.suptitle("M4 Five-Vehicle Timbral Separation & Loudness Calibration (-14 ~ -16 LUFS Target)", fontsize=13, fontweight="bold")
+    fig.suptitle("M4 Five-Vehicle Timbral Separation & Comfort Headphone Mix (-22 ~ -26 LUFS)", fontsize=13, fontweight="bold")
 
     kinds = [r["kind"] for r in records]
     x = np.arange(len(kinds))
 
-    # 1. Integrated LUFS vs Target Band (bars grow upward from -32 dB floor)
+    # 1. Integrated LUFS vs Comfort Headphone Driving Band (bars grow upward from -36 dB floor)
     lufs_vals = [r["lufs"]["integratedLufs"] for r in records]
-    floor = -32.0
-    axes[0].axhspan(-16.0, -14.0, color="#14b8a6", alpha=0.25, label="Target (-16..-14 LUFS)")
+    floor = -36.0
+    axes[0].axhspan(-26.0, -21.5, color="#14b8a6", alpha=0.25, label="Comfort Mix (-26..-21.5 LUFS)")
     bars = axes[0].bar(x, [v - floor for v in lufs_vals], bottom=floor, color="#0f766e", width=0.55)
-    axes[0].set_ylim(floor, -8)
+    axes[0].set_ylim(floor, -12)
     axes[0].set_xticks(x)
     axes[0].set_xticklabels(kinds, rotation=15)
     axes[0].set_ylabel("Integrated LUFS")
@@ -729,7 +729,7 @@ def run_verification(url: str, out_dir: Path, m0_audio_dir: Path) -> None:
         browser.close()
 
     # Print crisp terminal summary
-    print("\n=== M4 6s Standardized Vehicle Audio Summary (Target: -14 ~ -16 LUFS, 0 clipping) ===")
+    print("\n=== M4 6s Standardized Vehicle Audio Summary (Comfort Driving Mix: -22 ~ -26 LUFS, 0 clipping) ===")
     for r in std_summary:
         b = r["bandEnergyPct"]
         print(

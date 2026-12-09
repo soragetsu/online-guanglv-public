@@ -116,13 +116,13 @@ class GuanglvVehicleEngineProcessor extends AudioWorkletProcessor {
       const msg = ev.data;
       if (!msg || typeof msg !== 'object') return;
       if (msg.type === 'backfire') {
-        const intensity = Math.min(1.2, Math.max(0.25, msg.intensity ?? 0.8));
-        const bursts = intensity > 0.7 ? 4 : 2;
+        const intensity = Math.min(1.0, Math.max(0.25, msg.intensity ?? 0.7));
+        const bursts = intensity > 0.75 ? 2 : 1;
         for (let b = 0; b < bursts; b++) {
-          const delaySamples = Math.floor((b * (0.048 + this.rand01() * 0.045)) * sampleRate);
+          const delaySamples = Math.floor((b * (0.07 + this.rand01() * 0.04)) * sampleRate);
           this.backfireTimers.push({
             remain: delaySamples,
-            amp: intensity * (1 - b * 0.16) * (0.78 + this.rand01() * 0.35),
+            amp: intensity * (1 - b * 0.25) * (0.8 + this.rand01() * 0.25),
           });
         }
       } else if (msg.type === 'bov') {
@@ -210,44 +210,51 @@ class GuanglvVehicleEngineProcessor extends AudioWorkletProcessor {
 
       if (kind === 0) {
         // ============================================================
-        // 0. E-SCOOTER: Smooth FOC/PWM Inverter + Stator Torque Hum
-        //    (Zero harsh pure sine wave!)
+        // 0. E-SCOOTER: Whisper-Quiet Sine-FOC Brushless Hub Motor
+        //    Zero square waves, zero >1.1 kHz whine, completely silent at stop
         // ============================================================
-        const spdNorm = Math.min(1.3, speedKmh / 60);
-        const torque = Math.min(1.0, thr * 0.85 + boostVal * 0.35);
+        const spdNorm = Math.min(1.2, speedKmh / 62);
+        const torque = Math.min(1.0, thr * 0.9 + boostVal * 0.25);
 
-        // Stator electromagnetic drive hum (115 - 310 Hz soft triangle-ish harmonics)
-        const statorHz = 95 + spdNorm * 195 + torque * 42;
-        this.subPhase += statorHz * invSr;
+        // Soft magnetic hub-motor purr (88 -> 215 Hz) — gentle, warm, tactile under torque
+        const hubHz = 88 + spdNorm * 115 + torque * 16;
+        this.subPhase += hubHz * invSr;
         if (this.subPhase >= 1) this.subPhase -= 1;
-        const tri = 1 - 4 * Math.abs(this.subPhase - 0.5);
-        const stator = Math.tanh(tri * (1.2 + torque * 0.9)) * (0.18 + torque * 0.24);
-
-        // Inverter PWM carrier sideband shimmer (460 - 1480 Hz + soft micro-jitter, never piercing)
-        const pwmHz = 440 + spdNorm * 760 + torque * 190 + boostVal * 180;
-        this.pwmPhase += (pwmHz * (1 + pink * 0.008)) * invSr;
+        this.pwmPhase += (hubHz * 1.003) * invSr;
         if (this.pwmPhase >= 1) this.pwmPhase -= 1;
-        // Softened asymmetric pulse modulated by torque
-        const duty = 0.28 + torque * 0.22;
-        const rawPwm = this.pwmPhase < duty ? 0.65 : -0.65;
-        const pwmMod = 0.55 + 0.45 * Math.sin(this.subPhase * Math.PI * 4);
 
-        // Secondary high-frequency switching silk (2.1 - 3.6 kHz very gentle filtered noise+carrier)
-        const hiHz = 1850 + spdNorm * 1150 + boostVal * 320;
-        this.pwmSubPhase += hiHz * invSr;
+        const hubHum =
+          (Math.sin(this.subPhase * Math.PI * 2) * 0.56 +
+            Math.sin(this.pwmPhase * Math.PI * 2) * 0.44 +
+            Math.sin(this.subPhase * Math.PI * 4) * 0.12) *
+          (0.08 + torque * 0.34 + spdNorm * 0.12);
+
+        // Subtle sine-FOC inverter glide (280 -> 510 Hz), primarily audible while accelerating
+        const focHz = 280 + spdNorm * 185 + torque * 55;
+        this.pwmSubPhase += focHz * invSr;
         if (this.pwmSubPhase >= 1) this.pwmSubPhase -= 1;
-        const silk = (Math.sin(this.pwmSubPhase * Math.PI * 2) * 0.22 + white * 0.35) * (0.08 + torque * 0.14);
+        const focGlide =
+          Math.sin(this.pwmSubPhase * Math.PI * 2) *
+          (0.015 + torque * 0.085) *
+          Math.min(1, spdNorm * 1.6 + torque * 0.4);
 
-        const pwmFiltered = this.fPwm.process(rawPwm * pwmMod + silk, 680 + spdNorm * 1150 + torque * 350, 1.35, sr);
-        const wheelWhirr = this.fIntake.process(pink, 360 + spdNorm * 780, 0.9, sr).bp * (0.14 + spdNorm * 0.42);
+        // Natural lightweight two-wheeler tire & bearing air texture on pavement
+        const wheelAir =
+          this.fIntake.process(pink, 230 + spdNorm * 310, 0.72, sr).bp *
+          (0.04 + spdNorm * 0.28);
 
-        const idleFloor = 0.06;
-        const moveScale = idleFloor + Math.min(1.0, spdNorm * 0.95 + torque * 0.65);
-        sample = (stator * 0.82 + pwmFiltered.bp * (0.34 + torque * 0.28) + wheelWhirr * 0.65) * moveScale;
-        sample = this.fBody.process(sample, 2400 + spdNorm * 1600, 0.72, sr).lp * 1.15;
+        // 100% silent at complete standstill with zero throttle
+        const moveGate = Math.min(1.0, spdNorm * 1.35 + torque * 0.45);
+        sample = (hubHum * 0.62 + focGlide * 0.36 + wheelAir * 0.58) * moveGate;
+        // Strict warm low-pass ceiling <= 1120 Hz -> silky & calm, never mosquito/buzz
+        sample = this.fBody.process(sample, 760 + spdNorm * 300, 0.72, sr).lp * 0.78;
       } else {
         // ============================================================
-        // 1..4 COMBUSTION ENGINES: Physical Firing Pulse + Formants
+        // 1..4 COMBUSTION ENGINES: Unified Physical Firing-Pulse + Formant Model
+        //  - 1 (convertible): Throaty, warm GT Flat-6 / V8 sports exhaust (lush low-mid body, smooth upper growl)
+        //  - 2 (suv):         Deep 60-180 Hz chest-resonance off-road V6/V8 + wide intake roar
+        //  - 3 (taxi):        Light, smooth inline-4 commuter cabin
+        //  - 4 (bus):         Low-RPM heavy inline-6 diesel pulse + clatter knock
         // ============================================================
         let cyls = 4;
         let exhaustF1 = 220;
@@ -264,19 +271,21 @@ class GuanglvVehicleEngineProcessor extends AudioWorkletProcessor {
         let knockWeight = 0;
 
         if (kind === 1) {
-          // CONVERTIBLE: High-revving V6/V8 sports exhaust (barky mid-high + turbo)
+          // CONVERTIBLE: Lush, throaty GT V6/V8 sports car — rich chest bass + musical exhaust bark,
+          // strictly warm-capped (never chainsaw fizz or dental-drill screech!)
+          const rpmNorm = Math.min(1, Math.max(0, (rpm - 920) / 5900));
           cyls = 6;
-          exhaustF1 = 250 + (rpm / 8000) * 320;
-          exhaustQ1 = 2.3;
-          exhaustF2 = 640 + (rpm / 8000) * 680 + thr * 240;
-          exhaustQ2 = 2.1;
-          intakeF = 520 + (rpm / 8000) * 700;
-          intakeQ = 1.25;
-          bodyLp = 1450 + thr * 1950 + boostVal * 950;
-          drive = 2.15 + thr * 1.25;
-          pulseDecaySec = 0.0058;
-          subWeight = 0.34;
-          airWeight = 0.34;
+          exhaustF1 = 125 + rpmNorm * 125;
+          exhaustQ1 = 2.05;
+          exhaustF2 = 315 + rpmNorm * 310 + thr * 65;
+          exhaustQ2 = 1.65;
+          intakeF = 360 + rpmNorm * 360 + thr * 110;
+          intakeQ = 0.95;
+          bodyLp = 820 + rpmNorm * 560 + thr * 310 + boostVal * 160;
+          drive = 1.32 + thr * 0.42 + boostVal * 0.1;
+          pulseDecaySec = 0.0098;
+          subWeight = 0.56;
+          airWeight = 0.24;
         } else if (kind === 2) {
           // SUV: Deep 60-180 Hz chest resonance + burly wide-band intake roar
           cyls = 6;
@@ -290,7 +299,7 @@ class GuanglvVehicleEngineProcessor extends AudioWorkletProcessor {
           drive = 1.85 + thr * 0.95;
           pulseDecaySec = 0.0125;
           subWeight = 0.88;
-          airWeight = 0.58;
+          airWeight = 0.52;
         } else if (kind === 3) {
           // TAXI: Light, smooth inline-4 commuter cabin (focused in 260-700 Hz, lean sub-bass)
           cyls = 4;
@@ -300,11 +309,11 @@ class GuanglvVehicleEngineProcessor extends AudioWorkletProcessor {
           exhaustQ2 = 1.45;
           intakeF = 480 + (rpm / 5800) * 540;
           intakeQ = 1.05;
-          bodyLp = 1280 + thr * 1150;
-          drive = 1.2 + thr * 0.5;
+          bodyLp = 1220 + thr * 980;
+          drive = 1.2 + thr * 0.45;
           pulseDecaySec = 0.0072;
           subWeight = 0.09;
-          airWeight = 0.28;
+          airWeight = 0.24;
         } else {
           // BUS: Low-RPM heavy inline-6 diesel pulse + clatter knock
           cyls = 6;
@@ -314,12 +323,12 @@ class GuanglvVehicleEngineProcessor extends AudioWorkletProcessor {
           exhaustQ2 = 1.5;
           intakeF = 180 + (rpm / 2700) * 170;
           intakeQ = 0.95;
-          bodyLp = 580 + thr * 520;
-          drive = 1.65 + thr * 0.85;
+          bodyLp = 560 + thr * 480;
+          drive = 1.65 + thr * 0.8;
           pulseDecaySec = 0.0145;
           subWeight = 0.72;
-          airWeight = 0.36;
-          knockWeight = 0.42;
+          airWeight = 0.32;
+          knockWeight = 0.34;
         }
 
         // Firing frequency (4-stroke: cyls / 2 firings per revolution)
@@ -328,20 +337,18 @@ class GuanglvVehicleEngineProcessor extends AudioWorkletProcessor {
         if (this.crankPhase >= 1) {
           this.crankPhase -= 1;
           this.cylIndex = (this.cylIndex + 1) % cyls;
-          // Uneven firing bank signature (V6/V8 sports & SUV slightly rougher; taxi smoother)
-          const bankMod = kind === 1 ? (this.cylIndex % 2 === 0 ? 1.12 : 0.88)
+          const bankMod = kind === 1 ? (this.cylIndex % 2 === 0 ? 1.07 : 0.93)
             : kind === 2 ? (this.cylIndex % 3 === 0 ? 1.16 : 0.92)
             : kind === 4 ? (this.cylIndex % 2 === 0 ? 1.14 : 0.86)
             : 1.0;
-          this.cycleJitter = 1 + this.randSigned() * (kind === 3 ? 0.012 : 0.026);
-          this.cycleAmp = bankMod * (0.91 + this.rand01() * 0.18);
-          this.pulseEnv = Math.min(1.35, this.pulseEnv * 0.25 + this.cycleAmp);
+          this.cycleJitter = 1 + this.randSigned() * (kind === 1 || kind === 3 ? 0.011 : 0.024);
+          this.cycleAmp = bankMod * (0.93 + this.rand01() * 0.14);
+          this.pulseEnv = Math.min(1.3, this.pulseEnv * 0.25 + this.cycleAmp);
           if (knockWeight > 0) {
             this.knockEnv = 0.85 + this.rand01() * 0.35;
           }
         }
 
-        // Sub-crankshaft harmonic (half-order rumble for deep mechanical body)
         const crankHz = Math.max(8, rpm / 60);
         this.subPhase += crankHz * invSr;
         if (this.subPhase >= 1) this.subPhase -= 1;
@@ -350,96 +357,94 @@ class GuanglvVehicleEngineProcessor extends AudioWorkletProcessor {
         this.pulseEnv *= decayCoeff;
         this.knockEnv *= Math.exp(-invSr / 0.0024);
 
-        // Asymmetric combustion wave + sub-order rumble
         const p = this.crankPhase;
-        const asymPulse = (Math.sin(p * Math.PI * 2) + 0.45 * Math.sin(p * Math.PI * 4) + 0.2 * Math.sin(p * Math.PI * 6)) * this.pulseEnv;
+        const asymPulse = kind === 1
+          ? (Math.sin(p * Math.PI * 2) + 0.36 * Math.sin(p * Math.PI * 4) + 0.11 * Math.sin(p * Math.PI * 6)) * this.pulseEnv
+          : (Math.sin(p * Math.PI * 2) + 0.45 * Math.sin(p * Math.PI * 4) + 0.2 * Math.sin(p * Math.PI * 6)) * this.pulseEnv;
         const subRumble = Math.sin(this.subPhase * Math.PI * 2) * subWeight * (0.65 + thr * 0.55);
 
-        // Modulated exhaust & intake gas flow noise (eliminates pure-oscillator flatness!)
         const gasTurbulence = pink * (0.28 + this.pulseEnv * 0.72) * (0.45 + thr * 0.85) * airWeight;
         const rawCombustion = Math.tanh((asymPulse * (0.65 + thr * 0.55) + subRumble + gasTurbulence) * drive);
 
-        // Dual exhaust resonant formants + intake roar
         const ex1 = this.fExhaust1.process(rawCombustion, exhaustF1, exhaustQ1, sr).bp;
         const ex2 = this.fExhaust2.process(rawCombustion, exhaustF2, exhaustQ2, sr).bp;
         const intake = this.fIntake.process(pink * (0.35 + thr * 0.95) * (0.55 + this.pulseEnv * 0.45), intakeF, intakeQ, sr).bp;
 
-        // Diesel mechanical injection knock transient (Bus)
         let dieselKnock = 0;
         if (knockWeight > 0) {
           const knockExc = (white * 0.65 + Math.sin(p * Math.PI * 12) * 0.35) * this.knockEnv;
-          dieselKnock = this.fKnock.process(knockExc, 1280 + (rpm / 2700) * 420, 2.2, sr).bp * knockWeight * (0.82 - thr * 0.15);
+          dieselKnock = this.fKnock.process(knockExc, 1220 + (rpm / 2700) * 360, 2.2, sr).bp * knockWeight * (0.8 - thr * 0.15);
         }
 
         const formantMix = kind === 1
-          ? ex1 * 0.58 + ex2 * 0.56 + rawCombustion * 0.34 + intake * 0.32
+          ? ex1 * 0.84 + ex2 * 0.52 + subRumble * 0.34 + rawCombustion * 0.22 + intake * 0.24
           : kind === 2
-            ? ex1 * 1.05 + ex2 * 0.52 + subRumble * 0.58 + intake * 0.66
+            ? ex1 * 1.05 + ex2 * 0.52 + subRumble * 0.58 + intake * 0.62
             : kind === 3
-              ? ex1 * 0.66 + ex2 * 0.54 + intake * 0.38
-              : ex1 * 0.88 + ex2 * 0.44 + rawCombustion * 0.38 + intake * 0.32 + dieselKnock;
+              ? ex1 * 0.66 + ex2 * 0.54 + intake * 0.34
+              : ex1 * 0.88 + ex2 * 0.44 + rawCombustion * 0.38 + intake * 0.3 + dieselKnock;
 
         sample = this.fBody.process(formantMix, bodyLp, 0.75, sr).lp;
 
-        // Turbo spool whine (strong on convertible boost; subtle diesel turbo whistle on bus)
+        // Subtle, warm turbine air spool (Convertible ONLY under Shift Boost; Bus under heavy load)
         const targetTurbo = kind === 1
-          ? Math.min(1, boostVal * 0.95 + Math.max(0, thr - 0.55) * (rpm / 7500) * 0.7)
+          ? boostVal * 0.75
           : kind === 4
-            ? Math.min(0.42, thr * (rpm / 2600) * 0.45)
+            ? Math.min(0.28, thr * (rpm / 2600) * 0.32)
             : 0;
         this.turboPressure += (targetTurbo - this.turboPressure) * (targetTurbo > this.turboPressure ? 0.0007 : 0.0014);
-
-        if (this.turboPressure > 0.03) {
+        if (this.turboPressure > 0.04) {
           const turboHz = kind === 1
-            ? 2100 + this.turboPressure * 3400 + (rpm / 8000) * 900
-            : 1450 + this.turboPressure * 1350;
+            ? 1150 + this.turboPressure * 720 + Math.min(1, rpm / 6800) * 220
+            : 1280 + this.turboPressure * 780;
           this.turboPhase += turboHz * invSr;
           if (this.turboPhase >= 1) this.turboPhase -= 1;
-          const whistleRaw = Math.sin(this.turboPhase * Math.PI * 2) * 0.55 + white * 0.45;
-          const whistle = this.fTurbo.process(whistleRaw, turboHz, 5.5, sr).bp;
-          sample += whistle * this.turboPressure * (kind === 1 ? 0.24 : 0.10);
+          const whistle = this.fTurbo.process(Math.sin(this.turboPhase * Math.PI * 2) * 0.55 + pink * 0.45, turboHz, 3.8, sr).bp;
+          sample += whistle * this.turboPressure * (kind === 1 ? 0.024 : 0.036);
         }
 
-        // Exhaust Backfire Crackle & Pop (Convertible)
-        if (this.backfireTimers.length > 0) {
-          for (let t = this.backfireTimers.length - 1; t >= 0; t--) {
-            const item = this.backfireTimers[t];
-            item.remain--;
-            if (item.remain <= 0) {
-              this.backfireEnv = Math.min(1.4, this.backfireEnv + item.amp);
-              this.backfireSubEnv = Math.min(1.2, this.backfireSubEnv + item.amp * 0.9);
-              this.backfireTimers.splice(t, 1);
+        // Convertible: Warm, deep muffled exhaust lift-off burble ("噗-咚", strictly low-passed)
+        if (kind === 1) {
+          if (this.backfireTimers.length > 0) {
+            for (let t = this.backfireTimers.length - 1; t >= 0; t--) {
+              const item = this.backfireTimers[t];
+              item.remain--;
+              if (item.remain <= 0) {
+                this.backfireEnv = Math.min(0.7, this.backfireEnv + item.amp * 0.5);
+                this.backfireSubEnv = Math.min(0.75, this.backfireSubEnv + item.amp * 0.6);
+                this.backfireTimers.splice(t, 1);
+              }
             }
           }
-        }
-        if (this.backfireEnv > 0.001 || this.backfireSubEnv > 0.001) {
-          const crack = this.fBackfire.process(white, 820 + this.backfireEnv * 650, 1.4, sr).bp * this.backfireEnv;
-          const thump = Math.sin(this.subPhase * Math.PI * 4) * this.backfireSubEnv * 0.55;
-          sample += Math.tanh((crack * 1.6 + thump) * 1.4) * 0.58;
-          this.backfireEnv *= Math.exp(-invSr / 0.022);
-          this.backfireSubEnv *= Math.exp(-invSr / 0.048);
-        }
+          if (this.backfireEnv > 0.001 || this.backfireSubEnv > 0.001) {
+            const popBody = this.fBackfire.process(pink, 230 + this.backfireEnv * 140, 1.15, sr).bp * this.backfireEnv;
+            const thump = Math.sin(this.subPhase * Math.PI * 4) * this.backfireSubEnv * 0.32;
+            sample += Math.tanh((popBody * 1.1 + thump) * 1.1) * 0.17;
+            this.backfireEnv *= Math.exp(-invSr / 0.03);
+            this.backfireSubEnv *= Math.exp(-invSr / 0.058);
+          }
 
-        // Blow-Off Valve (BOV) "Psssh-tu-tu" whoosh on throttle lift after boost
-        if (this.bovEnv > 0.001) {
-          this.bovFlutterPhase += 28 * invSr;
-          if (this.bovFlutterPhase >= 1) this.bovFlutterPhase -= 1;
-          const flutter = 0.62 + 0.38 * Math.sin(this.bovFlutterPhase * Math.PI * 2);
-          const bovFreq = 1900 + this.bovEnv * 2600;
-          const bovSig = this.fBov.process(white * 0.75 + pink * 0.25, bovFreq, 2.4, sr).bp;
-          sample += bovSig * this.bovEnv * flutter * 0.52;
-          this.bovEnv *= Math.exp(-invSr / 0.145);
+          // Gentle low-passed BOV sigh ONLY when lifting off Shift Boost
+          if (this.bovEnv > 0.001) {
+            this.bovFlutterPhase += 18 * invSr;
+            if (this.bovFlutterPhase >= 1) this.bovFlutterPhase -= 1;
+            const flutter = 0.72 + 0.28 * Math.sin(this.bovFlutterPhase * Math.PI * 2);
+            const bovFreq = 1050 + this.bovEnv * 620;
+            const bovSig = this.fBov.process(pink * 0.8 + white * 0.2, bovFreq, 1.8, sr).bp;
+            sample += bovSig * this.bovEnv * flutter * 0.11;
+            this.bovEnv *= Math.exp(-invSr / 0.13);
+          }
         }
 
         // Starter motor cranking overlay (during ignition envelope)
         if (this.crankEnv > 0) {
-          const crankRate = this.crankKind === 4 ? 5.2 : this.crankKind === 1 ? 8.8 : 7.0;
+          const crankRate = this.crankKind === 4 ? 5.2 : this.crankKind === 1 ? 8.2 : 7.0;
           this.crankPhaseOsc += crankRate * invSr;
           if (this.crankPhaseOsc >= 1) this.crankPhaseOsc -= 1;
           const compressPulse = Math.pow(Math.max(0, Math.sin(this.crankPhaseOsc * Math.PI * 2)), 2);
-          const gearWhir = Math.sin(this.crankPhaseOsc * Math.PI * 2 * 14) * 0.35 + pink * 0.4;
-          const crankSig = (compressPulse * 0.55 + gearWhir * compressPulse) * Math.min(1, this.crankEnv * 4);
-          sample = sample * (1 - Math.min(0.55, this.crankEnv)) + crankSig * 0.45;
+          const gearWhir = Math.sin(this.crankPhaseOsc * Math.PI * 2 * 14) * 0.22 + pink * 0.26;
+          const crankSig = (compressPulse * 0.42 + gearWhir * compressPulse) * Math.min(1, this.crankEnv * 4);
+          sample = sample * (1 - Math.min(0.42, this.crankEnv)) + crankSig * 0.3;
           this.crankEnv = Math.max(0, this.crankEnv - invSr);
         }
       }

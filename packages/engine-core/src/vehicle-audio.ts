@@ -76,31 +76,31 @@ const VEHICLE_AUDIO_SPECS: Record<VehicleKind, GearboxSpec> = {
     upshiftRpm: 4200,
     downshiftRpm: 0,
     gearTopSpeedMs: [24],
-    engineGain: 0.33,
-    windScale: 1.05,
-    tireScale: 0.45,
-    fallbackFormantHz: 720,
+    engineGain: 0.42,
+    windScale: 0.45,
+    tireScale: 0.34,
+    fallbackFormantHz: 260,
   },
   convertible: {
-    idleRpm: 1050,
-    redlineRpm: 8000,
-    upshiftRpm: 7250,
-    downshiftRpm: 3100,
-    gearTopSpeedMs: [10.5, 17.5, 24.5, 32.0, 40.0, 50.0],
-    engineGain: 0.205,
-    windScale: 1.05,
-    tireScale: 0.65,
-    fallbackFormantHz: 520,
+    idleRpm: 920,
+    redlineRpm: 6800,
+    upshiftRpm: 6250,
+    downshiftRpm: 2600,
+    gearTopSpeedMs: [12.5, 20.5, 28.5, 36.5, 44.0, 52.0],
+    engineGain: 0.175,
+    windScale: 0.52,
+    tireScale: 0.38,
+    fallbackFormantHz: 240,
   },
   suv: {
     idleRpm: 780,
     redlineRpm: 5600,
     upshiftRpm: 4850,
     downshiftRpm: 2050,
-    gearTopSpeedMs: [9.5, 16.5, 24.0, 32.5, 43.0],
-    engineGain: 0.225,
-    windScale: 0.68,
-    tireScale: 0.74,
+    gearTopSpeedMs: [10.5, 18.0, 26.0, 34.5, 44.0],
+    engineGain: 0.19,
+    windScale: 0.42,
+    tireScale: 0.42,
     fallbackFormantHz: 130,
   },
   taxi: {
@@ -108,21 +108,21 @@ const VEHICLE_AUDIO_SPECS: Record<VehicleKind, GearboxSpec> = {
     redlineRpm: 5800,
     upshiftRpm: 4950,
     downshiftRpm: 2100,
-    gearTopSpeedMs: [9.0, 15.8, 23.0, 31.0, 40.0],
-    engineGain: 0.47,
-    windScale: 0.68,
-    tireScale: 0.68,
-    fallbackFormantHz: 390,
+    gearTopSpeedMs: [10.0, 17.5, 25.0, 33.0, 42.0],
+    engineGain: 0.40,
+    windScale: 0.40,
+    tireScale: 0.40,
+    fallbackFormantHz: 340,
   },
   bus: {
     idleRpm: 640,
     redlineRpm: 2650,
     upshiftRpm: 2320,
     downshiftRpm: 1080,
-    gearTopSpeedMs: [8.5, 15.5, 23.5, 34.5],
-    engineGain: 0.215,
-    windScale: 0.58,
-    tireScale: 0.68,
+    gearTopSpeedMs: [9.0, 16.5, 24.5, 35.0],
+    engineGain: 0.18,
+    windScale: 0.36,
+    tireScale: 0.42,
     fallbackFormantHz: 100,
   },
 };
@@ -202,6 +202,7 @@ export class VehicleAudioEngine {
   private backfireCooldown = 0;
   private bovCooldown = 0;
   private bumpCooldown = 0;
+  private shiftCooldown = 0;
   private whooshAccumM = 0;
   private lastEngineLoad = 0;
   private lastScreechLevel = 0;
@@ -379,13 +380,13 @@ export class VehicleAudioEngine {
 
     this.screechF1 = ctx.createBiquadFilter();
     this.screechF1.type = 'bandpass';
-    this.screechF1.frequency.value = 1180;
-    this.screechF1.Q.value = 11.5;
+    this.screechF1.frequency.value = 1120;
+    this.screechF1.Q.value = 7.5;
 
     this.screechF2 = ctx.createBiquadFilter();
     this.screechF2.type = 'bandpass';
-    this.screechF2.frequency.value = 2380;
-    this.screechF2.Q.value = 13.0;
+    this.screechF2.frequency.value = 2180;
+    this.screechF2.Q.value = 8.5;
 
     screechLfoDepth.connect(this.screechF1.frequency);
     screechLfoDepth.connect(this.screechF2.frequency);
@@ -495,6 +496,7 @@ export class VehicleAudioEngine {
     this.backfireCooldown = Math.max(0, this.backfireCooldown - clampedDt);
     this.bovCooldown = Math.max(0, this.bovCooldown - clampedDt);
     this.bumpCooldown = Math.max(0, this.bumpCooldown - clampedDt);
+    this.shiftCooldown = Math.max(0, this.shiftCooldown - clampedDt);
     this.busAirBrakeCooldown = Math.max(0, this.busAirBrakeCooldown - clampedDt);
     this.ignitionFlare = Math.max(0, this.ignitionFlare - clampedDt * 1.9);
 
@@ -565,26 +567,28 @@ export class VehicleAudioEngine {
     const throttleDroppedHard = this.prevThrottle > 0.68 && throttle < 0.16;
     const shiftEvent = gearChangedUp || (state.shiftKick ?? 0) > 0.38;
 
-    // Convertible: Exhaust backfire crackle/pop on high-RPM upshift or sharp lift-off
+    // Convertible: Subtle warm exhaust overrun burble ONLY on sharp lift-off at high RPM
+    // or high-gear Shift-Boost upshift (never spamming on normal acceleration)
     if (
       kind === 'convertible' &&
       this.backfireCooldown <= 0 &&
-      ((shiftEvent && rpm > 4200) || (throttleDroppedHard && rpm > 3600))
+      ((throttleDroppedHard && rpm > 4500) || (shiftEvent && state.vehicleBoost && gearIndex >= 3 && rpm > 5200))
     ) {
-      const intensity = shiftEvent ? 0.92 : 0.72;
+      const intensity = throttleDroppedHard ? 0.52 : 0.58;
       this.triggerBackfire(intensity);
-      this.backfireCooldown = shiftEvent ? 0.28 : 0.48;
+      this.backfireCooldown = 1.1;
     }
 
-    // Convertible: Blow-Off Valve (BOV) "psssh" when releasing boost or lifting throttle at high boost
+    // Convertible: Subtle BOV sigh ONLY when releasing Shift-Boost at highway speed
     if (
       kind === 'convertible' &&
       this.bovCooldown <= 0 &&
-      ((this.prevBoost && !state.vehicleBoost && speedKmh > 45) ||
-        (throttleDroppedHard && (this.prevBoost || rpm > 5200)))
+      this.prevBoost &&
+      !state.vehicleBoost &&
+      speedKmh > 55
     ) {
-      this.triggerBov(this.prevBoost ? 0.95 : 0.68);
-      this.bovCooldown = 0.55;
+      this.triggerBov(0.72);
+      this.bovCooldown = 0.85;
     }
 
     // Bus: Pneumatic air-brake hiss ("嘶——") on hard braking release or coming to a stop
@@ -690,10 +694,10 @@ export class VehicleAudioEngine {
         this.screechAsphaltGain.gain.setTargetAtTime(0.0001, now, 0.06);
         this.screechGravelGain.gain.setTargetAtTime(screechIntensity * 0.34, now, 0.05);
       } else {
-        const pitchShift = 0.92 + Math.min(0.28, speedKmh / 240);
-        this.screechF1.frequency.setTargetAtTime(1140 * pitchShift, now, 0.05);
-        this.screechF2.frequency.setTargetAtTime(2340 * pitchShift, now, 0.05);
-        this.screechAsphaltGain.gain.setTargetAtTime(screechIntensity * 0.22, now, 0.045);
+        const pitchShift = 0.92 + Math.min(0.24, speedKmh / 260);
+        this.screechF1.frequency.setTargetAtTime(1080 * pitchShift, now, 0.05);
+        this.screechF2.frequency.setTargetAtTime(2120 * pitchShift, now, 0.05);
+        this.screechAsphaltGain.gain.setTargetAtTime(screechIntensity * 0.15, now, 0.045);
         this.screechGravelGain.gain.setTargetAtTime(0.0001, now, 0.06);
       }
     } else {
@@ -742,33 +746,37 @@ export class VehicleAudioEngine {
     const prevTop = gearIdx > 1 ? (spec.gearTopSpeedMs[gearIdx - 2] ?? 0) * 0.56 : 0;
     const ratio = Math.max(0, (speedMs - prevTop * 0.45) / Math.max(2, topForGear - prevTop * 0.45));
 
-    const freeRev = speedMs < 0.6 ? throttle * (spec.redlineRpm - spec.idleRpm) * 0.52 : 0;
+    // Smooth clutch/torque-converter engagement on launch (no abrupt RPM cliff at 0.6 m/s!)
+    const launchSlip = Math.max(0, 1 - speedMs / 5.0) * throttle * (spec.redlineRpm - spec.idleRpm) * 0.14;
     let targetRpm =
       spec.idleRpm +
-      Math.min(1.06, ratio) * (spec.redlineRpm - spec.idleRpm) * (boost ? 1.04 : 0.98) +
-      throttle * 260 +
-      freeRev;
+      Math.min(1.04, ratio) * (spec.redlineRpm - spec.idleRpm) * (boost ? 1.03 : 0.97) +
+      throttle * 220 +
+      launchSlip;
 
     let upshifted = false;
     let downshifted = false;
 
-    if (targetRpm >= spec.upshiftRpm && gearIdx < maxGear && throttle > 0.12) {
+    if (this.shiftCooldown <= 0 && targetRpm >= spec.upshiftRpm && gearIdx < maxGear && throttle > 0.12) {
       this.estGear = gearIdx + 1;
+      this.shiftCooldown = 0.38;
       upshifted = true;
-      // Distinct realistic RPM drop on shift!
-      this.estRpm = Math.max(spec.idleRpm + 400, this.estRpm * 0.68);
+      // Distinct, smooth realistic RPM drop on shift
+      this.estRpm = Math.max(spec.idleRpm + 450, this.estRpm * 0.72);
       targetRpm = this.estRpm;
     } else if (
+      this.shiftCooldown <= 0 &&
       (targetRpm <= spec.downshiftRpm || speedMs < prevTop * 0.72) &&
       gearIdx > 1
     ) {
       this.estGear = gearIdx - 1;
+      this.shiftCooldown = 0.32;
       downshifted = true;
-      this.estRpm = Math.min(spec.redlineRpm * 0.9, this.estRpm * 1.24);
+      this.estRpm = Math.min(spec.redlineRpm * 0.88, this.estRpm * 1.18);
       targetRpm = this.estRpm;
     }
 
-    const slew = targetRpm > this.estRpm ? 8.5 : 5.5;
+    const slew = targetRpm > this.estRpm ? 6.5 : 4.5;
     this.estRpm += (Math.min(spec.redlineRpm, Math.max(spec.idleRpm, targetRpm)) - this.estRpm) * Math.min(1, dt * slew);
     return { rpm: this.estRpm, gear: this.estGear, upshifted, downshifted };
   }
@@ -784,17 +792,18 @@ export class VehicleAudioEngine {
     now: number
   ): void {
     if (kind === 'escooter') {
-      const spdNorm = Math.min(1.2, speedKmh / 60);
-      this.fallbackOscMain.type = 'triangle';
+      const spdNorm = Math.min(1.2, speedKmh / 62);
+      const moveGate = Math.min(1.0, spdNorm * 1.3 + throttle * 0.45);
+      this.fallbackOscMain.type = 'sine';
       this.fallbackOscHarm.type = 'sine';
       this.fallbackOscSub.type = 'triangle';
-      this.fallbackOscMain.frequency.setTargetAtTime(440 + spdNorm * 720 + throttle * 140, now, 0.04);
-      this.fallbackOscHarm.frequency.setTargetAtTime(110 + spdNorm * 180 + throttle * 45, now, 0.04);
-      this.fallbackOscSub.frequency.setTargetAtTime(220 + spdNorm * 340, now, 0.04);
-      this.fallbackNoiseGain.gain.setTargetAtTime(0.14 + spdNorm * 0.2, now, 0.05);
-      this.fallbackFormant.frequency.setTargetAtTime(760 + spdNorm * 620, now, 0.05);
-      this.fallbackLp.frequency.setTargetAtTime(1900 + spdNorm * 1400, now, 0.05);
-      this.fallbackBus.gain.setTargetAtTime(0.14 + spdNorm * 0.34 + throttle * 0.16, now, 0.05);
+      this.fallbackOscMain.frequency.setTargetAtTime(92 + spdNorm * 115 + throttle * 18, now, 0.05);
+      this.fallbackOscHarm.frequency.setTargetAtTime(184 + spdNorm * 230 + throttle * 36, now, 0.05);
+      this.fallbackOscSub.frequency.setTargetAtTime(280 + spdNorm * 185, now, 0.05);
+      this.fallbackNoiseGain.gain.setTargetAtTime((0.06 + spdNorm * 0.16) * moveGate, now, 0.05);
+      this.fallbackFormant.frequency.setTargetAtTime(280 + spdNorm * 220, now, 0.05);
+      this.fallbackLp.frequency.setTargetAtTime(780 + spdNorm * 320, now, 0.05);
+      this.fallbackBus.gain.setTargetAtTime((0.1 + spdNorm * 0.22 + throttle * 0.14) * moveGate, now, 0.05);
       return;
     }
 
