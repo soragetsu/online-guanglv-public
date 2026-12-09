@@ -44,6 +44,8 @@ export const FishingHud: React.FC<FishingHudProps> = ({
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'Escape') {
+        // Yield ESC to MiniGameHubModal when fishing dex overlay is open (prevents double-closing!)
+        if (useHudStore.getState().miniGameHubOpen) return;
         e.preventDefault();
         onExitFishing();
         return;

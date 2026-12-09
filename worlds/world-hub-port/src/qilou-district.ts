@@ -329,6 +329,7 @@ export function buildEastQilouDistrict(
     const lanternGeo = new THREE.SphereGeometry(0.26, 8, 6);
     lanternGeo.scale(1.0, 1.25, 1.0);
     const lanternInst = new THREE.InstancedMesh(lanternGeo, lanternMat, lanternPositions.length);
+    lanternInst.userData.visualRole = 'legacy-lantern-replace';
     const lDummy = new THREE.Object3D();
     lanternPositions.forEach(([lx, ly, lz], idx) => {
       lDummy.position.set(lx, ly, lz);
@@ -413,10 +414,8 @@ export function buildEastQilouDistrict(
       urbanBatcher.addCylinder(0.12, 0.12, 0.28, 8, mats.tealMat, [sx + 0.15, 1.38, bayMidZ + 0.45]);
     }
 
-    // Stall sign mounted flush on the awning + single flagship shopfront fascia sign centered on the 1F/2F frieze beam!
+    // Stall sign mounted flush on the awning (upper 2F carved 3D timber plaque is mounted cleanly by signage-3d with 0 Z-fighting!)
     addFramedSign(sx + sin * 0.42, 3.12, bayMidZ + cos * 0.42, 2.7, 0.72, yaw, title, sub, bgHex, false);
-    const fasciaX = side === -1 ? 142.75 : 169.25;
-    addFramedSign(fasciaX, 4.92, bayMidZ, 4.4, 1.05, yaw, title, sub, bgHex, false);
 
     // Exact Rapier counter collider + SpatialRegistry entry
     physics.addStaticBox([sx, 1.1, bayMidZ], [0.68, 1.1, 1.55]);

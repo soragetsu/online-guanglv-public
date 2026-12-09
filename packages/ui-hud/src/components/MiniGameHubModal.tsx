@@ -6,6 +6,7 @@ import {
 } from '@guanglv/mini-games';
 import {
   COSMETIC_CATALOG,
+  VEHICLE_KINDS,
   type UnlockableFilterId,
   type VehiclePaintId,
 } from '@guanglv/shared-protocol';
@@ -13,7 +14,12 @@ import { useHudStore } from '../store';
 
 export interface MiniGameHubModalProps {
   onLaunchGame: (gameId: MiniGameSlotId) => void;
-  onTeleportToLandmark: (coords: [number, number, number], yaw: number, label: string) => void;
+  onTeleportToLandmark: (
+    coords: [number, number, number],
+    yaw: number,
+    label: string,
+    worldId?: string
+  ) => void;
   onPurchaseCosmetic: (itemId: string) => Promise<boolean>;
   onSelectVehiclePaint: (paintId: VehiclePaintId) => Promise<void>;
   onEquipPhotoFilter: (filterId: UnlockableFilterId) => void;
@@ -211,14 +217,19 @@ export const MiniGameHubModal: React.FC<MiniGameHubModalProps> = ({
                         }}
                         className="flex-1 cursor-pointer rounded-xl bg-gradient-to-r from-teal-600 to-emerald-600 py-2 text-xs font-black text-white shadow-xs transition hover:brightness-105"
                       >
-                        {m.hostMode === 'world-3d' ? '直达码头开钓 🎣' : '立即游玩 ▶'}
+                        {m.launchButtonLabel ?? (m.hostMode === 'world-3d' ? '进入 3D 体验 ▶' : '立即游玩 ▶')}
                       </button>
-                      {m.hostMode !== 'h5-sandbox' && (
+                      {(m.supportsTeleport ?? m.hostMode !== 'h5-sandbox') && (
                         <button
                           type="button"
                           onClick={() => {
                             onClose();
-                            onTeleportToLandmark(m.landmarkCoords, m.landmarkYaw, m.landmarkName);
+                            onTeleportToLandmark(
+                              m.landmarkCoords,
+                              m.landmarkYaw,
+                              m.landmarkName,
+                              m.worldId
+                            );
                           }}
                           className="cursor-pointer rounded-xl border border-teal-800/20 bg-white px-3 py-2 text-xs font-extrabold text-teal-900 hover:bg-teal-50"
                         >
@@ -324,7 +335,7 @@ export const MiniGameHubModal: React.FC<MiniGameHubModalProps> = ({
               <div>
                 <div className="mb-2 flex items-center justify-between">
                   <div className="text-xs font-black text-[#0f2926]">
-                    🏎️ 主世界载具限定涂装（解锁装备后立即实装到全城 5 款车！）
+                    🏎️ 主世界载具限定涂装（解锁装备后立即实装到全城 {VEHICLE_KINDS.length} 款车！）
                   </div>
                 </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

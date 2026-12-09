@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
-  PASSPORT_CATALOG,
-  PASSPORT_TOTAL_COUNT,
+  getDynamicPassportCatalog,
   VOUCHER_CATALOG,
 } from '@guanglv/shared-protocol';
 import { buildVoucherQrMatrix } from '../qr-svg';
@@ -47,6 +46,19 @@ export const WalletPassportModal: React.FC<WalletPassportModalProps> = ({
   if (!open) return null;
 
   const stampedIds = new Set(economy.stamps.map((s) => s.stampId));
+  const catalogEntries = getDynamicPassportCatalog();
+  const catalogIdSet = new Set(catalogEntries.map((c) => c.id));
+  const extraCollected = economy.stamps
+    .filter((s) => !catalogIdSet.has(s.stampId))
+    .map((s) => ({
+      id: s.stampId,
+      worldId: s.worldId,
+      worldName: s.worldName,
+      label: s.label,
+      rewardCoins: 0,
+    }));
+  const passportList = [...catalogEntries, ...extraCollected];
+  const passportTotal = passportList.length;
 
   const handleRedeem = async (templateId: string) => {
     setBusyTpl(templateId);
@@ -86,7 +98,7 @@ export const WalletPassportModal: React.FC<WalletPassportModalProps> = ({
                 <span className="text-amber-700">🪙 当前余额：{economy.coins} 广旅币</span>
                 <span>累计赚取：{economy.totalEarnedCoins}</span>
                 <span>
-                  护照：{economy.stamps.length}/{PASSPORT_TOTAL_COUNT}
+                  护照：{economy.stamps.length}/{passportTotal}
                 </span>
               </div>
             </div>
@@ -117,7 +129,7 @@ export const WalletPassportModal: React.FC<WalletPassportModalProps> = ({
         <div className="flex gap-2 border-b border-teal-900/10 px-5 py-2.5">
           {(
             [
-              { id: 'passport', label: `🗺️ 探索护照 (${economy.stamps.length}/${PASSPORT_TOTAL_COUNT})` },
+              { id: 'passport', label: `🗺️ 探索护照 (${economy.stamps.length}/${passportTotal})` },
               { id: 'vouchers', label: `🎟️ 文旅礼遇券 (${economy.vouchers.length})` },
               { id: 'ledger', label: `📒 广旅币账本 (${economy.recentLedger.length})` },
             ] as const
@@ -142,7 +154,7 @@ export const WalletPassportModal: React.FC<WalletPassportModalProps> = ({
         <div className="flex-1 overflow-y-auto p-5">
           {tab === 'passport' && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {PASSPORT_CATALOG.map((lm) => {
+              {passportList.map((lm) => {
                 const done = stampedIds.has(lm.id);
                 return (
                   <div

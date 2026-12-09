@@ -1,14 +1,18 @@
 import * as THREE from 'three';
-import { createGroundDecalLayer } from '../prefabs/ground-decals';
-import { createLingnanQilouDetailLayer } from '../prefabs/qilou-visuals';
-import {
-  createArchitecturalSignTexture,
-  createQilou3DSignageSuite,
-} from '../prefabs/signage-3d';
 import type { StyleUnifier } from '../style-unifier';
 import { getPbrTextureSet, type PbrSurfaceKind } from './pbr-texture-sets';
 import { GLOBAL_VISUAL_UNIFORMS, hasAnyMaterialShaderHook } from './shader-hooks';
 import { patchStylizedPbrMaterial } from './stylized-pbr';
+
+/**
+ * Explicit opt-in/opt-out material enhancement contract attached to `mesh.userData.visualRole`.
+ * Eliminates fragile geometry/color/coordinate heuristics when adding new worlds or props.
+ */
+export type VisualMeshRole =
+  | 'skip-enhancer'
+  | 'pbr-wood-boardwalk'
+  | 'water-shader'
+  | 'legacy-lantern-replace';
 
 const HERO_YONGJIANG_WATER_FRAG = /* glsl */ `
   uniform float uTime;
@@ -223,36 +227,31 @@ function buildUpgradedSurfaceMaterial(
 }
 
 /**
- * Post-Mount Visual Enhancement Pass (M1 Zero-Conflict Architecture):
- * Automatically upgrades any mounted world scene WITHOUT modifying M2's `world-hub-port` files:
- * 1. Upgrades tagged MeshLambertMaterial grounds (grass, asphalt, granite, sidewalk) to CC0 1K PBR
+ * Post-Mount Generic Visual Enhancement Pass (World-Agnostic Contract):
+ * 1. Respects explicit `obj.userData.visualRole` ('skip-enhancer' | 'pbr-wood-boardwalk' | 'legacy-lantern-replace')
+ * 2. Upgrades tagged MeshLambertMaterial grounds (grass, asphalt, granite, sidewalk) to CC0 1K PBR
  *    + Normal + Roughness + Macro-Variation Anti-Tiling Shader
- * 2. Upgrades Yongjiang River ShaderMaterial to Hero-Grade Sunset PBR/Fresnel Water Shader
- * 3. Upgrades Yongjiang timber boardwalk & piers with CC0 wood_planks PBR + wetness
- * 4. Injects Lingnan Qilou Architectural Details (arches, cornices, hollow railings, sculpted silk
- *    lanterns), 3D Carved Timber Plaques & Neon Signs, Architectural Plaza Wayfinding Signs, and
- *    Instanced Ground Decals on `world-hub-port`
- * 5. Ensures consistent Height Fog + CSM Cascaded Shadow binding across every mesh in the scene!
+ * 3. Upgrades River ShaderMaterial (with uRiverCenterX/uRiverHalfW uniforms) to Hero Sunset Fresnel Water Shader
+ * 4. Ensures consistent Height Fog + CSM Cascaded Shadow binding across every mesh in the scene!
+ *
+ * World-specific architecture (e.g. Lingnan Qilou details, 3D plaques, decals) now mounts cleanly
+ * inside its owning world module (`worlds/world-hub-port`) to prevent cross-world leakage or double geometry.
  */
 export function enhanceMountedWorld(
   scene: THREE.Scene,
   styleUnifier: StyleUnifier,
-  worldId?: string
+  _worldId?: string
 ): void {
   const upgradedLambertCache = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+  const replacedMaterials = new Set<THREE.Material>();
   let woodBoardwalkMat: THREE.MeshStandardMaterial | null = null;
-  let showroomSignUpgraded = false;
 
   scene.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh)) return;
 
-    // 1. Hide legacy plain-sphere Qilou lantern InstancedMesh (replaced by sculpted ribbed lanterns + gold tassels!)
-    if (
-      worldId === 'world-hub-port' &&
-      obj instanceof THREE.InstancedMesh &&
-      obj.geometry instanceof THREE.SphereGeometry &&
-      obj.count >= 40
-    ) {
+    const visualRole = obj.userData?.visualRole as VisualMeshRole | undefined;
+    if (visualRole === 'skip-enhancer') return;
+    if (visualRole === 'legacy-lantern-replace') {
       obj.visible = false;
       return;
     }
@@ -260,7 +259,7 @@ export function enhanceMountedWorld(
     const mat = obj.material;
     if (Array.isArray(mat)) return;
 
-    // 2. Upgrade Yongjiang River Water ShaderMaterial IN PLACE (preserves uTime/uSunsetFactor bindings!)
+    // 1. Upgrade River Water ShaderMaterial IN PLACE (preserves uTime/uSunsetFactor bindings!)
     if (
       mat instanceof THREE.ShaderMaterial &&
       mat.uniforms?.uRiverCenterX &&
@@ -277,7 +276,7 @@ export function enhanceMountedWorld(
       return;
     }
 
-    // 3. Upgrade MeshLambertMaterial ground/plaza/asphalt/sidewalk to CC0 Poly Haven 1K PBR + Macro-Variation!
+    // 2. Upgrade MeshLambertMaterial ground/plaza/asphalt/sidewalk to CC0 Poly Haven 1K PBR + Macro-Variation!
     if (mat instanceof THREE.MeshLambertMaterial) {
       const surfaceKind = mat.map?.userData?.__pbrSurfaceKind as PbrSurfaceKind | undefined;
       if (surfaceKind && surfaceKind !== ('water' as string)) {
@@ -286,18 +285,20 @@ export function enhanceMountedWorld(
           pbr = buildUpgradedSurfaceMaterial(surfaceKind, mat);
           upgradedLambertCache.set(mat, pbr);
         }
+        replacedMaterials.add(mat);
         obj.material = pbr;
         obj.receiveShadow = true;
         return;
       }
     }
 
-    // 4. Upgrade Yongjiang Timber Boardwalk / Scenic Piers & Wood Trim to crisp wood-plank PBR + edge wetness!
+    // 3. Upgrade tagged timber boardwalk / piers to crisp wood-plank PBR + optional world shoreline wetness!
     if (
-      worldId === 'world-hub-port' &&
-      mat instanceof THREE.MeshStandardMaterial &&
-      !mat.map &&
-      mat.color.getHex() === 0x7c4a26
+      visualRole === 'pbr-wood-boardwalk' ||
+      (mat instanceof THREE.MeshStandardMaterial &&
+        !mat.map &&
+        mat.color.getHex() === 0x7c4a26 &&
+        obj.receiveShadow)
     ) {
       if (!woodBoardwalkMat) {
         woodBoardwalkMat = new THREE.MeshStandardMaterial({
@@ -312,54 +313,19 @@ export function enhanceMountedWorld(
           macroVariation: 'wood',
         });
       }
+      replacedMaterials.add(mat);
       obj.material = woodBoardwalkMat;
       obj.receiveShadow = true;
       return;
     }
 
-    // 5. Upgrade flat 2D yellow-border Showroom Sign ("广旅名车试驾广场") in Hero Shot ① & Diag Shot ⑥!
-    if (
-      worldId === 'world-hub-port' &&
-      !showroomSignUpgraded &&
-      obj.geometry instanceof THREE.PlaneGeometry &&
-      mat instanceof THREE.MeshBasicMaterial &&
-      mat.map instanceof THREE.CanvasTexture &&
-      mat.map.image instanceof HTMLCanvasElement &&
-      mat.map.image.width === 512 &&
-      mat.map.image.height === 160
-    ) {
-      const wp = new THREE.Vector3();
-      obj.getWorldPosition(wp);
-      // Match the prominent Showroom plaza sign right in front of HQ Plaza (cam01 & cam06)
-      if (wp.x > 0 && wp.x < 45 && wp.z > 20 && wp.z < 55) {
-        const refinedTex = createArchitecturalSignTexture(
-          '广旅名车试驾广场',
-          '小电驴 · 敞篷跑车 · 越野SUV · 文旅接驳车  按 [F] 试驾',
-          '#2dd4bf'
-        );
-        const signPbr = new THREE.MeshStandardMaterial({
-          map: refinedTex,
-          emissive: new THREE.Color(0x99f6e4),
-          emissiveMap: refinedTex,
-          emissiveIntensity: 0.28,
-          roughness: 0.28,
-          metalness: 0.24,
-          envMapIntensity: 1.15,
-        });
-        patchStylizedPbrMaterial(signPbr, { hueShiftStrength: 0.12, heightFog: true });
-        obj.material = signPbr;
-        showroomSignUpgraded = true;
-        return;
-      }
-    }
-
-    // 6. Warm-tint batched Kenney CC0 background buildings for Lingnan harmony
+    // 4. Warm-tint batched Kenney CC0 background buildings for regional harmony
     if (obj.parent?.name === 'batched-cc0-buildings' && mat instanceof THREE.MeshStandardMaterial) {
       mat.roughness = Math.max(0.68, mat.roughness);
       mat.envMapIntensity = 0.88;
     }
 
-    // 7. Ensure any unpatched MeshStandardMaterial / MeshPhysicalMaterial receives Height Fog
+    // 5. Ensure any unpatched MeshStandardMaterial / MeshPhysicalMaterial receives Height Fog
     if (
       (mat instanceof THREE.MeshStandardMaterial || mat instanceof THREE.MeshPhysicalMaterial) &&
       !hasAnyMaterialShaderHook(mat)
@@ -368,14 +334,26 @@ export function enhanceMountedWorld(
     }
   });
 
-  // 8. Mount Hero-Grade Lingnan Qilou Architectural Details, 3D Carved Signage & Ground Decals!
-  if (worldId === 'world-hub-port') {
-    const qilouDetails = createLingnanQilouDetailLayer(styleUnifier);
-    const qilouSigns = createQilou3DSignageSuite(styleUnifier);
-    const decals = createGroundDecalLayer();
-    scene.add(qilouDetails, qilouSigns, decals);
+  // Dispose replaced legacy procedural materials & their non-shared CanvasTextures immediately (0 GPU leaks!)
+  const stillReferenced = new Set<THREE.Material>();
+  scene.traverse((obj) => {
+    if (obj instanceof THREE.Mesh || obj instanceof THREE.Sprite) {
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) {
+        if (m) stillReferenced.add(m);
+      }
+    }
+  });
+  for (const oldMat of replacedMaterials) {
+    if (stillReferenced.has(oldMat)) continue;
+    if ((oldMat as unknown as Record<string, boolean>).__guanglvSharedMat) continue;
+    const std = oldMat as THREE.MeshLambertMaterial;
+    if (std.map instanceof THREE.Texture && !std.map.userData?.__guanglvSharedTex) {
+      std.map.dispose();
+    }
+    oldMat.dispose();
   }
 
-  // 9. Bind every material in the mounted world scene to CSM Cascaded Shadows (<= 2.5 cm/px!)
+  // 6. Bind every material in the mounted world scene to CSM Cascaded Shadows (<= 2.5 cm/px!)
   styleUnifier.bindSceneToCsm(scene);
 }

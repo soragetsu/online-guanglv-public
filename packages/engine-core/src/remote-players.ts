@@ -1,14 +1,16 @@
 import * as THREE from 'three';
-import type {
-  ActiveEmoteState,
-  AvatarConfig,
-  PlayerAnimState,
-  PlayerPresenceState,
-  VehicleKind,
+import {
+  getCosmeticById,
+  type ActiveEmoteState,
+  type AvatarConfig,
+  type PlayerAnimState,
+  type PlayerPresenceState,
+  type VehicleKind,
 } from '@guanglv/shared-protocol';
 import { AssetKit, CC0_ASSETS } from './asset-kit';
 import { applyAvatarAppearance, updateNameplateSprite } from './avatar-appearance';
 import type { StyleUnifier } from './style-unifier';
+import { VehicleRegistry } from './vehicle-registry';
 
 interface RemotePlayerEntry {
   sessionId: string;
@@ -32,7 +34,20 @@ interface RemotePlayerEntry {
 }
 
 function hashAppearance(a: AvatarConfig): string {
-  return `${a.gender}|${a.outfitId}|${a.primaryColor}|${a.accentColor}|${a.headAccessory}|${a.backAccessory}`;
+  return `${a.gender}|${a.outfitId}|${a.primaryColor}|${a.accentColor}|${a.headAccessory}|${a.backAccessory}|${a.vehiclePaint ?? 'default'}`;
+}
+
+function resolveRemoteVehicleColors(avatar: AvatarConfig): { primary: string; accent: string } {
+  if (avatar.vehiclePaint && avatar.vehiclePaint !== 'default') {
+    const paint = getCosmeticById(`vehicle-paint:${avatar.vehiclePaint}`);
+    if (paint?.primaryColor) {
+      return {
+        primary: paint.primaryColor,
+        accent: paint.accentColor ?? avatar.accentColor,
+      };
+    }
+  }
+  return { primary: avatar.primaryColor, accent: avatar.accentColor };
 }
 
 function buildCompactRemoteVehicle(
@@ -41,13 +56,15 @@ function buildCompactRemoteVehicle(
   accentHex: string,
   unifier: StyleUnifier
 ): THREE.Group {
+  const def = VehicleRegistry.get(kind);
+  const proxy = def.visual.remoteProxy;
   const g = new THREE.Group();
   const bodyMat = unifier.getToonMaterial(primaryHex);
   const accentMat = unifier.getToonMaterial(accentHex);
   const darkMat = unifier.getToonMaterial(0x1e293b);
   const glassMat = unifier.getToonMaterial(0x38bdf8);
 
-  if (kind === 'escooter') {
+  if (proxy.style === 'scooter') {
     const deck = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.16, 1.4), darkMat);
     deck.position.set(0, 0.34, 0);
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.48, 0.9), bodyMat);
@@ -67,15 +84,14 @@ function buildCompactRemoteVehicle(
     return g;
   }
 
-  const isBus = kind === 'bus';
-  const len = isBus ? 5.0 : 4.2;
-  const h = isBus ? 1.5 : 0.76;
+  const len = proxy.length;
+  const h = proxy.height;
   const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.92, h, len), bodyMat);
   chassis.position.set(0, 0.4 + h * 0.5, 0);
   chassis.castShadow = true;
   g.add(chassis);
 
-  if (!isBus) {
+  if (proxy.hasCabin) {
     const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.62, 2.05), glassMat);
     cabin.position.set(0, 1.38, 0.12);
     g.add(cabin);
@@ -379,26 +395,26 @@ export class RemotePlayerManager {
     }
 
     const kind = entry.state.vehicleKind!;
-    if (entry.vehicleKindShown !== kind) {
+    const def = VehicleRegistry.get(kind);
+    const paintKey = `${kind}:${entry.state.avatar.vehiclePaint ?? 'default'}:${entry.state.avatar.primaryColor}`;
+    if ((entry.vehicleShell.userData.__paintKey as string | undefined) !== paintKey) {
       entry.vehicleShell.clear();
+      const colors = resolveRemoteVehicleColors(entry.state.avatar);
       entry.vehicleShell.add(
-        buildCompactRemoteVehicle(
-          kind,
-          entry.state.avatar.primaryColor,
-          entry.state.avatar.accentColor,
-          this.styleUnifier
-        )
+        buildCompactRemoteVehicle(kind, colors.primary, colors.accent, this.styleUnifier)
       );
+      entry.vehicleShell.userData.__paintKey = paintKey;
       entry.vehicleKindShown = kind;
+      this.styleUnifier.registerDynamicSubtree(entry.vehicleShell);
     }
 
-    if (kind === 'escooter') {
+    if (def.descriptor.capabilities.openRider) {
       entry.avatarHolder.visible = true;
-      entry.avatarHolder.position.set(0, 0.36, 0.12);
-      entry.nameplate.position.set(0, 2.65, 0);
+      entry.avatarHolder.position.set(...def.visual.riderOffset);
+      entry.nameplate.position.set(0, def.visual.remoteProxy.nameplateY, 0);
     } else {
       entry.avatarHolder.visible = false;
-      entry.nameplate.position.set(0, kind === 'bus' ? 2.85 : 2.35, 0);
+      entry.nameplate.position.set(0, def.visual.remoteProxy.nameplateY, 0);
     }
   }
 

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { getCosmeticById, type VehiclePaintId } from '@guanglv/shared-protocol';
+import type { StyleUnifier } from './style-unifier';
 import type { VehicleActor } from './vehicle';
+import { cloneMaterialSafely } from './visual/shader-hooks';
 
 const SKIP_NAME_HINTS = [
   'wheel',
@@ -9,6 +11,7 @@ const SKIP_NAME_HINTS = [
   'window',
   'light',
   'headlight',
+  'taillight',
   'plate',
   'shadow',
   'horn',
@@ -17,6 +20,10 @@ const SKIP_NAME_HINTS = [
 ];
 
 function shouldTintVehicleMesh(mesh: THREE.Mesh, mat: THREE.Material): boolean {
+  const slot = mesh.userData?.liverySlot as 'body' | 'skip' | undefined;
+  if (slot === 'skip') return false;
+  if (slot === 'body') return true;
+
   const n = `${mesh.name} ${mesh.parent?.name ?? ''} ${mat.name}`.toLowerCase();
   if (SKIP_NAME_HINTS.some((kw) => n.includes(kw))) return false;
   if (mat.transparent && mat.opacity < 0.92) return false;
@@ -28,7 +35,7 @@ function shouldTintVehicleMesh(mesh: THREE.Mesh, mat: THREE.Material): boolean {
     mat instanceof THREE.MeshToonMaterial ||
     mat instanceof THREE.MeshLambertMaterial
   ) {
-    // Skip very dark rubber/undercarriage parts (luminance < 0.08) unless already tinted by livery
+    // Skip very dark rubber/undercarriage parts (luminance < 0.085) unless already tinted by livery
     const ud = mat.userData as { __origLiveryHex?: number };
     const baseHex = ud.__origLiveryHex ?? mat.color.getHex();
     const c = new THREE.Color(baseHex);
@@ -40,12 +47,14 @@ function shouldTintVehicleMesh(mesh: THREE.Mesh, mat: THREE.Material): boolean {
 }
 
 /**
- * Applies an unlocked Guanglv limited vehicle paint livery live across all drivable vehicles
- * without touching `vehicle.ts` (zero conflict with M3 branch).
+ * Applies an unlocked Guanglv limited vehicle paint livery live across drivable vehicles.
+ * Uses `cloneMaterialSafely()` + `styleUnifier.registerDynamicSubtree()` so CSM shadows and
+ * Stylized PBR shader hooks remain 100% intact after repainting!
  */
 export function applyVehicleLiveryToActor(
   actor: VehicleActor,
-  paintId: VehiclePaintId | undefined
+  paintId: VehiclePaintId | undefined,
+  styleUnifier?: StyleUnifier
 ): number {
   const targetId = paintId ?? 'default';
   const def = targetId === 'default' ? undefined : getCosmeticById(`vehicle-paint:${targetId}`);
@@ -65,7 +74,7 @@ export function applyVehicleLiveryToActor(
     mats.forEach((rawMat, idx) => {
       if (!rawMat || !shouldTintVehicleMesh(obj, rawMat)) return;
 
-      // Clone shared toon/standard materials once per mesh so we never mutate world buildings
+      // Safely clone shared materials once per mesh without corrupting CSM defines/hooks
       let mat = rawMat;
       const ud = mat.userData as {
         __liveryCloned?: boolean;
@@ -74,7 +83,7 @@ export function applyVehicleLiveryToActor(
         __origMetalness?: number;
       };
       if (!ud.__liveryCloned) {
-        const cloned = mat.clone();
+        const cloned = cloneMaterialSafely(mat);
         const cUd = cloned.userData as typeof ud;
         cUd.__liveryCloned = true;
         if ('color' in cloned && cloned.color instanceof THREE.Color) {
@@ -100,7 +109,6 @@ export function applyVehicleLiveryToActor(
       if ('color' in mat && mat.color instanceof THREE.Color) {
         if (paintColor) {
           const orig = new THREE.Color(finalUd.__origLiveryHex ?? 0xffffff);
-          // Blend richly toward the chosen Guanglv paint while keeping subtle model shading
           mat.color.copy(orig).lerp(paintColor, 0.86);
         } else if (finalUd.__origLiveryHex !== undefined) {
           mat.color.setHex(finalUd.__origLiveryHex);
@@ -120,6 +128,10 @@ export function applyVehicleLiveryToActor(
       mat.needsUpdate = true;
     });
   });
+
+  if (updatedMaterials > 0 && styleUnifier) {
+    styleUnifier.registerDynamicSubtree(actor.root);
+  }
 
   return updatedMaterials;
 }

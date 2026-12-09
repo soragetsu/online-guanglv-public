@@ -670,78 +670,32 @@ export const SURFACE_DISPLAY_LABELS: Record<VehicleSurfaceKind, string> = {
   'offroad-ramp': '越野坡道',
 };
 
+export type SurfaceQueryFn = (pos: Vec3Tuple, groundSlopeRad?: number) => VehicleSurfaceKind;
+
+let activeSurfaceQuery: SurfaceQueryFn | null = null;
+
 /**
- * Resolve surface material at world position (x, y, z) plus optional ground slope / height delta.
- * Matches Hub Port's road network, HQ granite plaza, Qilou stone street, M2 Westbank Test Track
- * (speed-bump lane, undulating dirt hills, drift skidpad & gravel arena), and open grass meadows.
+ * Registers the active world's `querySurface(pos, slopeRad)` provider so vehicle physics,
+ * tire audio, and footsteps share a single world-declared surface source without hardcoding
+ * Hub Port coordinates inside `engine-core`.
+ */
+export function setActiveWorldSurfaceQuery(fn: SurfaceQueryFn | null): void {
+  activeSurfaceQuery = fn;
+}
+
+/**
+ * Resolves surface material at world position `(x, y, z)` via the active world's `querySurface`.
+ * Falls back cleanly to slope-aware asphalt when a world does not supply a custom surface map.
  */
 export function resolveRoadSurface(
   pos: Vec3Tuple,
   groundSlopeRad = 0
 ): VehicleSurfaceKind {
-  const [x, y, z] = pos;
-
-  // 1. M2 Westbank Speed-Bump Rumble Test Lane (x ∈ [-299, -289], 6 strips at z = 108..144 step 7.2m)
-  if (x >= -299.2 && x <= -288.8 && z >= 106.5 && z <= 145.5) {
-    const stripIndex = Math.round((z - 108) / 7.2);
-    if (stripIndex >= 0 && stripIndex <= 5) {
-      const stripCenter = 108 + stripIndex * 7.2;
-      if (Math.abs(z - stripCenter) <= 0.85) {
-        return 'speedbump';
-      }
-    }
+  if (activeSurfaceQuery) {
+    return activeSurfaceQuery(pos, groundSlopeRad);
   }
-
-  // 2. M2 Westbank Undulating Dirt Hills (x ∈ [-264, -252], z ∈ [106, 174]) OR significant slope/elevation
-  if (
-    (x >= -264.5 && x <= -251.5 && z >= 106 && z <= 174) ||
-    Math.abs(groundSlopeRad) > 0.065 ||
-    y > 0.45
-  ) {
+  if (Math.abs(groundSlopeRad) > 0.075 || pos[1] > 0.55) {
     return 'offroad-ramp';
   }
-
-  // 3. M2 Westbank Drift Skidpad (asphalt circle centered at (-276, 214), r = 20.6m)
-  if (Math.hypot(x + 276, z - 214) <= 20.6) {
-    return 'asphalt';
-  }
-
-  // 4. Hub Port Main Asphalt Road Network (exact roadDefs bounds)
-  const onAsphaltRoad =
-    // East-West arterial roads
-    (Math.abs(z - 66) <= 10.2 && x >= -330 && x <= 330) || // minzu-blvd (incl. bridge deck)
-    (Math.abs(z + 148) <= 9.2 && x >= -330 && x <= 330) || // north-ring
-    (Math.abs(z - 265) <= 9.2 && x >= -330 && x <= 330) || // south-ring
-    (Math.abs(z - 165) <= 7.2 && x >= 79 && x <= 321) || // qilou-cross
-    // North-South arterial roads
-    (Math.abs(x) <= 10.2 && z >= 64 && z <= 266) || // south-axis
-    (Math.abs(x) <= 9.2 && z >= -350 && z <= -144) || // north-express
-    (Math.abs(x + 76) <= 7.2 && z >= -151 && z <= 69) || // hq-west-lane
-    (Math.abs(x - 76) <= 7.2 && z >= -151 && z <= 69) || // hq-east-lane
-    (Math.abs(x - 156) <= 8.2 && z >= -152 && z <= 268) || // qilou-ave
-    (Math.abs(x + 320) <= 9.2 && z >= -158 && z <= 274) || // west-ring
-    (Math.abs(x - 320) <= 9.2 && z >= -158 && z <= 274); // east-ring
-
-  if (onAsphaltRoad) {
-    return 'asphalt';
-  }
-
-  // 5. HQ Granite Plaza & Qilou Stone Arcades
-  if (
-    (Math.abs(x) <= 67 && z >= -135 && z <= 55) ||
-    (x >= 130 && x <= 182 && z >= -120 && z <= 148)
-  ) {
-    return 'granite';
-  }
-
-  // 6. M2 Westbank Non-Paved Offroad / Gravel Test Track & Camp Gravel Spine
-  if (
-    (x >= -304.5 && x <= -247.5 && z >= 88 && z <= 243) ||
-    (x >= -293 && x <= -259 && z >= -124 && z <= 36)
-  ) {
-    return 'gravel';
-  }
-
-  // 7. Open Subtropical Grass Meadows (including x = -385 west meadow)
-  return 'grass';
+  return 'asphalt';
 }

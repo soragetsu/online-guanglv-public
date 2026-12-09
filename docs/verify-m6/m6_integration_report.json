@@ -1,0 +1,293 @@
+{
+  "verifiedAt": "2026-12-10T05:35:56",
+  "previewUrl": "http://127.0.0.1:5206/?skipOnboarding=1",
+  "apiUrl": "http://127.0.0.1:3006",
+  "spdx": {
+    "totalDirectPackages": 24,
+    "gplViolationsCount": 0,
+    "passed": true
+  },
+  "boot": {
+    "ttiSec": 2.64,
+    "worldId": "world-hub-port",
+    "spatialPassed": true,
+    "spatialViolations": 0,
+    "npcCount": 25,
+    "seatCount": 97,
+    "interactableCount": 11,
+    "miniGameCount": 5,
+    "vehicleCount": 11,
+    "bridgeMode": "server"
+  },
+  "pc1080pFps": {
+    "frames": 180,
+    "avgFps": 60,
+    "low1PctFps": 59.5,
+    "p50Ms": 16.7,
+    "p99Ms": 16.8,
+    "gpuFrameMs": 3.06
+  },
+  "cameras": [
+    {
+      "id": "cam01-hero-hq-plaza",
+      "drawCalls": 121,
+      "triangles": 384335,
+      "csmCmPerTexel": 2.19
+    },
+    {
+      "id": "cam02-hero-qilou-street",
+      "drawCalls": 90,
+      "triangles": 372979,
+      "csmCmPerTexel": 2.23
+    },
+    {
+      "id": "cam03-hero-yongjiang-sunset",
+      "drawCalls": 57,
+      "triangles": 272208,
+      "csmCmPerTexel": 2.38
+    },
+    {
+      "id": "cam04-overview-westbank-void",
+      "drawCalls": 57,
+      "triangles": 272682,
+      "csmCmPerTexel": 2.38
+    },
+    {
+      "id": "cam05-overview-hq-west-green",
+      "drawCalls": 110,
+      "triangles": 378187,
+      "csmCmPerTexel": 2.38
+    },
+    {
+      "id": "cam06-road-showroom-closeup",
+      "drawCalls": 125,
+      "triangles": 383637,
+      "csmCmPerTexel": 2.09
+    }
+  ],
+  "maxDrawCalls": 125,
+  "maxCsmCmPerTexel": 2.38,
+  "crossWorldStress10x": {
+    "totalSwaps": 10,
+    "hubGeoDelta": 0,
+    "hubTexDelta": 0,
+    "templateGeoDelta": 0,
+    "templateTexDeltaRaw": 1,
+    "templateTexDeltaSteady": 0,
+    "zeroLeakPassed": true,
+    "templateAcousticIsolationPassed": true,
+    "samples": [
+      {
+        "worldId": "world-template",
+        "geometries": 99,
+        "textures": 70,
+        "drawCalls": 1,
+        "qilouProximity": 0,
+        "riverProximity": 0,
+        "swapIndex": 1
+      },
+      {
+        "worldId": "world-hub-port",
+        "geometries": 239,
+        "textures": 121,
+        "drawCalls": 1,
+        "qilouProximity": 1,
+        "riverProximity": 0,
+        "swapIndex": 2
+      },
+      {
+        "worldId": "world-template",
+        "geometries": 99,
+        "textures": 71,
+        "drawCalls": 1,
+        "qilouProximity": 0,
+        "riverProximity": 0,
+        "swapIndex": 3
+      },
+      {
+        "worldId": "world-hub-port",
+        "geometries": 239,
+        "textures": 121,
+        "drawCalls": 1,
+        "qilouProximity": 1,
+        "riverProximity": 0,
+        "swapIndex": 4
+      },
+      {
+        "worldId": "world-template",
+        "geometries": 99,
+        "textures": 71,
+        "drawCalls": 1,
+        "qilouProximity": 0,
+        "riverProximity": 0,
+        "swapIndex": 5
+      },
+      {
+        "worldId": "world-hub-port",
+        "geometries": 239,
+        "textures": 121,
+        "drawCalls": 1,
+        "qilouProximity": 1,
+        "riverProximity": 0,
+        "swapIndex": 6
+      },
+      {
+        "worldId": "world-template",
+        "geometries": 99,
+        "textures": 71,
+        "drawCalls": 1,
+        "qilouProximity": 0,
+        "riverProximity": 0,
+        "swapIndex": 7
+      },
+      {
+        "worldId": "world-hub-port",
+        "geometries": 239,
+        "textures": 121,
+        "drawCalls": 1,
+        "qilouProximity": 1,
+        "riverProximity": 0,
+        "swapIndex": 8
+      },
+      {
+        "worldId": "world-template",
+        "geometries": 99,
+        "textures": 71,
+        "drawCalls": 1,
+        "qilouProximity": 0,
+        "riverProximity": 0,
+        "swapIndex": 9
+      },
+      {
+        "worldId": "world-hub-port",
+        "geometries": 239,
+        "textures": 121,
+        "drawCalls": 1,
+        "qilouProximity": 1,
+        "riverProximity": 0,
+        "swapIndex": 10
+      }
+    ]
+  },
+  "synergy": {
+    "passport": {
+      "hudPassportText": "🪙 100|护照 0/9"
+    },
+    "seatAndTeleport": {
+      "totalSeats": 97,
+      "satSuccessfully": true,
+      "seatedBefore": true,
+      "seatedAfterTeleport": false,
+      "distToSuanyeM": 3.9,
+      "withinSuanyeRadius": true
+    },
+    "liveryAndCsm": {
+      "updatedMats": 34,
+      "clonedCount": 32,
+      "csmBoundCount": 32,
+      "brokenCsmCount": 0
+    },
+    "m3xM4": {
+      "samples": {
+        "escooter": {
+          "idleRpm": 0,
+          "redlineRpm": 9200,
+          "maxGear": 0,
+          "handlingTag": "电驱灵动 · 压弯钻巷",
+          "hasCapabilities": true,
+          "suspensionNormalizedRange": true
+        },
+        "convertible": {
+          "idleRpm": 950,
+          "redlineRpm": 7800,
+          "maxGear": 6,
+          "handlingTag": "后驱钢炮 · 6MT 漂移",
+          "hasCapabilities": true,
+          "suspensionNormalizedRange": true
+        },
+        "suv": {
+          "idleRpm": 750,
+          "redlineRpm": 6200,
+          "maxGear": 5,
+          "handlingTag": "全地形四驱 · 软悬越野",
+          "hasCapabilities": true,
+          "suspensionNormalizedRange": true
+        },
+        "taxi": {
+          "idleRpm": 800,
+          "redlineRpm": 6500,
+          "maxGear": 5,
+          "handlingTag": "城市均衡 · 灵活掉头",
+          "hasCapabilities": true,
+          "suspensionNormalizedRange": true
+        },
+        "bus": {
+          "idleRpm": 620,
+          "redlineRpm": 3400,
+          "maxGear": 4,
+          "handlingTag": "重型气悬 · 4AT 巡航",
+          "hasCapabilities": true,
+          "suspensionNormalizedRange": true
+        }
+      },
+      "surfaces": {
+        "plaza": "granite",
+        "minzuRoad": "asphalt",
+        "westbankSpeedbump": "speedbump",
+        "westbankGrass": "grass"
+      },
+      "audioDiag": {
+        "unlocked": true,
+        "muted": false,
+        "sampleRate": 48000,
+        "compressorReductionDb": -6.08,
+        "qilouProximity": 1,
+        "riverProximity": 0,
+        "engineDuckDb": 0,
+        "vehicle": {
+          "usingWorklet": true,
+          "workletState": "ready",
+          "activeKind": null,
+          "rpm": 900,
+          "gearIndex": 1,
+          "surfaceKind": "asphalt",
+          "inTunnel": false,
+          "engineLoad": 0,
+          "tireScreechLevel": 0,
+          "windLevel": 0
+        }
+      }
+    },
+    "h5ZeroWrapperUi": {
+      "iframeMounted": true,
+      "zeroScoreSubmitDisabled": true
+    },
+    "economyAndSqlite": {
+      "bridgeMode": "server",
+      "fishAntiSpoofPassed": true,
+      "fishDeltaCoins": 155,
+      "mgDeltaCoins": 38,
+      "stampGranted": true,
+      "totalCoins": 393,
+      "sqliteLedgerAudit": {
+        "coins": 393,
+        "ledgerSum": 393,
+        "matched": true
+      },
+      "sqliteLedgerMatched": true
+    }
+  },
+  "mobile390x844": {
+    "avgFps": 50.7,
+    "qualityTier": "low",
+    "horizontalOverflow": false
+  },
+  "errors": {
+    "consoleErrorsCount": 0,
+    "pageErrorsCount": 0,
+    "http4xx5xxCount": 0,
+    "consoleErrors": [],
+    "pageErrors": [],
+    "failedRequests": []
+  }
+}

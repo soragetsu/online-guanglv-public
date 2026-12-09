@@ -158,10 +158,15 @@ export class RenderPipeline {
       // Rich deep Guangxi teal-slate contact shadow color
       cfg.color = new THREE.Color(0x0b1c28);
       cfg.halfRes = true;
-      cfg.aoSamples = this.qualityTier === 'high' ? 12 : 8;
-      cfg.denoiseSamples = this.qualityTier === 'high' ? 6 : 4;
+      cfg.aoSamples = this.qualityTier === 'high' ? 8 : 6;
+      cfg.denoiseSamples = 4;
       cfg.denoiseRadius = 8;
+      cfg.denoiseIterations = 1;
       cfg.gammaCorrection = false;
+      // Explicitly disable autoDetectTransparency so transparent decals/glass do NOT trigger
+      // 2 extra full-scene render + CSM shadow passes every single frame (3x speedup!).
+      cfg.transparencyAware = true;
+      cfg.transparencyAware = false;
       composer.addPass(n8aoPass);
     }
 
@@ -187,11 +192,7 @@ export class RenderPipeline {
     });
     const smaa = new SMAAEffect({
       preset:
-        this.qualityTier === 'high'
-          ? SMAAPreset.HIGH
-          : this.qualityTier === 'medium'
-            ? SMAAPreset.MEDIUM
-            : SMAAPreset.LOW,
+        this.qualityTier === 'low' ? SMAAPreset.LOW : SMAAPreset.MEDIUM,
     });
 
     const finalEffectPass = new EffectPass(

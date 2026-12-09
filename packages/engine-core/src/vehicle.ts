@@ -4,14 +4,14 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import type {
   InputState,
   Vec3Tuple,
+  VehicleDescriptor,
   VehicleGearLabel,
   VehicleKind,
   VehicleSurfaceKind,
   VehicleTelemetry,
 } from '@guanglv/shared-protocol';
-import { AssetKit, CC0_ASSETS } from './asset-kit';
+import { AssetKit } from './asset-kit';
 import {
-  cloneHandlingProfile,
   resolveRoadSurface,
   type VehicleHandlingProfile,
 } from './handling-profiles';
@@ -20,6 +20,12 @@ import { GUANGLV_PALETTE } from './palette';
 import { PhysicsWorld } from './physics';
 import { StyleUnifier } from './style-unifier';
 import type { VehicleEffectsLayer } from './vehicle-effects';
+import {
+  cloneVehicleHandlingProfile,
+  VehicleRegistry,
+  type VehicleDefinition,
+  type VehicleVisualSpec,
+} from './vehicle-registry';
 
 export interface VehicleConfig {
   id?: string;
@@ -30,150 +36,13 @@ export interface VehicleConfig {
   maxForwardSpeed?: number; // m/s
   boostSpeed?: number; // m/s
   maxReverseSpeed?: number; // m/s
-  acceleration?: number;
-  turnRate?: number;
 }
 
-interface VehiclePresetSpec {
+export interface VehicleRuntimeSpec extends VehicleVisualSpec {
   defaultName: string;
-  modelUrl?: string;
-  targetLengthMeters: number;
-  halfExtents: Vec3Tuple;
-  maxForwardSpeed: number;
-  boostSpeed: number;
-  maxReverseSpeed: number;
-  acceleration: number;
-  turnRate: number;
-  cameraDist: number;
-  cameraHeight: number;
-  headlightZ: number;
-  headlightY: number;
-  headlightSpreadX: number;
-  taillightZ: number;
-  taillightY: number;
-  taillightSpreadX: number;
   hornFreqs: number[];
   openRider: boolean;
-  riderOffset: Vec3Tuple;
-  exitSideOffset: number;
 }
-
-const VEHICLE_PRESETS: Record<VehicleKind, VehiclePresetSpec> = {
-  escooter: {
-    defaultName: '南宁灵魂小电驴',
-    targetLengthMeters: 2.05,
-    halfExtents: [0.46, 0.45, 1.02],
-    maxForwardSpeed: 15.6, // ~56 km/h
-    boostSpeed: 21.0, // ~76 km/h
-    maxReverseSpeed: 4.5,
-    acceleration: 20,
-    turnRate: 3.1,
-    cameraDist: 6.4,
-    cameraHeight: 3.0,
-    headlightZ: -0.96,
-    headlightY: 0.96,
-    headlightSpreadX: 0,
-    taillightZ: 0.89,
-    taillightY: 0.72,
-    taillightSpreadX: 0,
-    hornFreqs: [659.25, 880.0], // Crisp e-scooter "滴滴"
-    openRider: true,
-    riderOffset: [0, 0.36, 0.12],
-    exitSideOffset: 1.45,
-  },
-  convertible: {
-    defaultName: '广旅敞篷观光跑车',
-    modelUrl: CC0_ASSETS.cars.sedanSports,
-    targetLengthMeters: 4.45,
-    halfExtents: [1.02, 0.52, 2.22],
-    maxForwardSpeed: 37.0, // ~133 km/h
-    boostSpeed: 47.0, // ~169 km/h
-    maxReverseSpeed: 12.5,
-    acceleration: 30,
-    turnRate: 2.6,
-    cameraDist: 9.6,
-    cameraHeight: 4.2,
-    headlightZ: -2.18,
-    headlightY: 0.68,
-    headlightSpreadX: 0.64,
-    taillightZ: 2.16,
-    taillightY: 0.72,
-    taillightSpreadX: 0.64,
-    hornFreqs: [415.3, 523.25],
-    openRider: false,
-    riderOffset: [0, 0.45, 0.1],
-    exitSideOffset: 2.2,
-  },
-  suv: {
-    defaultName: '广旅越野 SUV',
-    modelUrl: CC0_ASSETS.cars.suvLuxury,
-    targetLengthMeters: 4.65,
-    halfExtents: [1.08, 0.58, 2.32],
-    maxForwardSpeed: 30.2, // ~109 km/h
-    boostSpeed: 40.0, // ~144 km/h
-    maxReverseSpeed: 11.0,
-    acceleration: 25,
-    turnRate: 2.35,
-    cameraDist: 10.6,
-    cameraHeight: 4.8,
-    headlightZ: -2.26,
-    headlightY: 0.82,
-    headlightSpreadX: 0.68,
-    taillightZ: 2.24,
-    taillightY: 0.88,
-    taillightSpreadX: 0.72,
-    hornFreqs: [349.23, 440.0],
-    openRider: false,
-    riderOffset: [0, 0.55, 0.1],
-    exitSideOffset: 2.3,
-  },
-  taxi: {
-    defaultName: '南宁街头出租车',
-    modelUrl: CC0_ASSETS.cars.taxi,
-    targetLengthMeters: 4.35,
-    halfExtents: [1.0, 0.55, 2.16],
-    maxForwardSpeed: 28.0, // ~101 km/h
-    boostSpeed: 36.2, // ~130 km/h
-    maxReverseSpeed: 10.5,
-    acceleration: 24,
-    turnRate: 2.5,
-    cameraDist: 10.0,
-    cameraHeight: 4.5,
-    headlightZ: -2.14,
-    headlightY: 0.72,
-    headlightSpreadX: 0.62,
-    taillightZ: 2.12,
-    taillightY: 0.76,
-    taillightSpreadX: 0.64,
-    hornFreqs: [392.0, 493.88],
-    openRider: false,
-    riderOffset: [0, 0.48, 0.1],
-    exitSideOffset: 2.2,
-  },
-  bus: {
-    defaultName: '广旅文旅接驳车',
-    modelUrl: CC0_ASSETS.cars.delivery,
-    targetLengthMeters: 5.4,
-    halfExtents: [1.18, 0.72, 2.68],
-    maxForwardSpeed: 23.6, // ~85 km/h
-    boostSpeed: 29.2, // ~105 km/h
-    maxReverseSpeed: 8.5,
-    acceleration: 19,
-    turnRate: 2.0,
-    cameraDist: 12.2,
-    cameraHeight: 5.5,
-    headlightZ: -2.62,
-    headlightY: 0.88,
-    headlightSpreadX: 0.78,
-    taillightZ: 2.62,
-    taillightY: 0.86,
-    taillightSpreadX: 0.84,
-    hornFreqs: [261.63, 329.63],
-    openRider: false,
-    riderOffset: [0, 0.65, -0.5],
-    exitSideOffset: 2.5,
-  },
-};
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
@@ -261,7 +130,9 @@ export class VehicleActor {
   public readonly id: string;
   public readonly kind: VehicleKind;
   public readonly displayName: string;
-  public readonly spec: VehiclePresetSpec;
+  public readonly definition: VehicleDefinition;
+  public readonly descriptor: VehicleDescriptor;
+  public readonly spec: VehicleRuntimeSpec;
   public readonly root = new THREE.Group();
   public readonly riderMount = new THREE.Group();
   public handling: VehicleHandlingProfile;
@@ -274,7 +145,9 @@ export class VehicleActor {
   private readonly headlightCones: THREE.Mesh[] = [];
   private readonly headlightSpotLeft: THREE.SpotLight;
   private readonly headlightSpotRight: THREE.SpotLight;
+  private readonly contactShadowMesh: THREE.Mesh;
   private readonly brakeLightMat: THREE.MeshBasicMaterial;
+  private readonly brakeLightMesh: THREE.Mesh | null;
   private readonly brakeGlowMesh: THREE.Mesh;
   private readonly hornWaveRing: THREE.Mesh;
 
@@ -345,8 +218,15 @@ export class VehicleActor {
 
   constructor(private readonly unifier: StyleUnifier, config: VehicleConfig = {}) {
     this.kind = config.kind ?? 'suv';
-    this.spec = VEHICLE_PRESETS[this.kind];
-    this.handling = cloneHandlingProfile(this.kind);
+    this.definition = VehicleRegistry.get(this.kind);
+    this.descriptor = this.definition.descriptor;
+    this.spec = {
+      ...this.definition.visual,
+      defaultName: this.descriptor.defaultName,
+      hornFreqs: [...this.definition.audio.horn.freqs],
+      openRider: this.descriptor.capabilities.openRider,
+    };
+    this.handling = cloneVehicleHandlingProfile(this.kind);
 
     if (config.maxForwardSpeed !== undefined) {
       this.handling.maxForwardSpeed = config.maxForwardSpeed;
@@ -379,13 +259,15 @@ export class VehicleActor {
     contactShadow.rotation.x = -Math.PI / 2;
     contactShadow.position.y = 0.04;
     contactShadow.renderOrder = 2;
+    contactShadow.userData.liverySlot = 'skip';
+    this.contactShadowMesh = contactShadow;
     this.root.add(contactShadow);
 
     this.riderMount.position.set(...this.spec.riderOffset);
     this.chassisGroup.add(this.riderMount);
 
-    // Build immediate visual (bespoke Nanning e-scooter OR fallback car until GLB loads)
-    if (this.kind === 'escooter') {
+    // Build immediate visual (procedural scooter OR fallback car until GLB loads)
+    if (this.spec.proceduralKind === 'nanning-escooter') {
       this.buildNanningEscooter(
         config.bodyColor ?? GUANGLV_PALETTE.brandTeal,
         config.accentColor ?? GUANGLV_PALETTE.brandGold
@@ -404,14 +286,18 @@ export class VehicleActor {
       this.spec.taillightSpreadX > 0
         ? [-this.spec.taillightSpreadX, this.spec.taillightSpreadX]
         : [0];
-    const lampW = this.kind === 'escooter' ? 0.22 : this.kind === 'bus' ? 0.34 : 0.32;
-    const lampH = this.kind === 'escooter' ? 0.09 : 0.13;
+    const [lampW, lampH] = this.spec.taillightSize;
     for (const sx of tailSides) {
       const geo = new THREE.BoxGeometry(lampW, lampH, 0.06);
       geo.translate(sx, this.spec.taillightY, this.spec.taillightZ);
       tailParts.push(geo);
     }
-    addMergedParts(this.chassisGroup, this.brakeLightMat, tailParts, false);
+    const tailMesh = addMergedParts(this.chassisGroup, this.brakeLightMat, tailParts, false);
+    if (tailMesh) {
+      tailMesh.name = 'vehicle-taillights';
+      tailMesh.userData.liverySlot = 'skip';
+    }
+    this.brakeLightMesh = tailMesh;
 
     const glowGeo = new THREE.PlaneGeometry(
       this.spec.taillightSpreadX > 0 ? this.spec.taillightSpreadX * 2 + 0.55 : 0.45,
@@ -426,6 +312,8 @@ export class VehicleActor {
       side: THREE.DoubleSide,
     });
     this.brakeGlowMesh = new THREE.Mesh(glowGeo, glowMat);
+    this.brakeGlowMesh.name = 'vehicle-brake-glow';
+    this.brakeGlowMesh.userData.liverySlot = 'skip';
     this.brakeGlowMesh.position.set(0, this.spec.taillightY, this.spec.taillightZ + 0.08);
     this.brakeGlowMesh.visible = false;
     this.chassisGroup.add(this.brakeGlowMesh);
@@ -476,7 +364,7 @@ export class VehicleActor {
   }
 
   public resetHandlingProfile(): VehicleHandlingProfile {
-    this.handling = cloneHandlingProfile(this.kind);
+    this.handling = cloneVehicleHandlingProfile(this.kind);
     return this.handling;
   }
 
@@ -792,6 +680,10 @@ export class VehicleActor {
     this.yaw = yaw;
     this.prevPhysYaw = yaw;
     this.currPhysYaw = yaw;
+    // Parked vehicles rely on CSM + N8AO contact shadows and turn off idle taillights to save 2 DC per parked car!
+    this.contactShadowMesh.visible = false;
+    if (this.brakeLightMesh) this.brakeLightMesh.visible = false;
+    this.brakeGlowMesh.visible = false;
     this.movementFrozen = false;
     this.resetDynamicStates(0);
 
@@ -813,6 +705,8 @@ export class VehicleActor {
   public attachToPhysics(physics: PhysicsWorld, position: Vec3Tuple, yaw: number): void {
     this.detachFromPhysics();
     this.physics = physics;
+    this.contactShadowMesh.visible = false;
+    if (this.brakeLightMesh) this.brakeLightMesh.visible = true;
     if (this.parkedWheelsMesh) {
       this.parkedWheelsMesh.visible = false;
       for (const w of this.wheels) w.visible = true;
@@ -1267,8 +1161,8 @@ export class VehicleActor {
         ? -(nextSpeed / h.wheelbaseM) * Math.tan(frontSteerRad) * gripTurnFactor
         : 0;
 
-    // Limit extreme low-speed/high-speed yaw spikes
-    const maxYawRate = this.kind === 'escooter' ? 3.2 : this.kind === 'bus' ? 1.55 : 2.65;
+    // Limit extreme low-speed/high-speed yaw spikes from VehicleRegistry visual spec
+    const maxYawRate = this.spec.maxYawRate;
     yawRate = clamp(yawRate, -maxYawRate, maxYawRate);
 
     if (this.driftActive) {
@@ -1322,7 +1216,11 @@ export class VehicleActor {
     let slip = 0;
     if (this.driftActive) {
       slip = clamp(0.42 + (this.driftAngleDeg - 6) / 28, 0.35, 1.0);
-    } else if (emergencyBrake && Math.abs(nextSpeed) > 8.0 && this.kind !== 'escooter') {
+    } else if (
+      emergencyBrake &&
+      Math.abs(nextSpeed) > 8.0 &&
+      this.descriptor.capabilities.brakeLockupSkid
+    ) {
       // Heavy emergency brake lockup skid
       slip = clamp((Math.abs(nextSpeed) - 8.0) / 16.0, 0.25, 0.85);
     } else if (
@@ -1438,7 +1336,7 @@ export class VehicleActor {
     if (this.effectsLayer) {
       if (this.slipIntensity >= 0.16 && Math.abs(nextSpeed) > 2.2) {
         const rearAxleOffset = h.wheelbaseM * 0.48;
-        const halfTrack = this.kind === 'escooter' ? 0.05 : he[0] * 0.78;
+        const halfTrack = this.spec.rearHalfTrackM;
         const rearCenterX = prePos.x - newFwdX * rearAxleOffset;
         const rearCenterZ = prePos.z - newFwdZ * rearAxleOffset;
         const leftW: Vec3Tuple = [
@@ -1524,7 +1422,7 @@ export class VehicleActor {
     this.root.position.set(nextX, 0, 0);
     this.yaw = -input.steer * 0.08;
     this.root.rotation.set(0, this.yaw, 0);
-    this.rollPos = input.steer * (this.kind === 'escooter' ? -0.18 : 0.05);
+    this.rollPos = input.steer * this.spec.tunnelRollFactor;
     this.pitchPos = 0;
     this.heavePos = Math.sin(performance.now() * 0.012) * 0.015;
 
@@ -1538,7 +1436,7 @@ export class VehicleActor {
   }
 
   private updateVisualAnimations(dt: number, input: InputState): void {
-    const wheelRadius = this.kind === 'escooter' ? 0.26 : 0.36;
+    const wheelRadius = this.spec.wheelRadiusM;
     this.wheelSpin -= (this.forwardSpeed * dt) / wheelRadius;
     for (const w of this.wheels) {
       w.rotation.x = this.wheelSpin;
@@ -1811,7 +1709,10 @@ export class VehicleActor {
       isBraking: this.isBrakingState,
       throttleLoad: Number(this.throttleLoad.toFixed(2)),
       shiftKick: Number(this.shiftKickPulse.toFixed(2)),
-      suspensionCompression: Number(this.heavePos.toFixed(3)),
+      // Normalized 0..1 suspension travel (aligns M3 heave meters with M4 thump threshold!)
+      suspensionCompression: Number(
+        clamp(Math.abs(this.heavePos) / Math.max(0.05, this.handling.heaveMaxTravelM), 0, 1).toFixed(3)
+      ),
     };
   }
 

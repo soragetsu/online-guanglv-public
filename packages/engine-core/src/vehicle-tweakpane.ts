@@ -1,23 +1,13 @@
 import { Pane } from 'tweakpane';
 import type { VehicleKind } from '@guanglv/shared-protocol';
-import {
-  cloneHandlingProfile,
-  type VehicleHandlingProfile,
-} from './handling-profiles';
+import type { VehicleHandlingProfile } from './handling-profiles';
+import { cloneVehicleHandlingProfile, VehicleRegistry } from './vehicle-registry';
 
 export interface VehicleTweakpaneHost {
   getActiveVehicleKind: () => VehicleKind | null;
   getHandlingProfile: (kind: VehicleKind) => VehicleHandlingProfile | null;
   resetHandlingProfile: (kind: VehicleKind) => VehicleHandlingProfile | null;
 }
-
-const VEHICLE_LABELS: Record<VehicleKind, string> = {
-  escooter: '小电驴 (escooter)',
-  convertible: '敞篷跑车 (convertible)',
-  suv: '越野 SUV (suv)',
-  taxi: '出租车 (taxi)',
-  bus: '文旅接驳车 (bus)',
-};
 
 interface TweakpaneBindingLike {
   on(event: 'change', handler: (ev: { value: unknown }) => void): void;
@@ -88,7 +78,7 @@ export class VehicleTweakpaneController {
 
     const profile =
       this.host.getHandlingProfile(this.selectedKind) ??
-      cloneHandlingProfile(this.selectedKind);
+      cloneVehicleHandlingProfile(this.selectedKind);
 
     const container = document.createElement('div');
     container.id = 'guanglv-vehicle-tweakpane';
@@ -112,16 +102,14 @@ export class VehicleTweakpaneController {
     this.pane = pane;
 
     const selectorState = { kind: this.selectedKind };
+    const vehicleOptions: Record<string, VehicleKind> = {};
+    for (const def of VehicleRegistry.list()) {
+      vehicleOptions[`${def.descriptor.shortLabel} (${def.descriptor.kind})`] = def.descriptor.kind;
+    }
     pane
       .addBinding(selectorState, 'kind', {
         label: '当前车型',
-        options: {
-          [VEHICLE_LABELS.escooter]: 'escooter',
-          [VEHICLE_LABELS.convertible]: 'convertible',
-          [VEHICLE_LABELS.suv]: 'suv',
-          [VEHICLE_LABELS.taxi]: 'taxi',
-          [VEHICLE_LABELS.bus]: 'bus',
-        },
+        options: vehicleOptions,
       })
       .on('change', (ev) => {
         this.selectedKind = ev.value as VehicleKind;

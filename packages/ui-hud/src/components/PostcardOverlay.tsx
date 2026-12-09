@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { COSMETIC_CATALOG } from '@guanglv/shared-protocol';
+import { getCosmeticById, PHOTO_FILTER_CATALOG } from '@guanglv/shared-protocol';
 import {
   useHudStore,
   type PhotoFilterId,
@@ -22,18 +22,16 @@ const POSE_OPTIONS: Array<{ id: PhotoPoseId; label: string }> = [
   { id: 'cheer', label: '开心打卡' },
 ];
 
-const FILTER_OPTIONS: Array<{ id: PhotoFilterId; label: string; cosmeticId?: string; price?: number }> = [
-  { id: 'none', label: '原色' },
-  { id: 'qinglv-film', label: '青绿胶片' },
-  { id: 'warm-vintage', label: '暖金复古' },
-  { id: 'fresh-bright', label: '通透日系' },
-  ...COSMETIC_CATALOG.filter((c) => c.category === 'photo-filter').map((c) => ({
-    id: c.value as PhotoFilterId,
-    label: c.name,
-    cosmeticId: c.id,
-    price: c.priceCoins,
-  })),
-];
+const FILTER_OPTIONS: Array<{ id: PhotoFilterId; label: string; cosmeticId?: string; price?: number }> =
+  PHOTO_FILTER_CATALOG.map((f) => {
+    const cosmetic = f.unlockItemId ? getCosmeticById(f.unlockItemId) : undefined;
+    return {
+      id: f.id,
+      label: f.label,
+      cosmeticId: cosmetic?.id,
+      price: cosmetic?.priceCoins,
+    };
+  });
 
 const TIME_OPTIONS: Array<{ id: TimeOfDayId; label: string }> = [
   { id: 'day', label: '晴昼' },

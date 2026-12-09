@@ -71,11 +71,17 @@ export class CsmShadowManager {
     });
     this.csm.fade = true;
 
-    // Name each cascade light clearly & tune normalBias per cascade to prevent shadow acne & peter-panning
+    // Name each cascade light clearly & tune normalBias per cascade to prevent shadow acne & peter-panning.
+    // Keep Cascade 0 (near hero field, 0..21m) at full shadowMapSize (2048 -> <= 2.3cm/px!),
+    // while mid/far cascades use 1024 to cut shadow-pass fillrate by 50% with zero near-field quality loss!
+    const distantMapSize = Math.min(1024, shadowMapSize);
     this.csm.lights.forEach((light, idx) => {
       light.name = `CSM_Cascade_${idx}`;
       light.color.setHex(options.sunColor);
       light.intensity = options.sunIntensity;
+      if (idx > 0) {
+        light.shadow.mapSize.set(distantMapSize, distantMapSize);
+      }
       light.shadow.bias = idx === 0 ? -0.00022 : idx === 1 ? -0.00042 : -0.00075;
       light.shadow.normalBias = idx === 0 ? 0.022 : idx === 1 ? 0.05 : 0.11;
       light.shadow.radius = idx === 0 ? 2.2 : 1.8;
@@ -126,15 +132,20 @@ export class CsmShadowManager {
     });
   }
 
-  public bindScene(scene: THREE.Scene): void {
+  public bindObject(root: THREE.Object3D): void {
     if (this.disposed) return;
-    scene.traverse((obj) => {
+    root.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
+      if (obj.userData?.skipCsm) return;
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
       for (const m of mats) {
         if (m) this.bindMaterial(m);
       }
     });
+  }
+
+  public bindScene(scene: THREE.Scene): void {
+    this.bindObject(scene);
   }
 
   public setSun(position: [number, number, number], colorHex: number, intensity: number): void {

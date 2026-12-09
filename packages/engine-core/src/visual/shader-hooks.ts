@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { WetShoreLine } from '@guanglv/shared-protocol';
 
 export interface GlobalVisualUniforms {
   uTime: { value: number };
@@ -15,6 +16,10 @@ export interface GlobalVisualUniforms {
   uWarmLift: { value: THREE.Color };
   uSunsetFactor: { value: number };
   uWindStrength: { value: number };
+  /** World-declared grass wet shoreline X coordinates (1e6 = disabled). */
+  uWetShoreGrassX: { value: THREE.Vector2 };
+  /** World-declared wood boardwalk wet shoreline X coordinate (1e6 = disabled). */
+  uWetShoreWoodX: { value: number };
 }
 
 /**
@@ -36,7 +41,36 @@ export const GLOBAL_VISUAL_UNIFORMS: GlobalVisualUniforms = {
   uWarmLift: { value: new THREE.Color(0xfff1d6) },
   uSunsetFactor: { value: 0.15 },
   uWindStrength: { value: 1.0 },
+  uWetShoreGrassX: { value: new THREE.Vector2(1e6, 1e6) },
+  uWetShoreWoodX: { value: 1e6 },
 };
+
+/**
+ * Updates global shoreline wetness shader uniforms from the active world's `getWetShoreLines()`.
+ * Pass an empty list (default for new worlds) to disable shoreline darkening completely.
+ */
+export function setWorldWetShoreLines(lines?: readonly WetShoreLine[]): void {
+  const grassX: number[] = [];
+  let woodX = 1e6;
+  if (lines) {
+    for (const line of lines) {
+      if (line.axis !== 'x') continue;
+      if (line.target === 'wood') {
+        woodX = line.coord;
+      } else if (line.target === 'both') {
+        if (grassX.length < 2) grassX.push(line.coord);
+        woodX = line.coord;
+      } else {
+        if (grassX.length < 2) grassX.push(line.coord);
+      }
+    }
+  }
+  GLOBAL_VISUAL_UNIFORMS.uWetShoreGrassX.value.set(
+    grassX[0] ?? 1e6,
+    grassX[1] ?? grassX[0] ?? 1e6
+  );
+  GLOBAL_VISUAL_UNIFORMS.uWetShoreWoodX.value = woodX;
+}
 
 export type MaterialShaderHookFn = (
   shader: THREE.WebGLProgramParametersWithUniforms,
@@ -119,4 +153,29 @@ export function hasMaterialShaderHook(material: THREE.Material, hookId: string):
 export function hasAnyMaterialShaderHook(material: THREE.Material): boolean {
   const reg = REGISTRY_MAP.get(material);
   return Boolean(reg && reg.hooks.size > 0);
+}
+
+/**
+ * Safely clones a Three.js material that may already have CSM defines and Stylized PBR shader hooks:
+ * 1. Strips dangling `USE_CSM` / `CSM_CASCADES` / `CSM_FADE` defines copied by `Material.clone()`
+ *    (without stripping them, a cloned material lacks `CSM_cascades` uniforms & renders black/shadowless!).
+ * 2. Re-attaches all non-CSM shader hooks (e.g. Stylized PBR + Height Fog) from the source material.
+ * Call `styleUnifier.registerDynamicSubtree(root)` afterwards to re-bind active CSM shadows!
+ */
+export function cloneMaterialSafely<T extends THREE.Material>(source: T): T {
+  const cloned = source.clone() as T;
+  if (cloned.defines) {
+    delete cloned.defines.USE_CSM;
+    delete cloned.defines.CSM_CASCADES;
+    delete cloned.defines.CSM_FADE;
+  }
+  const srcReg = REGISTRY_MAP.get(source);
+  if (srcReg) {
+    for (const [hookId, fn] of srcReg.hooks.entries()) {
+      if (hookId === 'csm') continue;
+      attachMaterialShaderHook(cloned, hookId, fn);
+    }
+  }
+  cloned.needsUpdate = true;
+  return cloned;
 }

@@ -57,7 +57,7 @@ class SvFilter {
 class GuanglvVehicleEngineProcessor extends AudioWorkletProcessor {
   static get parameterDescriptors() {
     return [
-      { name: 'kind', defaultValue: 1, minValue: 0, maxValue: 4, automationRate: 'k-rate' },
+      { name: 'kind', defaultValue: 1, minValue: 0, maxValue: 16, automationRate: 'k-rate' },
       { name: 'rpm', defaultValue: 900, minValue: 0, maxValue: 9500, automationRate: 'a-rate' },
       { name: 'throttle', defaultValue: 0, minValue: 0, maxValue: 1, automationRate: 'a-rate' },
       { name: 'boost', defaultValue: 0, minValue: 0, maxValue: 1, automationRate: 'k-rate' },

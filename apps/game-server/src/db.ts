@@ -4,9 +4,11 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import {
   DEFAULT_AVATAR_CONFIG,
+  ECONOMY_RULES,
   FREE_COSMETIC_IDS,
   generateRandomNickname,
   getCosmeticById,
+  getFishSpeciesById,
   getOutfitColors,
   getPassportLandmark,
   getVoucherTemplate,
@@ -30,7 +32,7 @@ import {
   type VoucherTicket,
 } from '@guanglv/shared-protocol';
 
-const STARTER_COINS = 100;
+const STARTER_COINS = ECONOMY_RULES.initialCoins;
 
 interface UserRow {
   user_id: string;
@@ -766,7 +768,7 @@ export class GameDatabase {
     const cleanGameId = req.gameId.trim().slice(0, 64);
     const cleanTitle = req.gameTitle.trim().slice(0, 64) || cleanGameId;
     const score = Math.max(0, Math.round(req.score));
-    const safeReward = Math.max(0, Math.min(200, Math.round(req.rewardCoins)));
+    const safeReward = ECONOMY_RULES.clampMiniGameReward(req.rewardCoins);
     const now = Date.now();
 
     return this.runInTransaction(() => {
@@ -787,7 +789,7 @@ export class GameDatabase {
       const bestScore = Math.max(prev?.best_score ?? 0, score);
       const nextPlayCount = (prev?.play_count ?? 0) + 1;
 
-      const bonusCoins = !prev && score > 0 ? 20 : 0;
+      const bonusCoins = !prev && score > 0 ? ECONOMY_RULES.minigameFirstPlayBonus : 0;
       const deltaCoins = safeReward + bonusCoins;
       const nextTotalForGame = (prev?.total_coins_earned ?? 0) + deltaCoins;
 
@@ -855,10 +857,18 @@ export class GameDatabase {
 
   public recordFishCatch(userId: string, req: FishCatchRequest): FishCatchResponse {
     const cleanSpeciesId = req.speciesId.trim().slice(0, 64);
-    const cleanName = req.speciesName.trim().slice(0, 64) || cleanSpeciesId;
+    // Server-authoritative catalog lookup prevents client-side reward/voucher spoofing!
+    const catalogFish = getFishSpeciesById(cleanSpeciesId);
+    const cleanName = catalogFish?.name ?? (req.speciesName.trim().slice(0, 64) || cleanSpeciesId);
+    const safeRarity = catalogFish?.rarity ?? req.rarity;
     const weightKg = Number(Math.max(0.05, Math.min(99, req.weightKg)).toFixed(2));
     const lengthCm = Number(Math.max(5, Math.min(300, req.lengthCm)).toFixed(1));
-    const safeReward = Math.max(5, Math.min(250, Math.round(req.rewardCoins)));
+    const safeReward = catalogFish
+      ? catalogFish.rewardCoins
+      : Math.max(5, ECONOMY_RULES.clampFishReward(req.rewardCoins));
+    const safeBonusVoucherTpl = catalogFish
+      ? catalogFish.bonusVoucherTemplateId
+      : req.bonusVoucherTemplateId;
     const now = Date.now();
 
     return this.runInTransaction(() => {
@@ -897,7 +907,7 @@ export class GameDatabase {
           userId,
           cleanSpeciesId,
           cleanName,
-          req.rarity,
+          safeRarity,
           nextCount,
           maxWeightKg,
           maxLengthCm,
@@ -905,7 +915,7 @@ export class GameDatabase {
           now
         );
 
-      const newSpeciesBonus = isNewSpecies ? 25 : 0;
+      const newSpeciesBonus = isNewSpecies ? ECONOMY_RULES.fishNewSpeciesBonus : 0;
       const deltaCoins = safeReward + newSpeciesBonus;
       const nextBalance = user.coins + deltaCoins;
       const nextTotalEarned = user.total_earned_coins + deltaCoins;
@@ -939,7 +949,7 @@ export class GameDatabase {
         .get(userId, 'yongjiang-fishing') as unknown as
         | { best_score: number; play_count: number; total_coins_earned: number }
         | undefined;
-      const fishScore = Math.round(weightKg * 100 + deltaCoins * 2);
+      const fishScore = ECONOMY_RULES.computeFishScore(weightKg, deltaCoins);
       this.db
         .prepare(
           `INSERT INTO minigame_scores (user_id, game_id, best_score, play_count, total_coins_earned, last_played_at)
@@ -958,10 +968,10 @@ export class GameDatabase {
           now
         );
 
-      // Optional complimentary voucher for cultural-tourism treasure bottle (first time!)
+      // Optional complimentary voucher for cultural-tourism treasure bottle (server-authoritative!)
       let bonusVoucher: VoucherTicket | undefined;
-      if (req.bonusVoucherTemplateId && isNewSpecies) {
-        const tpl = getVoucherTemplate(req.bonusVoucherTemplateId);
+      if (safeBonusVoucherTpl && isNewSpecies) {
+        const tpl = getVoucherTemplate(safeBonusVoucherTpl);
         if (tpl) {
           const voucherId = `v_${crypto.randomBytes(6).toString('hex')}`;
           const code = makeCode();
@@ -1001,7 +1011,7 @@ export class GameDatabase {
       const dexEntry: FishingDexEntry = {
         speciesId: cleanSpeciesId,
         speciesName: cleanName,
-        rarity: req.rarity,
+        rarity: safeRarity,
         catchCount: nextCount,
         maxWeightKg,
         maxLengthCm,

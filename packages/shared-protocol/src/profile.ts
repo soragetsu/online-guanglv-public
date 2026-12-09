@@ -34,6 +34,69 @@ export type UnlockableFilterId =
   | 'yongjiang-sunset-film'
   | 'guilin-mist';
 
+export type PhotoFilterId =
+  | 'none'
+  | 'qinglv-film'
+  | 'warm-vintage'
+  | 'fresh-bright'
+  | UnlockableFilterId;
+
+export interface PhotoFilterDef {
+  id: PhotoFilterId;
+  label: string;
+  cssFilter: string;
+  unlockItemId?: string;
+}
+
+/**
+ * Single Source of Truth for all postcard/camera photo filters (free + unlockable).
+ * Consumed by `ui-hud/store.ts`, `postcard-composer.ts`, and `PostcardOverlay.tsx`.
+ */
+export const PHOTO_FILTER_CATALOG: readonly PhotoFilterDef[] = [
+  { id: 'none', label: '原片', cssFilter: 'none' },
+  {
+    id: 'qinglv-film',
+    label: '青绿胶片',
+    cssFilter: 'contrast(1.06) saturate(1.18) hue-rotate(-5deg)',
+  },
+  {
+    id: 'warm-vintage',
+    label: '骑楼暖调',
+    cssFilter: 'sepia(0.18) saturate(1.12) brightness(1.03) contrast(1.04)',
+  },
+  {
+    id: 'fresh-bright',
+    label: '明媚邕城',
+    cssFilter: 'brightness(1.07) contrast(1.04) saturate(1.2)',
+  },
+  {
+    id: 'ink-qinglv',
+    label: '水墨青绿画卷',
+    cssFilter: 'contrast(1.18) saturate(0.82) hue-rotate(-14deg) brightness(1.02)',
+    unlockItemId: 'photo-filter:ink-qinglv',
+  },
+  {
+    id: 'yongjiang-sunset-film',
+    label: '邕江晚霞映画',
+    cssFilter: 'sepia(0.28) saturate(1.42) contrast(1.08) hue-rotate(-8deg)',
+    unlockItemId: 'photo-filter:yongjiang-sunset-film',
+  },
+  {
+    id: 'guilin-mist',
+    label: '桂林烟雨胶片',
+    cssFilter: 'brightness(1.08) contrast(0.92) saturate(0.76) hue-rotate(8deg)',
+    unlockItemId: 'photo-filter:guilin-mist',
+  },
+];
+
+export function getPhotoFilterById(id: PhotoFilterId | string): PhotoFilterDef {
+  return PHOTO_FILTER_CATALOG.find((f) => f.id === id) ?? PHOTO_FILTER_CATALOG[0];
+}
+
+export function getPhotoFilterCss(id: PhotoFilterId | string): string {
+  return getPhotoFilterById(id).cssFilter;
+}
+
 export interface AvatarConfig {
   gender: AvatarGender;
   outfitId: OutfitPresetId;

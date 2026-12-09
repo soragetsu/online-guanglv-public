@@ -6,6 +6,7 @@ declare module 'n8ao' {
     aoSamples: number;
     denoiseSamples: number;
     denoiseRadius: number;
+    denoiseIterations: number;
     aoRadius: number;
     distanceFalloff: number;
     intensity: number;

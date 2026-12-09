@@ -3,7 +3,6 @@ import { GuanglvEngine, type FishingHookedTarget } from '@guanglv/engine-core';
 import {
   ALL_MINI_GAME_MANIFESTS,
   BAGUI_FISH_CATALOG,
-  HUB_MINIGAME_FALLBACK_SLOTS,
   M5_SPDX_AUDIT_LIST,
   getMiniGamePlugin,
   miniGameSfx,
@@ -13,8 +12,10 @@ import {
   type MiniGameSlotId,
 } from '@guanglv/mini-games';
 import {
-  PASSPORT_TOTAL_COUNT,
   QUICK_EMOTES,
+  VEHICLE_KINDS,
+  getLandmarkById,
+  getPassportTotalCount,
   type AvatarConfig,
   type QuickEmoteId,
   type UnlockableFilterId,
@@ -96,10 +97,32 @@ export const App: React.FC = () => {
     (pierId = 'north', payload?: Record<string, unknown>) => {
       const eng = engineRef.current;
       if (!eng) return;
+      const currentWorldId = useHudStore.getState().currentWorld?.id ?? DEFAULT_WORLD_ID;
+      const landmarkId =
+        typeof payload?.landmarkId === 'string'
+          ? payload.landmarkId
+          : pierId === 'south'
+            ? 'yongjiang-pier-south'
+            : 'yongjiang-pier-north';
+      const landmark = getLandmarkById(landmarkId);
+      const targetWorldId = landmark?.worldId ?? 'world-hub-port';
+      if (currentWorldId !== targetWorldId) {
+        showToast('邕江木码头位于「广旅总部活力城」，正在为您开启返程隧道…');
+        eng.setModalOpen(false);
+        useHudStore.getState().setMiniGameHubOpen(false);
+        eng.travelTo(targetWorldId);
+        return;
+      }
+
       const isSouth = pierId === 'south';
-      const standPos: [number, number, number] = isSouth ? [-156.2, 0.14, 102] : [-156.2, 0.14, 34];
+      const payloadStand = Array.isArray(payload?.standPos)
+        ? (payload.standPos as [number, number, number])
+        : null;
+      const standPos: [number, number, number] =
+        payloadStand ?? (isSouth ? [-156.2, 0.14, 102] : [-156.2, 0.14, 34]);
       const waterY = typeof payload?.waterY === 'number' ? payload.waterY : -0.58;
       const castDirX = typeof payload?.castDirX === 'number' ? payload.castDirX : -1;
+      const castYaw = typeof payload?.castYaw === 'number' ? payload.castYaw : undefined;
       const pierLabel = isSouth ? '邕江南木码头' : '邕江北木码头';
 
       useHudStore.getState().setMiniGameHubOpen(false);
@@ -112,6 +135,7 @@ export const App: React.FC = () => {
         standPos,
         waterY,
         castDirX,
+        castYaw,
         rollTarget: (): FishingHookedTarget => {
           const rolled = rollBaguiFishSpecies(0.15);
           return {
@@ -277,9 +301,6 @@ export const App: React.FC = () => {
       callbacks: {
         onWorldChanged: (meta) => {
           useHudStore.getState().setCurrentWorld(meta);
-          if (meta.id === 'world-hub-port') {
-            engineRef.current?.ensureInteractables(HUB_MINIGAME_FALLBACK_SLOTS);
-          }
           mp.switchWorld(meta.id, engineRef.current?.getLocalPosePacket());
         },
         onTransitionChange: (state) => {
@@ -338,19 +359,20 @@ export const App: React.FC = () => {
             .then((res) => {
               useHudStore.getState().setEconomy(res.economy);
               const total = res.economy.stamps.length;
+              const catalogTotal = Math.max(getPassportTotalCount(), total);
               if (res.granted) {
                 engine.audio.playStampCeremony();
                 flashCoinPopup(res.deltaCoins, interactable.sublabel ?? interactable.label);
                 showToast(
                   stampId
-                    ? `已点亮「${interactable.sublabel ?? interactable.label}」（${total}/${PASSPORT_TOTAL_COUNT}）· 广旅币 +${res.deltaCoins}！`
+                    ? `已点亮「${interactable.sublabel ?? interactable.label}」（${total}/${catalogTotal}）· 广旅币 +${res.deltaCoins}！`
                     : `${res.message}！`
                 );
               } else {
                 engine.audio.playUiConfirm();
                 showToast(
                   stampId
-                    ? `「${interactable.sublabel ?? interactable.label}」已打卡（当前护照 ${total}/${PASSPORT_TOTAL_COUNT}）`
+                    ? `「${interactable.sublabel ?? interactable.label}」已打卡（当前护照 ${total}/${catalogTotal}）`
                     : res.message
                 );
               }
@@ -579,7 +601,16 @@ export const App: React.FC = () => {
 
   const handleTogglePhotoMode = useCallback(() => {
     const state = useHudStore.getState();
-    if (state.exhibitionOpen || state.onboardingOpen || state.wardrobeOpen || state.walletOpen || state.transition.active) {
+    if (
+      state.exhibitionOpen ||
+      state.onboardingOpen ||
+      state.wardrobeOpen ||
+      state.walletOpen ||
+      state.miniGameHubOpen ||
+      state.activeMiniGame ||
+      state.fishing.active ||
+      state.transition.active
+    ) {
       return;
     }
     const nextPhoto = !state.photoMode;
@@ -587,6 +618,10 @@ export const App: React.FC = () => {
     else engineRef.current?.exitPhotoMode();
     engineRef.current?.audio.playUiConfirm();
     state.setPhotoMode(nextPhoto);
+  }, []);
+
+  const handleToggleSeat = useCallback(() => {
+    engineRef.current?.toggleSeatAction();
   }, []);
 
   const handleChangePhotoPose = useCallback((pose: PhotoPoseId) => {
@@ -773,13 +808,20 @@ export const App: React.FC = () => {
         flashCoinPopup(res.deltaCoins, plugin?.manifest.title ?? '广旅小游戏');
       }
       showToast(res.message);
+      return { deltaCoins: res.deltaCoins, message: res.message };
     },
     [flashCoinPopup, showToast]
   );
 
   const handleTeleportToLandmark = useCallback(
-    (coords: [number, number, number], yaw: number, label: string) => {
+    (coords: [number, number, number], yaw: number, label: string, targetWorldId?: string) => {
+      const currentWorldId = useHudStore.getState().currentWorld?.id ?? DEFAULT_WORLD_ID;
       engineRef.current?.setModalOpen(false);
+      if (targetWorldId && targetWorldId !== currentWorldId) {
+        showToast(`「${label}」位于另一片世界，正在为您开启高速隧道前往…`);
+        engineRef.current?.travelTo(targetWorldId);
+        return;
+      }
       engineRef.current?.teleportOnFoot(coords, yaw);
       engineRef.current?.audio.playUiConfirm();
       showToast(`已传送至「${label}」，走近按 [F] 即可开玩！`);
@@ -796,12 +838,13 @@ export const App: React.FC = () => {
       if (bridge) {
         const updated = await bridge.updateProfile({ avatar: nextAvatar });
         useHudStore.getState().setProfile(updated);
+        mpRef.current?.syncProfile(updated.nickname, updated.avatar);
       }
       engineRef.current?.audio.playStampCeremony();
       showToast(
         paintId === 'default'
           ? '已恢复全城载具原厂经典漆！'
-          : '限定载具涂装已实装到全城 5 款车，快去驾驶广场看看吧！'
+          : `限定载具涂装已实装到全城 ${VEHICLE_KINDS.length} 款车，快去驾驶广场看看吧！`
       );
     },
     [showToast]
@@ -913,6 +956,7 @@ export const App: React.FC = () => {
         onStickChange={handleStickChange}
         onActionChange={handleActionChange}
         onToggleInteract={handleToggleInteract}
+        onToggleSeat={handleToggleSeat}
         onResetVehicle={handleResetVehicle}
         onToggleMute={handleToggleMute}
         onToggleBgmMute={handleToggleBgmMute}

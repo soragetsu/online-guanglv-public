@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<title>《网上广旅》v0.6 视觉双盲 A/B 独立评测包</title>
+<style>
+  body { font-family: "Microsoft YaHei", sans-serif; background:#0b1f24; color:#eef7f5; margin:0; padding:24px; }
+  h1 { margin:0 0 8px; font-size:22px; }
+  .sub { color:#94b8b2; font-size:13px; margin-bottom:20px; }
+  .card { background:#112c33; border:1px solid rgba(94,234,212,.2); border-radius:16px; padding:16px; margin-bottom:18px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:10px; }
+  .slot { background:#09191d; border-radius:12px; padding:8px; text-align:center; border:2px solid transparent; cursor:pointer; }
+  .slot.selected { border-color:#2dd4bf; background:#0f3a3d; }
+  .slot img { width:100%; border-radius:8px; display:block; }
+  .tag { display:inline-block; margin-top:8px; padding:3px 12px; border-radius:999px; background:#1e4249; font-weight:700; font-size:13px; }
+  .plastic { margin-top:10px; font-size:13px; color:#cbd5e1; }
+  button.primary { background:#14b8a6; color:#042f2e; border:0; border-radius:999px; padding:10px 24px; font-weight:900; font-size:15px; cursor:pointer; }
+  pre { background:#061215; padding:12px; border-radius:10px; overflow:auto; font-size:12px; }
+</style>
+</head>
+<body>
+  <h1>《网上广旅》v0.6 视觉双盲 A/B 独立评测（匿名随机左右排布）</h1>
+  <div class="sub">请 5–10 位外部体验者独立打开本页，逐组选出“画质更高级、更像精品文旅大作、无廉价塑料感”的一侧，完成后点击「揭盲并导出结果」。</div>
+  <div id="root"></div>
+  <button class="primary" id="revealBtn">揭盲并导出本次 JSON 评测结果</button>
+  <pre id="out" style="display:none"></pre>
+<script>
+const PAIRS = [{"id": "cam01-hero-hq-plaza", "title": "英雄机位① 总部广场正望广旅大楼", "orig": "images/case1_orig.png", "rc": "images/case1_rc.png"}, {"id": "cam02-hero-qilou-street", "title": "英雄机位② 三街两巷骑楼老友粉街角", "orig": "images/case2_orig.png", "rc": "images/case2_rc.png"}, {"id": "cam03-hero-yongjiang-sunset", "title": "英雄机位③ 邕江日落木码头与观景桥", "orig": "images/case3_orig.png", "rc": "images/case3_rc.png"}, {"id": "cam04-overview-westbank-void", "title": "全景机位④ 邕江西岸露营与试驾场俯瞰", "orig": "images/case4_orig.png", "rc": "images/case4_rc.png"}, {"id": "cam05-overview-hq-west-green", "title": "全景机位⑤ 总部西侧八桂文旅园俯瞰", "orig": "images/case5_orig.png", "rc": "images/case5_rc.png"}, {"id": "cam06-road-showroom-closeup", "title": "近景机位⑥ 试驾广场车漆/阴影/招牌近景", "orig": "images/case6_orig.png", "rc": "images/case6_rc.png"}];
+const state = PAIRS.map((p) => {
+  const rcOnLeft = Math.random() < 0.5;
+  return {
+    ...p,
+    leftKey: rcOnLeft ? 'rc' : 'orig',
+    rightKey: rcOnLeft ? 'orig' : 'rc',
+    leftImg: rcOnLeft ? p.rc : p.orig,
+    rightImg: rcOnLeft ? p.orig : p.rc,
+    picked: null,
+    plasticSide: 'none',
+  };
+});
+const root = document.getElementById('root');
+function render() {
+  root.innerHTML = '';
+  state.forEach((item, i) => {
+    const div = document.createElement('div');
+    div.className = 'card';
+    div.innerHTML = `
+      <div><strong>第 ${i+1} 组</strong> · ${item.title}</div>
+      <div class="grid">
+        <div class="slot ${item.picked==='left'?'selected':''}" data-i="${i}" data-side="left">
+          <img src="${item.leftImg}" alt="方案 A"/>
+          <span class="tag">选择方案 A</span>
+        </div>
+        <div class="slot ${item.picked==='right'?'selected':''}" data-i="${i}" data-side="right">
+          <img src="${item.rightImg}" alt="方案 B"/>
+          <span class="tag">选择方案 B</span>
+        </div>
+      </div>
+      <div class="plastic">
+        你选中的胜出方案是否仍有“廉价塑料/乐高积木感”？
+        <label><input type="radio" name="p${i}" value="none" ${item.plasticSide==='none'?'checked':''}/> 无塑料感</label>
+        <label style="margin-left:12px"><input type="radio" name="p${i}" value="yes" ${item.plasticSide==='yes'?'checked':''}/> 仍有塑料感</label>
+      </div>
+    `;
+    div.querySelectorAll('.slot').forEach(el => {
+      el.onclick = () => { state[i].picked = el.dataset.side; render(); };
+    });
+    div.querySelectorAll('input[type=radio]').forEach(el => {
+      el.onchange = () => { state[i].plasticSide = el.value; };
+    });
+    root.appendChild(div);
+  });
+}
+render();
+document.getElementById('revealBtn').onclick = () => {
+  const answered = state.filter(s => s.picked);
+  if (answered.length < state.length) { alert('请先完成全部 6 组选择！'); return; }
+  let rcWins = 0;
+  let rcPlasticComplaints = 0;
+  const details = state.map(s => {
+    const winner = s.picked === 'left' ? s.leftKey : s.rightKey;
+    if (winner === 'rc') {
+      rcWins++;
+      if (s.plasticSide === 'yes') rcPlasticComplaints++;
+    }
+    return { id: s.id, winner, plasticFeedbackOnWinner: s.plasticSide };
+  });
+  const summary = {
+    evaluatedAt: new Date().toISOString(),
+    totalCases: state.length,
+    v06RcWins: rcWins,
+    v06RcWinRatePct: Math.round((rcWins / state.length) * 100),
+    v06RcPlasticComplaints: rcPlasticComplaints,
+    details,
+  };
+  const out = document.getElementById('out');
+  out.style.display = 'block';
+  out.textContent = JSON.stringify(summary, null, 2);
+};
+</script>
+</body>
+</html>

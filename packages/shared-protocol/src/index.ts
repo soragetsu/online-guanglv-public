@@ -1,3 +1,5 @@
+export * from './vehicle';
+export * from './landmark';
 export * from './world';
 export * from './input';
 export * from './transition';

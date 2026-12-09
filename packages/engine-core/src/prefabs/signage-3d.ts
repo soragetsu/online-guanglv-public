@@ -446,11 +446,11 @@ export function createArchitecturalSignTexture(
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#f8fafc';
     ctx.font = '800 88px "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif';
-    ctx.fillText(title, 82, 126);
+    ctx.fillText(title, 82, 126, w - 130);
 
     ctx.fillStyle = '#b9e6df';
     ctx.font = '500 38px "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif';
-    ctx.fillText(subtitle, 84, 224);
+    ctx.fillText(subtitle, 84, 224, w - 130);
   }
 
   const tex = new THREE.CanvasTexture(c);

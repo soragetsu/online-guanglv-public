@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { StyleUnifier } from './style-unifier';
 
 export type FishingPhase =
   | 'inactive'
@@ -55,8 +56,10 @@ export interface FishingStartOptions {
   standPos: [number, number, number];
   /** Water surface elevation (Yongjiang River = -0.58) */
   waterY: number;
-  /** Cast direction along X (-1 casts West into Yongjiang main channel) */
-  castDirX: number;
+  /** Legacy cast direction along X (-1 casts West). Prefer `castYaw` for arbitrary pier orientation. */
+  castDirX?: number;
+  /** World facing yaw in radians (Three.js convention: 0 = -Z, PI/2 = -X, -PI/2 = +X, PI = +Z). */
+  castYaw?: number;
   /** Provider called when a fish bites */
   rollTarget: () => FishingHookedTarget;
   /** Callbacks for SFX and catch persistence */
@@ -115,7 +118,11 @@ export class YongjiangFishingController {
   private phase: FishingPhase = 'inactive';
   private standPos = new THREE.Vector3(-156.2, 0.14, 34);
   private waterY = -0.58;
-  private castDirX = -1;
+  private castYaw = Math.PI * 0.5;
+  private castFwdX = -1;
+  private castFwdZ = 0;
+  private castLeftX = 0;
+  private castLeftZ = 1;
 
   // Cast & Bite state
   private chargePower = 0;
@@ -165,11 +172,16 @@ export class YongjiangFishingController {
   public getStandPose(): { position: [number, number, number]; yaw: number } {
     return {
       position: [this.standPos.x, this.standPos.y, this.standPos.z],
-      yaw: this.castDirX < 0 ? Math.PI * 0.5 : -Math.PI * 0.5,
+      yaw: this.castYaw,
     };
   }
 
-  public start(scene: THREE.Scene, camera: THREE.PerspectiveCamera, options: FishingStartOptions): void {
+  public start(
+    scene: THREE.Scene,
+    camera: THREE.PerspectiveCamera,
+    options: FishingStartOptions,
+    styleUnifier?: StyleUnifier
+  ): void {
     this.stop();
     this.scene = scene;
     this.opts = options;
@@ -177,17 +189,30 @@ export class YongjiangFishingController {
     this.phase = 'ready';
     this.standPos.set(options.standPos[0], options.standPos[1], options.standPos[2]);
     this.waterY = options.waterY;
-    this.castDirX = options.castDirX;
+    const legacyDirX = options.castDirX ?? -1;
+    this.castYaw =
+      options.castYaw ?? (legacyDirX < 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
+    this.castFwdX = -Math.sin(this.castYaw);
+    this.castFwdZ = -Math.cos(this.castYaw);
+    this.castLeftX = -Math.cos(this.castYaw);
+    this.castLeftZ = Math.sin(this.castYaw);
     this.chargePower = 0;
     this.chargeDir = 1;
     this.hookedTarget = null;
     this.reelHeld = false;
     this.sessionCatches = 0;
     this.camPos.copy(camera.position);
-    this.camLook.set(this.standPos.x + this.castDirX * 14, this.waterY + 0.5, this.standPos.z);
+    this.camLook.set(
+      this.standPos.x + this.castFwdX * 14,
+      this.waterY + 0.5,
+      this.standPos.z + this.castFwdZ * 14
+    );
     this.camSeeded = true;
 
     this.build3DRig(scene);
+    if (this.root && styleUnifier) {
+      styleUnifier.registerDynamicSubtree(this.root);
+    }
     this.emitSnapshot(true);
   }
 
@@ -240,8 +265,12 @@ export class YongjiangFishingController {
     const dist = 7.5 + this.chargePower * 15.5; // 7.5m .. 23m into Yongjiang river
     this.castDistanceM = Number(dist.toFixed(1));
     this.castStart.copy(this.rodTipWorld);
-    const zJitter = (Math.random() - 0.5) * 2.4;
-    this.castTarget.set(this.standPos.x + this.castDirX * dist, this.waterY + 0.04, this.standPos.z + zJitter);
+    const sideJitter = (Math.random() - 0.5) * 2.4;
+    this.castTarget.set(
+      this.standPos.x + this.castFwdX * dist + this.castLeftX * sideJitter,
+      this.waterY + 0.04,
+      this.standPos.z + this.castFwdZ * dist + this.castLeftZ * sideJitter
+    );
     this.castElapsed = 0;
     this.castDuration = 0.55 + this.chargePower * 0.32;
     this.phase = 'casting';
@@ -394,9 +423,10 @@ export class YongjiangFishingController {
       if (showObj) {
         const t = Math.min(1, this.phaseElapsed / 0.85);
         const startX = this.castTarget.x;
-        const endX = this.standPos.x + this.castDirX * 2.2;
+        const endX = this.standPos.x + this.castFwdX * 2.2;
+        const endZ = this.standPos.z + this.castFwdZ * 2.2;
         const x = THREE.MathUtils.lerp(startX, endX, t);
-        const z = THREE.MathUtils.lerp(this.castTarget.z, this.standPos.z, t);
+        const z = THREE.MathUtils.lerp(this.castTarget.z, endZ, t);
         const y =
           THREE.MathUtils.lerp(this.waterY, this.standPos.y + 1.35, t) +
           Math.sin(t * Math.PI) * 2.3;
@@ -478,11 +508,20 @@ export class YongjiangFishingController {
     // Move 3D bobber dynamically toward pier as capture progresses!
     const pullX = THREE.MathUtils.lerp(
       this.castTarget.x,
-      this.standPos.x + this.castDirX * 3.5,
+      this.standPos.x + this.castFwdX * 3.5,
       this.captureProgress * 0.78
     );
-    const swayZ = this.castTarget.z + Math.sin(this.phaseElapsed * (5 + target.difficulty * 4)) * (0.9 + this.fishPos * 0.8);
-    this.bobberPos.set(pullX, this.waterY - 0.04 + Math.sin(this.phaseElapsed * 18) * 0.05, swayZ);
+    const pullZ = THREE.MathUtils.lerp(
+      this.castTarget.z,
+      this.standPos.z + this.castFwdZ * 3.5,
+      this.captureProgress * 0.78
+    );
+    const swayLat = Math.sin(this.phaseElapsed * (5 + target.difficulty * 4)) * (0.9 + this.fishPos * 0.8);
+    this.bobberPos.set(
+      pullX + this.castLeftX * swayLat,
+      this.waterY - 0.04 + Math.sin(this.phaseElapsed * 18) * 0.05,
+      pullZ + this.castLeftZ * swayLat
+    );
 
     if (Math.random() < dt * 9) {
       this.spawnSplashBurst(this.bobberPos, 3, 0.7);
@@ -564,7 +603,7 @@ export class YongjiangFishingController {
 
     this.rodPivot.rotation.z = THREE.MathUtils.lerp(
       this.rodPivot.rotation.z,
-      this.castDirX < 0 ? targetPitch : -targetPitch,
+      targetPitch,
       Math.min(1, dt * 10)
     );
 
@@ -575,7 +614,7 @@ export class YongjiangFishingController {
     for (let i = 0; i < this.rodSegments.length; i++) {
       const seg = this.rodSegments[i];
       const frac = (i + 1) / this.rodSegments.length;
-      const curveAngle = bendStrength * frac * frac * (this.castDirX < 0 ? 1 : -1);
+      const curveAngle = bendStrength * frac * frac;
       seg.rotation.z = curveAngle;
       seg.position.set(tipLocalX, tipLocalY, 0);
       tipLocalX += -Math.sin(curveAngle) * segLen;
@@ -657,18 +696,22 @@ export class YongjiangFishingController {
 
   private updateCamera(dt: number, camera: THREE.PerspectiveCamera): void {
     const desiredPos = new THREE.Vector3(
-      this.standPos.x - this.castDirX * 3.8,
+      this.standPos.x - this.castFwdX * 3.8 + this.castLeftX * 3.4,
       this.standPos.y + 2.55,
-      this.standPos.z + 3.4
+      this.standPos.z - this.castFwdZ * 3.8 + this.castLeftZ * 3.4
     );
-    const focusX =
-      this.phase === 'waiting' || this.phase === 'biting' || this.phase === 'reeling'
-        ? THREE.MathUtils.lerp(this.standPos.x + this.castDirX * 10, this.bobberPos.x, 0.55)
-        : this.standPos.x + this.castDirX * 13;
+    const trackBobber =
+      this.phase === 'waiting' || this.phase === 'biting' || this.phase === 'reeling';
+    const focusX = trackBobber
+      ? THREE.MathUtils.lerp(this.standPos.x + this.castFwdX * 10, this.bobberPos.x, 0.55)
+      : this.standPos.x + this.castFwdX * 13;
+    const focusZ = trackBobber
+      ? THREE.MathUtils.lerp(this.standPos.z + this.castFwdZ * 10, this.bobberPos.z, 0.55)
+      : this.standPos.z + this.castFwdZ * 13;
     const desiredLook = new THREE.Vector3(
       focusX,
       this.phase === 'caught' ? this.standPos.y + 1.3 : this.waterY + 0.35,
-      this.phase === 'reeling' ? THREE.MathUtils.lerp(this.standPos.z, this.bobberPos.z, 0.4) : this.standPos.z
+      focusZ
     );
 
     if (!this.camSeeded) {
@@ -738,7 +781,12 @@ export class YongjiangFishingController {
 
     // 1. 5-Segment Carbon-Bamboo Fishing Rod mounted near player right hand
     const rodPivot = new THREE.Group();
-    rodPivot.position.set(this.standPos.x + this.castDirX * 0.32, this.standPos.y + 1.08, this.standPos.z + 0.28);
+    rodPivot.position.set(
+      this.standPos.x + this.castFwdX * 0.32 + this.castLeftX * 0.28,
+      this.standPos.y + 1.08,
+      this.standPos.z + this.castFwdZ * 0.32 + this.castLeftZ * 0.28
+    );
+    rodPivot.rotation.y = this.castYaw - Math.PI * 0.5;
     root.add(rodPivot);
     this.rodPivot = rodPivot;
 

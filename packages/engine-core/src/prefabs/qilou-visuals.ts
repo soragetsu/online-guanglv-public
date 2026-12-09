@@ -213,9 +213,10 @@ export function createLingnanQilouDetailLayer(styleUnifier: StyleUnifier): THREE
       });
       batcher.addBox(0.32, 0.14, segLen + 0.2, carvedTimberMat, [colX + outDir * 0.58, 4.46, zMid]);
 
-      // Sculpted column capitals + stone plinth collars at each column
+      // Sculpted column capitals + stone plinth collars at each column (aligned with M2 end-column 0.32m inset!)
       for (let k = 0; k <= blk.bayCount; k++) {
-        const pz = blk.zStart + k * BAY_SIZE;
+        const rawPz = blk.zStart + k * BAY_SIZE;
+        const pz = k === 0 ? rawPz + 0.32 : k === blk.bayCount ? rawPz - 0.32 : rawPz;
         batcher.addBox(0.86, 0.24, 0.86, moldedCorniceMat, [colX, 3.22, pz], { castShadow: true });
         batcher.addBox(0.76, 0.14, 0.76, carvedTimberMat, [colX, 3.06, pz]);
         // Vertical 2F pilaster strips giving classical Lingnan vertical facade rhythm

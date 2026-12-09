@@ -112,6 +112,8 @@ export class VehicleEffectsLayer {
     this.skidMesh.instanceMatrix.needsUpdate = true;
     if (this.skidMesh.instanceColor) this.skidMesh.instanceColor.needsUpdate = true;
 
+    this.smokeMesh.visible = false;
+    this.skidMesh.visible = false;
     this.root.add(this.smokeMesh);
     this.root.add(this.skidMesh);
   }
@@ -148,6 +150,8 @@ export class VehicleEffectsLayer {
     }
     this.smokeMesh.instanceMatrix.needsUpdate = true;
     this.skidMesh.instanceMatrix.needsUpdate = true;
+    this.smokeMesh.visible = false;
+    this.skidMesh.visible = false;
   }
 
   public getStats(): { activeSmoke: number; activeSkids: number } {
@@ -209,6 +213,7 @@ export class VehicleEffectsLayer {
       if (this.smokeMesh.instanceColor) {
         this.smokeMesh.instanceColor.needsUpdate = true;
       }
+      this.smokeMesh.visible = true;
     }
 
     // 2. Stamp continuous ground skidmarks from each rear wheel
@@ -257,12 +262,14 @@ export class VehicleEffectsLayer {
     if (skidDirty) {
       this.skidMesh.instanceMatrix.needsUpdate = true;
       if (this.skidMesh.instanceColor) this.skidMesh.instanceColor.needsUpdate = true;
+      this.skidMesh.visible = true;
     }
   }
 
   public update(dt: number): void {
     const clampedDt = Math.min(dt, 0.05);
     let dirty = false;
+    let remainingActive = 0;
 
     for (let i = 0; i < MAX_SMOKE_PARTICLES; i++) {
       const p = this.smokePool[i];
@@ -277,6 +284,7 @@ export class VehicleEffectsLayer {
         this.smokeMesh.setMatrixAt(i, this.dummy.matrix);
         continue;
       }
+      remainingActive++;
       const u = p.age / p.maxAge;
       const drag = Math.exp(-2.2 * clampedDt);
       p.vx *= drag;
@@ -301,6 +309,7 @@ export class VehicleEffectsLayer {
 
     if (dirty) {
       this.smokeMesh.instanceMatrix.needsUpdate = true;
+      this.smokeMesh.visible = remainingActive > 0;
     }
   }
 

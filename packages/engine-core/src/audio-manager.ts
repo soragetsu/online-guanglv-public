@@ -1,10 +1,29 @@
-import type { Vec3Tuple, VehicleKind } from '@guanglv/shared-protocol';
+import type { AcousticZoneDef, Vec3Tuple, VehicleKind } from '@guanglv/shared-protocol';
+import { resolveRoadSurface } from './handling-profiles';
 import {
   VehicleAudioEngine,
   type AudioSurfaceKind,
   type VehicleAudioDiagnostics,
   type VehicleAudioFrameState,
 } from './vehicle-audio';
+
+function evaluateAcousticZoneProximity(pos: Vec3Tuple, zone: AcousticZoneDef): number {
+  const [x, , z] = pos;
+  const falloff = Math.max(1, zone.falloffM ?? 45);
+  let dist = 0;
+  if (zone.shape === 'axis-x') {
+    dist = Math.max(0, Math.abs(x - zone.center[0]) - (zone.radiusM ?? 35));
+  } else if (zone.shape === 'box') {
+    const [hx, hz] = zone.halfExtents ?? [40, 40];
+    const dx = Math.max(0, Math.abs(x - zone.center[0]) - hx);
+    const dz = Math.max(0, Math.abs(z - zone.center[2]) - hz);
+    dist = Math.hypot(dx, dz);
+  } else {
+    dist = Math.max(0, Math.hypot(x - zone.center[0], z - zone.center[2]) - (zone.radiusM ?? 35));
+  }
+  const raw = Math.max(0, 1 - dist / falloff);
+  return Math.min(1, raw * (zone.intensity ?? 1.0));
+}
 
 export type FootstepSurface = 'stone' | 'asphalt' | 'grass';
 
@@ -89,6 +108,12 @@ export class AudioManager {
   private boatHornCooldownSec = 9.5;
   private lastQilouProx = 0;
   private lastRiverProx = 0;
+  private worldAcousticZones: readonly AcousticZoneDef[] = [];
+
+  public setWorldAcousticZones(zones: readonly AcousticZoneDef[]): void {
+    this.worldAcousticZones = zones;
+    this.vehicleAudio?.setWorldAcousticZones(zones);
+  }
 
   private stepAccumSec = 0;
   private muted = false;
@@ -176,6 +201,7 @@ export class AudioManager {
         this.noiseBuffer = this.createNoiseBuffer(this.ctx, 2.8);
         this.setupAmbientLayer(this.ctx);
         this.vehicleAudio = new VehicleAudioEngine(this.ctx, this.noiseBuffer, this.motorGain);
+        this.vehicleAudio.setWorldAcousticZones(this.worldAcousticZones);
         this.setupBgmLayer(this.ctx);
       }
 
@@ -504,9 +530,18 @@ export class AudioManager {
       this.windGain.gain.setTargetAtTime(targetWind, now, 0.18);
     }
 
-    // Zone A: Yongjiang Riverbank (x = -195, banks at -152..-238)
-    const distToRiver = Math.max(0, Math.abs(state.position[0] + 195) - 42);
-    const riverProx = state.inTunnel ? 0 : Math.max(0, 1 - distToRiver / 105);
+    // World-declared water/river/waterfall acoustic zones (0 when world declares none!)
+    let riverProx = 0;
+    let qilouProx = 0;
+    if (!state.inTunnel) {
+      for (const zone of this.worldAcousticZones) {
+        if (zone.kind === 'river' || zone.kind === 'waterfall') {
+          riverProx = Math.max(riverProx, evaluateAcousticZoneProximity(state.position, zone));
+        } else if (zone.kind === 'market') {
+          qilouProx = Math.max(qilouProx, evaluateAcousticZoneProximity(state.position, zone));
+        }
+      }
+    }
     this.lastRiverProx = riverProx;
     if (this.riverLowGain && this.riverHighGain) {
       const atten = state.isDriving ? 0.65 : 1.0;
@@ -515,7 +550,7 @@ export class AudioManager {
       this.riverHighGain.gain.setTargetAtTime(Math.max(0.0001, rSq * 0.11), now, 0.22);
     }
 
-    // Distant Yongjiang ferry horn when near river & outdoors
+    // Distant ferry horn when near water zone & outdoors
     if (!state.inTunnel && riverProx > 0.25 && Math.abs(state.vehicleSpeedMs) < 25) {
       this.boatHornCooldownSec -= clampedDt;
       if (this.boatHornCooldownSec <= 0) {
@@ -524,11 +559,7 @@ export class AudioManager {
       }
     }
 
-    // Zone B: Sanjie Liangxiang Qilou District (centered around x = 112, z = -34)
-    const dxQilou = Math.max(0, Math.abs(state.position[0] - 112) - 48);
-    const dzQilou = Math.max(0, Math.abs(state.position[2] + 34) - 62);
-    const distToQilou = Math.hypot(dxQilou, dzQilou);
-    const qilouProx = state.inTunnel ? 0 : Math.max(0, 1 - distToQilou / 65);
+    // World-declared market/arcade acoustic zone
     this.lastQilouProx = qilouProx;
     if (this.qilouChatterGain) {
       const atten = state.isDriving ? 0.42 : 1.0;
@@ -536,7 +567,7 @@ export class AudioManager {
       this.qilouChatterGain.gain.setTargetAtTime(Math.max(0.0001, targetChatter), now, 0.25);
     }
 
-    // Periodic Laoyoufen wok sizzle near Qilou food stalls
+    // Periodic market wok sizzle near declared market zones
     if (!state.inTunnel && qilouProx > 0.35 && Math.abs(state.vehicleSpeedMs) < 16) {
       this.wokCooldownSec -= clampedDt;
       if (this.wokCooldownSec <= 0) {
@@ -554,7 +585,7 @@ export class AudioManager {
       }
     }
 
-    // --- On-Foot Surface-Aware Footsteps ---
+    // --- On-Foot Surface-Aware Footsteps (shared world querySurface) ---
     if (!state.isDriving && !state.inTunnel && state.onFootGrounded && state.onFootSpeedMs > 0.8) {
       const interval = state.onFootSprinting ? 0.27 : 0.42;
       this.stepAccumSec += clampedDt;
@@ -569,18 +600,13 @@ export class AudioManager {
   }
 
   private detectSurface(pos: Vec3Tuple): FootstepSurface {
-    const [x, , z] = pos;
-    if (Math.abs(x) <= 68 && z >= -135 && z <= 54) return 'stone';
-    if (
-      Math.abs(z - 66) <= 11 ||
-      Math.abs(z + 148) <= 10 ||
-      Math.abs(x - 156) <= 9 ||
-      Math.abs(x) <= 10
-    ) {
+    const surface = resolveRoadSurface(pos, 0);
+    if (surface === 'grass' || surface === 'gravel' || surface === 'offroad-ramp') {
+      return 'grass';
+    }
+    if (surface === 'asphalt' || surface === 'speedbump') {
       return 'asphalt';
     }
-    if (x < -80 && x > -150) return 'grass';
-    if (x < -238) return 'grass';
     return 'stone';
   }
 

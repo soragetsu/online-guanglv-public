@@ -75,6 +75,8 @@ export function patchStylizedPbrMaterial(
     shader.uniforms.uGlvWarmLift = GLOBAL_VISUAL_UNIFORMS.uWarmLift;
     shader.uniforms.uGlvSunsetFactor = GLOBAL_VISUAL_UNIFORMS.uSunsetFactor;
     shader.uniforms.uGlvWindStrength = GLOBAL_VISUAL_UNIFORMS.uWindStrength;
+    shader.uniforms.uGlvWetShoreGrassX = GLOBAL_VISUAL_UNIFORMS.uWetShoreGrassX;
+    shader.uniforms.uGlvWetShoreWoodX = GLOBAL_VISUAL_UNIFORMS.uWetShoreWoodX;
     shader.uniforms.uGlvHueShift = { value: hueShiftStrength };
 
     // --- VERTEX SHADER ---
@@ -154,6 +156,8 @@ export function patchStylizedPbrMaterial(
       uniform vec3 uGlvWarmLift;
       uniform float uGlvSunsetFactor;
       uniform float uGlvHueShift;
+      uniform vec2 uGlvWetShoreGrassX;
+      uniform float uGlvWetShoreWoodX;
       ${needsNoise ? NOISE_GLSL : ''}
       `
     );
@@ -174,15 +178,15 @@ export function patchStylizedPbrMaterial(
           vec3 lushDeep = vec3(0.18, 0.42, 0.22);
           vec3 meadowTint = mix(lushDeep, lushWarm, smoothstep(0.22, 0.78, macro));
           diffuseColor.rgb = mix(diffuseColor.rgb * 1.05, diffuseColor.rgb * meadowTint * 1.95, 0.58);
-          // Damp lush darkening along Yongjiang riverbanks (x around -153 and -237)
-          float bankDist = min(abs(vGlvWorldPos.x + 153.0), abs(vGlvWorldPos.x + 237.0));
+          // World-declared damp shoreline darkening (disabled when uGlvWetShoreGrassX >= 1e5)
+          float bankDist = min(abs(vGlvWorldPos.x - uGlvWetShoreGrassX.x), abs(vGlvWorldPos.x - uGlvWetShoreGrassX.y));
           float wetBank = 1.0 - smoothstep(0.0, 9.5, bankDist);
           diffuseColor.rgb *= mix(1.0, 0.74, wetBank);
         `;
         macroRoughCode = /* glsl */ `
           float mvR = glvVNoise(vGlvWorldPos.xz * 0.065);
           roughnessFactor = clamp(roughnessFactor * (0.86 + mvR * 0.28), 0.58, 0.96);
-          float bankDistR = min(abs(vGlvWorldPos.x + 153.0), abs(vGlvWorldPos.x + 237.0));
+          float bankDistR = min(abs(vGlvWorldPos.x - uGlvWetShoreGrassX.x), abs(vGlvWorldPos.x - uGlvWetShoreGrassX.y));
           float wetBankR = 1.0 - smoothstep(0.0, 8.0, bankDistR);
           roughnessFactor = mix(roughnessFactor, 0.34, wetBankR * 0.65);
         `;
@@ -224,13 +228,13 @@ export function patchStylizedPbrMaterial(
           float woodGrain = 0.93 + 0.14 * glvVNoise(vec2(vGlvWorldPos.x * 3.8, vGlvWorldPos.z * 0.6));
           float horizMask = smoothstep(0.6, 0.9, abs(vGlvWorldNormal.y));
           diffuseColor.rgb *= mix(0.88 + mv1 * 0.18, plankTone * woodGrain * mix(0.68, 1.0, plankSeam), horizMask);
-          // River-spray moisture darkening near Yongjiang edge
-          float edgeWet = 1.0 - smoothstep(0.0, 6.5, abs(vGlvWorldPos.x + 150.0));
+          // World-declared shoreline moisture darkening near boardwalk waterfront (disabled when >= 1e5)
+          float edgeWet = 1.0 - smoothstep(0.0, 6.5, abs(vGlvWorldPos.x - uGlvWetShoreWoodX));
           diffuseColor.rgb *= mix(1.0, 0.78, edgeWet * horizMask);
         `;
         macroRoughCode = /* glsl */ `
           float mvR = glvVNoise(vGlvWorldPos.xz * 0.16);
-          float edgeWetR = 1.0 - smoothstep(0.0, 6.5, abs(vGlvWorldPos.x + 150.0));
+          float edgeWetR = 1.0 - smoothstep(0.0, 6.5, abs(vGlvWorldPos.x - uGlvWetShoreWoodX));
           float horizMaskR = smoothstep(0.6, 0.9, abs(vGlvWorldNormal.y));
           roughnessFactor = mix(clamp(roughnessFactor * (0.76 + mvR * 0.28), 0.36, 0.86), 0.22, edgeWetR * horizMaskR * 0.72);
         `;

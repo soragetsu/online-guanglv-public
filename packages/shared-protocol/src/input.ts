@@ -1,10 +1,11 @@
 import type { Vec3Tuple, WorldInteractableKind } from './world';
+import type { VehicleKind } from './vehicle';
+
+export type { VehicleKind } from './vehicle';
 
 export type InputSource = 'keyboard' | 'touch' | 'autopilot';
 
 export type ControlMode = 'on-foot' | 'driving' | 'tunnel';
-
-export type VehicleKind = 'escooter' | 'convertible' | 'suv' | 'taxi' | 'bus';
 
 export interface InputState {
   /** -1 (reverse / backward) to +1 (full throttle / forward) */
@@ -46,6 +47,12 @@ export interface NearbyInteractableHint {
   distanceM: number;
 }
 
+export interface NearbySeatHint {
+  seatId: string;
+  label: string;
+  distanceM: number;
+}
+
 export type VehicleSurfaceKind =
   | 'asphalt'
   | 'granite'
@@ -75,6 +82,9 @@ export interface VehicleTelemetry {
   activeVehicleKind: VehicleKind | null;
   nearbyVehicle: NearbyVehicleHint | null;
   nearbyInteractable: NearbyInteractableHint | null;
+  nearbySeat?: NearbySeatHint | null;
+  isSeated?: boolean;
+  seatedLabel?: string | null;
   speedKmh: number;
   gear: VehicleGearLabel;
   rpmNormalized: number;

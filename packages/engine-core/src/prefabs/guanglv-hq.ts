@@ -1052,6 +1052,7 @@ export function createGuanglvHQComplex(
   });
 
   let videoEl: HTMLVideoElement | null = null;
+  let disposedScreen = false;
   if (typeof document !== 'undefined') {
     videoEl = document.createElement('video');
     videoEl.src = CC0_ASSETS.media.guanglvHqAerialClip;
@@ -1064,12 +1065,13 @@ export function createGuanglvHQComplex(
     videoEl.addEventListener(
       'timeupdate',
       () => {
-        if (!videoEl || videoEl.currentTime < 0.08 || videoEl.readyState < 2) return;
+        if (disposedScreen || !videoEl || videoEl.currentTime < 0.08 || videoEl.readyState < 2) return;
         const vidTex = new THREE.VideoTexture(videoEl);
         vidTex.colorSpace = THREE.SRGBColorSpace;
         screenMat.map = vidTex;
         screenMat.emissiveMap = vidTex;
         screenMat.needsUpdate = true;
+        posterTex.dispose();
       },
       { once: true }
     );
@@ -1080,6 +1082,16 @@ export function createGuanglvHQComplex(
 
   const screenFace = new THREE.Mesh(new THREE.PlaneGeometry(16.4, 9.2), screenMat);
   screenFace.position.set(0, 10.2, 0.42);
+  screenFace.userData.__onDispose = () => {
+    disposedScreen = true;
+    if (videoEl) {
+      videoEl.pause();
+      videoEl.removeAttribute('src');
+      videoEl.load();
+      videoEl = null;
+    }
+    posterTex.dispose();
+  };
   screenGroup.add(screenFace);
 
   group.add(screenGroup);

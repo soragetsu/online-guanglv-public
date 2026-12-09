@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import type {
+  LandmarkDefinition,
   Vec3Tuple,
   WorldInteractableConfig,
   WorldMeta,
@@ -10,6 +11,7 @@ import type {
 import type { AssetKit } from './asset-kit';
 import type { PhysicsWorld } from './physics';
 import type { PlayerAvatarActor } from './player-avatar';
+import type { EngineSeatSpot } from './seat-system';
 import type { StyleUnifier } from './style-unifier';
 import type { VehicleActor } from './vehicle';
 
@@ -17,6 +19,7 @@ export type { WorldInteractableConfig };
 
 export interface WorldRuntimeContext {
   readonly scene: THREE.Scene;
+  readonly camera: THREE.PerspectiveCamera;
   readonly physics: PhysicsWorld;
   readonly styleUnifier: StyleUnifier;
   readonly assetKit: AssetKit;
@@ -31,6 +34,24 @@ export interface WorldRuntimeContext {
   registerPortal(portal: WorldPortalConfig): void;
   /** Register a generic interactable (landmark, exhibition pillar, shop, activity, NPC). */
   registerInteractable(interactable: WorldInteractableConfig): void;
+  /** Register a unified LandmarkDefinition (auto-registers in global LandmarkRegistry & active interactables). */
+  registerLandmark(landmark: LandmarkDefinition): void;
+  /** Register a world-agnostic interactive seat spot (bench, stool, log). */
+  registerSeat(seat: EngineSeatSpot): void;
+  /** Register evenly spaced seats along a bench centered at (cx, cz). */
+  registerBenchSeats(
+    idPrefix: string,
+    label: string,
+    cx: number,
+    cz: number,
+    seatTopY: number,
+    facingYaw: number,
+    benchLength: number,
+    seatCount?: number,
+    hasBackrest?: boolean
+  ): void;
+  /** Subscribe to horn events (both vehicle horn & on-foot H key, safely filtered against modals/inputs). */
+  onHorn(listener: (actorPos: Vec3Tuple) => void): () => void;
   /** Spawn a drivable, freely enterable/exitable GTA-style vehicle into this world. */
   spawnVehicle(config: WorldVehicleSpawnConfig): Promise<VehicleActor>;
   /** Programmatically request traveling to another world via the tunnel engine. */

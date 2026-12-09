@@ -16,8 +16,9 @@ export interface Html5SandboxHostProps extends MiniGameWidgetProps {
 
 /**
  * Controlled single-file H5 mini-game extension shell.
- * Hosts same-origin static MIT H5 packages inside a sandboxed iframe and bridges
- * score / completion / close events via strict origin-checked postMessage protocol.
+ * - Strict `event.origin` AND `event.source === iframe.contentWindow` verification
+ * - Stable event listener using `liveScoreRef` (no re-subscription per score tick)
+ * - Anti-spam submission lock & zero-score guard (prevents 0-score coin farming!)
  */
 export const Html5SandboxHost: React.FC<Html5SandboxHostProps> = ({
   gameId,
@@ -28,20 +29,38 @@ export const Html5SandboxHost: React.FC<Html5SandboxHostProps> = ({
   onClose,
 }) => {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const liveScoreRef = useRef(0);
+  const submittedRef = useRef(false);
   const [liveScore, setLiveScore] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+
+  useEffect(() => {
+    submittedRef.current = false;
+    liveScoreRef.current = 0;
+    setLiveScore(0);
+    setSubmitted(false);
+  }, [gameId, src]);
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent<unknown>) => {
       if (event.origin !== window.location.origin) return;
+      if (iframeRef.current?.contentWindow && event.source !== iframeRef.current.contentWindow) {
+        return;
+      }
       if (!event.data || typeof event.data !== 'object') return;
       const msg = event.data as Partial<Html5SandboxMessage>;
       if (msg.type === 'guanglv-minigame:score' && typeof msg.score === 'number') {
         const s = Math.max(0, Math.round(msg.score));
+        liveScoreRef.current = s;
         setLiveScore(s);
         onScore(s);
       } else if (msg.type === 'guanglv-minigame:complete') {
-        const s = Math.max(0, Math.round(msg.score ?? liveScore));
+        if (submittedRef.current) return;
+        const s = Math.max(0, Math.round(msg.score ?? liveScoreRef.current));
+        if (s <= 0) return;
+        submittedRef.current = true;
+        setSubmitted(true);
         const coins = Math.max(
           5,
           Math.min(120, Math.round(msg.rewardCoins ?? Math.max(10, Math.floor(s / 45))))
@@ -59,7 +78,21 @@ export const Html5SandboxHost: React.FC<Html5SandboxHostProps> = ({
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [gameId, liveScore, onClose, onComplete, onScore, title]);
+  }, [gameId, onClose, onComplete, onScore, title]);
+
+  const handleManualSubmit = () => {
+    if (submittedRef.current || liveScoreRef.current <= 0) return;
+    submittedRef.current = true;
+    setSubmitted(true);
+    const s = liveScoreRef.current;
+    const coins = Math.max(10, Math.min(120, Math.floor(s / 40) + 10));
+    onComplete({
+      gameId,
+      score: s,
+      rewardCoins: coins,
+      summary: `《${title}》主动结算得分 ${s}`,
+    });
+  };
 
   return (
     <div className="flex h-full w-full flex-col gap-3">
@@ -72,18 +105,11 @@ export const Html5SandboxHost: React.FC<Html5SandboxHostProps> = ({
         </div>
         <button
           type="button"
-          onClick={() => {
-            const coins = Math.max(10, Math.min(120, Math.floor(liveScore / 40) + 10));
-            onComplete({
-              gameId,
-              score: liveScore,
-              rewardCoins: coins,
-              summary: `《${title}》主动结算得分 ${liveScore}`,
-            });
-          }}
-          className="cursor-pointer rounded-full bg-amber-500 px-3 py-1 text-[11px] font-black text-white shadow-xs transition hover:bg-amber-600"
+          disabled={submitted || liveScore <= 0}
+          onClick={handleManualSubmit}
+          className="cursor-pointer rounded-full bg-amber-500 px-3 py-1 text-[11px] font-black text-white shadow-xs transition hover:bg-amber-600 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500"
         >
-          结算领币
+          {submitted ? '已结算入账 ✓' : liveScore <= 0 ? '游玩得分后可领币' : '结算领币'}
         </button>
       </div>
 

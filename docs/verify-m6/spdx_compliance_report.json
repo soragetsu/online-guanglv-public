@@ -1,0 +1,209 @@
+{
+  "scannedAt": "2026-12-10T05:35:56",
+  "totalDirectPackages": 24,
+  "gplViolationsCount": 0,
+  "passed": true,
+  "violations": [],
+  "directPackages": [
+    {
+      "package": "@dimforge/rapier3d-compat",
+      "versionSpec": "^0.14.0",
+      "spdx": "Apache-2.0",
+      "gplDetected": false,
+      "permissive": true
+    },
+    {
+      "package": "@fastify/cors",
+      "versionSpec": "^10.0.2",
+      "spdx": "MIT",
+      "gplDetected": false,
+      "permissive": true
+    },
+    {
+      "package": "@tailwindcss/vite",
+      "versionSpec": "^4.0.14",
+      "spdx": "MIT",
+      "gplDetected": false,
+      "permissive": true
+    },
+    {
+      "package": "@types/matter-js",
+      "versionSpec": "^0.19.6",
+      "spdx": "MIT",
+      "gplDetected": false,
+      "permissive": true
+    },
+    {
+      "package": "@types/node",
+      "versionSpec": "^22.13.10",
+      "spdx": "MIT",
+      "gplDetected": false,
+      "permissive": true
+    },
+    {
+      "package": "@types/react",
+      "versionSpec": "^19.0.10",
+      "spdx": "MIT",
+      "gplDetected": false,
+      "permissive": true
+    },
+    {
+      "package": "@types/react-dom",
+      "versionSpec": "^19.0.4",
+      "spdx": "MIT",
+      "gplDetected": false,
+      "permissive": true
+    },
+    {
+      "package": "@types/three",
+      "versionSpec": "^0.174.0",
+      "spdx": "MIT",
+      "gplDetected": false,
+      "permissive": true
+    },
+    {
+      "package": "@types/ws",
+      "versionSpec": "^8.5.14",
+      "spdx": "MIT",
+      "gplDetected": false,
+      "permissive": true
+    },
+    {
+      "package": "@vitejs/plugin-react",
+      "versionSpec": "^4.3.4",
+      "spdx": "MIT",
+      "gplDetected": false,
+      "permissive": true
+    },
+    {
+      "package": "fastify",
+      "versionSpec": "^5.2.1",
+      "spdx": "MIT",
+      "gplDetected": false,
+      "permissive": true
+    },
+    {
+      "package": "matter-js",
+      "versionSpec": "^0.20.0",
+      "spdx": "MIT",
+      "gplDetected": false,
+      "permissive": true
+    },
+    {
+      "package": "n8ao",
+      "versionSpec": "^2.1.1",
+      "spdx": "ISC",
+      "gplDetected": false,
+      "permissive": true
+    },
+    {
+      "package": "postprocessing",
+      "versionSpec": "^6.39.6",
+      "spdx": "Zlib",
+      "gplDetected": false,
+      "permissive": true
+    },
+    {
+      "package": "react",
+      "versionSpec": "^19.0.0",
+      "spdx": "MIT",
+      "gplDetected": false,
+      "permissive": true
+    },
+    {
+      "package": "react-dom",
+      "versionSpec": "^19.0.0",
+      "spdx": "MIT",
+      "gplDetected": false,
+      "permissive": true
+    },
+    {
+      "package": "tailwindcss",
+      "versionSpec": "^4.0.14",
+      "spdx": "MIT",
+      "gplDetected": false,
+      "permissive": true
+    },
+    {
+      "package": "three",
+      "versionSpec": "^0.174.0",
+      "spdx": "MIT",
+      "gplDetected": false,
+      "permissive": true
+    },
+    {
+      "package": "tsx",
+      "versionSpec": "^4.19.3",
+      "spdx": "MIT",
+      "gplDetected": false,
+      "permissive": true
+    },
+    {
+      "package": "tweakpane",
+      "versionSpec": "^4.0.5",
+      "spdx": "MIT",
+      "gplDetected": false,
+      "permissive": true
+    },
+    {
+      "package": "typescript",
+      "versionSpec": "^5.8.2",
+      "spdx": "Apache-2.0",
+      "gplDetected": false,
+      "permissive": true
+    },
+    {
+      "package": "vite",
+      "versionSpec": "^6.2.2",
+      "spdx": "MIT",
+      "gplDetected": false,
+      "permissive": true
+    },
+    {
+      "package": "ws",
+      "versionSpec": "^8.18.1",
+      "spdx": "MIT",
+      "gplDetected": false,
+      "permissive": true
+    },
+    {
+      "package": "zustand",
+      "versionSpec": "^5.0.3",
+      "spdx": "MIT",
+      "gplDetected": false,
+      "permissive": true
+    }
+  ],
+  "thirdPartyAssets": [
+    {
+      "asset": "Poly Haven 3x HDRI (day/golden/sunset.hdr)",
+      "spdx": "CC0-1.0",
+      "source": "polyhaven.com"
+    },
+    {
+      "asset": "Poly Haven 6x 1K PBR Texture Sets",
+      "spdx": "CC0-1.0",
+      "source": "polyhaven.com"
+    },
+    {
+      "asset": "Kenney CC0 3D Kits (Cars / City / Mini-Characters)",
+      "spdx": "CC0-1.0",
+      "source": "kenney.nl"
+    },
+    {
+      "asset": "Ambient BGM Tracks (2x CC0 MP3)",
+      "spdx": "CC0-1.0",
+      "source": "opengameart/freesound CC0"
+    },
+    {
+      "asset": "M4 AudioWorklet Engine & 6-Layer Soundscape",
+      "spdx": "MIT",
+      "source": "Original DSP inspired by MIT Engine_Sim"
+    },
+    {
+      "asset": "M5 3D Fishing / Match3 / Stack / H5 2048",
+      "spdx": "MIT",
+      "source": "Original TS + matter-js (MIT)"
+    }
+  ]
+}

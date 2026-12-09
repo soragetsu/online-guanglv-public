@@ -1,5 +1,5 @@
 import React from 'react';
-import type { VehicleSurfaceKind } from '@guanglv/shared-protocol';
+import { getVehicleDescriptor, type VehicleSurfaceKind } from '@guanglv/shared-protocol';
 import { useHudStore } from '../store';
 
 function headingToCompass(deg: number): string {
@@ -54,7 +54,11 @@ export const SpeedometerHud: React.FC = () => {
   const rpmPct = Math.min(1, Math.max(0, telemetry.rpmNormalized));
   const rpm = telemetry.rpm ?? 0;
   const redlineRpm = telemetry.redlineRpm ?? 7000;
-  const isRedline = rpmPct >= 0.86 && telemetry.activeVehicleKind !== 'escooter';
+  const vehCaps = telemetry.activeVehicleKind
+    ? getVehicleDescriptor(telemetry.activeVehicleKind).capabilities
+    : null;
+  const hasTachRedline = vehCaps ? vehCaps.hasTachometerRedline : true;
+  const isRedline = rpmPct >= 0.86 && hasTachRedline;
   const isDrifting = Boolean(telemetry.isDrifting);
   const driftAngle = Math.round(telemetry.driftAngleDeg ?? 0);
   const surface = telemetry.surfaceKind ?? 'asphalt';
@@ -110,8 +114,8 @@ export const SpeedometerHud: React.FC = () => {
               strokeWidth="8"
               strokeLinecap="round"
             />
-            {/* Redline segment indicator (only for combustion gearboxes) */}
-            {telemetry.activeVehicleKind !== 'escooter' && (
+            {/* Redline segment indicator (driven by VehicleCapabilities.hasTachometerRedline) */}
+            {hasTachRedline && (
               <path
                 d="M 12 54 A 44 44 0 0 1 100 54"
                 fill="none"
@@ -163,7 +167,7 @@ export const SpeedometerHud: React.FC = () => {
               <span>km/h</span>
               <span className="text-teal-900/25">·</span>
               <span className={isRedline ? 'text-red-600' : ''}>
-                {telemetry.activeVehicleKind === 'escooter'
+                {!hasTachRedline
                   ? `EV ${Math.round(rpmPct * 100)}%`
                   : `${rpm} / ${redlineRpm} RPM`}
               </span>

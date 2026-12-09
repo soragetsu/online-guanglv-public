@@ -1,18 +1,18 @@
-import type { Vec3Tuple, VehicleKind } from '@guanglv/shared-protocol';
+import type {
+  AcousticZoneDef,
+  Vec3Tuple,
+  VehicleKind,
+  VehicleSurfaceKind,
+} from '@guanglv/shared-protocol';
+import { resolveRoadSurface } from './handling-profiles';
 import {
   VEHICLE_AUDIO_WORKLET_CODE,
   VEHICLE_AUDIO_WORKLET_NAME,
-  VEHICLE_KIND_TO_INDEX,
   type WorkletEventMessage,
 } from './vehicle-audio-worklet';
+import { VehicleRegistry } from './vehicle-registry';
 
-export type AudioSurfaceKind =
-  | 'asphalt'
-  | 'granite'
-  | 'gravel'
-  | 'grass'
-  | 'speedbump'
-  | 'offroad-ramp';
+export type AudioSurfaceKind = VehicleSurfaceKind;
 
 export interface VehicleAudioFrameState {
   position: Vec3Tuple;
@@ -207,6 +207,11 @@ export class VehicleAudioEngine {
   private lastEngineLoad = 0;
   private lastScreechLevel = 0;
   private lastWindLevel = 0;
+  private worldAcousticZones: readonly AcousticZoneDef[] = [];
+
+  public setWorldAcousticZones(zones: readonly AcousticZoneDef[]): void {
+    this.worldAcousticZones = zones;
+  }
   private lastInTunnel = false;
   private disposed = false;
 
@@ -519,7 +524,20 @@ export class VehicleAudioEngine {
     }
 
     const kind = state.vehicleKind;
-    const spec = VEHICLE_AUDIO_SPECS[kind];
+    const vehDef = VehicleRegistry.get(kind);
+    const caps = vehDef.descriptor.capabilities;
+    const audioSpec = vehDef.audio;
+    const spec = VEHICLE_AUDIO_SPECS[kind] ?? {
+      idleRpm: vehDef.handling.idleRpm,
+      redlineRpm: vehDef.handling.redlineRpm,
+      upshiftRpm: Math.round(vehDef.handling.redlineRpm * 0.88),
+      downshiftRpm: Math.round(vehDef.handling.idleRpm + (vehDef.handling.redlineRpm - vehDef.handling.idleRpm) * 0.28),
+      gearTopSpeedMs: vehDef.handling.gearSpeedTops,
+      engineGain: audioSpec.engineGain,
+      windScale: audioSpec.windScale,
+      tireScale: audioSpec.tireScale,
+      fallbackFormantHz: audioSpec.fallbackFormantHz,
+    };
     const speedMs = Math.abs(state.vehicleSpeedMs);
     const speedKmh = speedMs * 3.6;
     const throttle = Math.min(1, Math.max(0, state.throttleLoad ?? Math.abs(state.vehicleThrottle)));
@@ -535,53 +553,58 @@ export class VehicleAudioEngine {
       this.postWorklet({ type: 'reset' });
     }
 
-    // --- 1. Resolve RPM & Gear (prefer M3 telemetry, gracefully estimate when standalone) ---
+    // --- 1. Resolve RPM & Gear (prefer M3 telemetry & map cleanly into M4 DSP calibration range!) ---
     let gearChangedUp = false;
     let gearChangedDown = false;
-    let rpm: number;
+    let rawRpm: number;
+    let rpmNorm: number;
+    let dspRpm: number;
     let gearIndex: number;
 
     if (typeof state.rpm === 'number' && Number.isFinite(state.rpm)) {
-      rpm = state.rpm + this.ignitionFlare * (kind === 'bus' ? 420 : 1250);
+      const physIdle = state.idleRpm ?? vehDef.handling.idleRpm;
+      const physRedline = state.redlineRpm ?? vehDef.handling.redlineRpm;
+      rawRpm = state.rpm + this.ignitionFlare * audioSpec.ignitionFlareRpm;
+      rpmNorm = Math.min(1, Math.max(0, (rawRpm - physIdle) / Math.max(1, physRedline - physIdle)));
+      // Map physical normalized RPM [0..1] into the Worklet's calibrated DSP RPM span
+      dspRpm = spec.idleRpm + rpmNorm * (spec.redlineRpm - spec.idleRpm);
       gearIndex = state.gearIndex ?? this.estGear;
       gearChangedUp = gearIndex > this.prevGear;
       gearChangedDown = gearIndex < this.prevGear;
       this.estGear = gearIndex;
-      this.estRpm = rpm;
+      this.estRpm = rawRpm;
     } else {
       const est = this.estimateRpmAndGear(kind, spec, speedMs, throttle, state.vehicleBoost, clampedDt);
-      rpm = est.rpm + this.ignitionFlare * (kind === 'bus' ? 420 : 1250);
+      dspRpm = est.rpm + this.ignitionFlare * audioSpec.ignitionFlareRpm;
+      rawRpm = dspRpm;
+      rpmNorm = Math.min(1, Math.max(0, (dspRpm - spec.idleRpm) / Math.max(1, spec.redlineRpm - spec.idleRpm)));
       gearIndex = est.gear;
       gearChangedUp = est.upshifted;
       gearChangedDown = est.downshifted;
     }
 
-    const rpmNorm = Math.min(
-      1,
-      Math.max(0, (rpm - spec.idleRpm) / Math.max(1, spec.redlineRpm - spec.idleRpm))
-    );
+    const rpm = dspRpm;
     const engineLoad = Math.min(1, throttle * 0.65 + rpmNorm * 0.35 + boostVal * 0.25);
     this.lastEngineLoad = engineLoad;
 
-    // --- 2. Trigger Dynamic Sports / Bus Acoustic Events ---
+    // --- 2. Trigger Capability-Driven Dynamic Acoustic Events ---
     const throttleDroppedHard = this.prevThrottle > 0.68 && throttle < 0.16;
     const shiftEvent = gearChangedUp || (state.shiftKick ?? 0) > 0.38;
 
-    // Convertible: Subtle warm exhaust overrun burble ONLY on sharp lift-off at high RPM
-    // or high-gear Shift-Boost upshift (never spamming on normal acceleration)
+    // Exhaust overrun burble for sports vehicles (driven by `capabilities.hasExhaustPop`)
     if (
-      kind === 'convertible' &&
+      caps.hasExhaustPop &&
       this.backfireCooldown <= 0 &&
-      ((throttleDroppedHard && rpm > 4500) || (shiftEvent && state.vehicleBoost && gearIndex >= 3 && rpm > 5200))
+      ((throttleDroppedHard && rpmNorm > 0.62) || (shiftEvent && state.vehicleBoost && gearIndex >= 3 && rpmNorm > 0.72))
     ) {
       const intensity = throttleDroppedHard ? 0.52 : 0.58;
       this.triggerBackfire(intensity);
       this.backfireCooldown = 1.1;
     }
 
-    // Convertible: Subtle BOV sigh ONLY when releasing Shift-Boost at highway speed
+    // Turbo BOV sigh when releasing Shift-Boost (driven by `capabilities.hasBlowOffValve`)
     if (
-      kind === 'convertible' &&
+      caps.hasBlowOffValve &&
       this.bovCooldown <= 0 &&
       this.prevBoost &&
       !state.vehicleBoost &&
@@ -591,12 +614,12 @@ export class VehicleAudioEngine {
       this.bovCooldown = 0.85;
     }
 
-    // Bus: Pneumatic air-brake hiss ("嘶——") on hard braking release or coming to a stop
+    // Heavy pneumatic air-brake hiss (driven by `capabilities.hasAirBrake`)
     const isBraking =
       state.isBraking ??
       ((state.vehicleThrottle < -0.15 && speedMs > 1.2) ||
         (this.prevSpeedMs - speedMs > clampedDt * 8.5 && speedMs > 0.4));
-    if (kind === 'bus') {
+    if (caps.hasAirBrake) {
       if (speedKmh > 22) {
         this.busAirBrakeArmed = true;
       }
@@ -609,23 +632,22 @@ export class VehicleAudioEngine {
       }
     }
 
-    // Suspension thump when crossing speedbumps or hitting heavy compression impulses
+    // Suspension thump when crossing speedbumps or hitting heavy compression impulses (0..1 normalized!)
     const suspComp = state.suspensionCompression ?? 0;
     const crossedBump = surface === 'speedbump' && this.prevSurface !== 'speedbump' && speedMs > 2.2;
-    const heavySuspHit = suspComp - this.prevSuspension > 0.34 && speedMs > 3.0;
+    const heavySuspHit = suspComp - this.prevSuspension > 0.28 && speedMs > 3.0;
     if ((crossedBump || heavySuspHit) && this.bumpCooldown <= 0) {
       this.playSuspensionThump(Math.min(1, 0.48 + speedMs * 0.025 + suspComp * 0.35), kind);
       this.bumpCooldown = 0.22;
     }
 
     // --- 3. Drive Layer 1 (AudioWorklet or Seamless Native Fallback) ---
-    // Calibrate gain gently upward with throttle/speed to hit -14 ~ -16 LUFS consistently
-    const dynamicGain = spec.engineGain * (0.76 + throttle * 0.28 + boostVal * 0.14);
+    const dynamicGain = audioSpec.engineGain * (0.76 + throttle * 0.28 + boostVal * 0.14);
     this.engineTrimGain.gain.setTargetAtTime(dynamicGain, now, 0.05);
 
     if (this.workletState === 'ready' && this.workletNode) {
       const p = this.workletNode.parameters;
-      p.get('kind')?.setValueAtTime(VEHICLE_KIND_TO_INDEX[kind], now);
+      p.get('kind')?.setValueAtTime(audioSpec.workletIndex, now);
       p.get('rpm')?.setTargetAtTime(rpm, now, 0.032);
       p.get('throttle')?.setTargetAtTime(throttle, now, 0.04);
       p.get('boost')?.setTargetAtTime(boostVal, now, 0.05);
@@ -880,9 +902,10 @@ export class VehicleAudioEngine {
     // Solid metallic car door latch thud first
     this.playDoorThud(entering, kind === 'bus');
 
+    const vehDef = VehicleRegistry.get(kind);
     if (!entering) {
-      // Bus parks with signature pneumatic handbrake release puff
-      if (kind === 'bus') {
+      // Heavy vehicles park with signature pneumatic handbrake release puff
+      if (vehDef.descriptor.capabilities.hasAirBrake) {
         this.playAirBrakeRelease(0.85);
       }
       return;
@@ -893,7 +916,7 @@ export class VehicleAudioEngine {
     const crankPeriod = kind === 'bus' ? 0.135 : kind === 'convertible' ? 0.095 : 0.11;
     const crankDelay = 0.12;
 
-    this.postWorklet({ type: 'crank', kindIndex: VEHICLE_KIND_TO_INDEX[kind] });
+    this.postWorklet({ type: 'crank', kindIndex: vehDef.audio.workletIndex });
     this.ignitionFlare = kind === 'convertible' ? 1.15 : kind === 'suv' ? 0.95 : 0.8;
 
     for (let i = 0; i < crankCount; i++) {
@@ -1066,15 +1089,15 @@ export class VehicleAudioEngine {
    */
   public playSuspensionThump(intensity = 0.7, kind: VehicleKind = 'suv'): void {
     const now = this.ctx.currentTime;
-    const amp = Math.min(1, Math.max(0.2, intensity)) * (kind === 'bus' ? 0.34 : 0.28);
-    // Front axle then rear axle double thump!
-    const axleDelay = kind === 'bus' ? 0.14 : kind === 'escooter' ? 0.065 : 0.095;
+    const thumpSpec = VehicleRegistry.get(kind).audio.suspensionThump;
+    const amp = Math.min(1, Math.max(0.2, intensity)) * 0.29 * thumpSpec.gainScale;
+    const axleDelay = thumpSpec.axleDelaySec;
     for (let axle = 0; axle < 2; axle++) {
       const t = now + axle * axleDelay;
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
       osc.type = 'sine';
-      const startHz = kind === 'bus' ? 88 : kind === 'escooter' ? 145 : 108;
+      const startHz = thumpSpec.startHz;
       osc.frequency.setValueAtTime(startHz * (axle === 0 ? 1.05 : 0.94), t);
       osc.frequency.exponentialRampToValueAtTime(34, t + 0.095);
       g.gain.setValueAtTime(0.0001, t);
@@ -1138,18 +1161,19 @@ export class VehicleAudioEngine {
    */
   public playHorn(kind: VehicleKind, freqs: number[]): void {
     const now = this.ctx.currentTime;
+    const hornSpec = VehicleRegistry.get(kind).audio.horn;
 
-    if (kind === 'escooter') {
-      const baseFreq = freqs[0] ?? 740;
+    if (hornSpec.style === 'escooter-double-beep') {
+      const baseFreq = freqs[0] ?? hornSpec.freqs[0];
       for (const offset of [0, 0.125]) {
         const t = now + offset;
         const filt = this.ctx.createBiquadFilter();
         filt.type = 'bandpass';
         filt.frequency.value = baseFreq * 1.45;
-        filt.Q.value = 1.8;
+        filt.Q.value = hornSpec.formantQ;
         const g = this.ctx.createGain();
         g.gain.setValueAtTime(0.0001, t);
-        g.gain.linearRampToValueAtTime(0.24, t + 0.008);
+        g.gain.linearRampToValueAtTime(hornSpec.gainPeak, t + 0.008);
         g.gain.exponentialRampToValueAtTime(0.0001, t + 0.092);
         filt.connect(g);
         g.connect(this.dryBus);
@@ -1172,27 +1196,22 @@ export class VehicleAudioEngine {
       return;
     }
 
-    const dur = kind === 'bus' ? 0.48 : 0.34;
-    const tonePair =
-      kind === 'bus'
-        ? [207.65, 261.63]
-        : freqs.length >= 2
-          ? freqs
-          : [392.0, 493.88];
+    const dur = hornSpec.durationSec;
+    const tonePair = freqs.length >= 2 ? freqs : hornSpec.freqs;
 
     const hornBus = this.ctx.createGain();
     hornBus.gain.setValueAtTime(0.0001, now);
-    hornBus.gain.linearRampToValueAtTime(kind === 'bus' ? 0.28 : 0.24, now + 0.022);
-    hornBus.gain.setValueAtTime(kind === 'bus' ? 0.26 : 0.22, now + dur * 0.72);
+    hornBus.gain.linearRampToValueAtTime(hornSpec.gainPeak, now + 0.022);
+    hornBus.gain.setValueAtTime(hornSpec.gainPeak * 0.92, now + dur * 0.72);
     hornBus.gain.exponentialRampToValueAtTime(0.0001, now + dur);
 
     const hornShaper = this.ctx.createWaveShaper();
-    hornShaper.curve = this.createSoftClipCurve(kind === 'bus' ? 2.6 : 1.9);
+    hornShaper.curve = this.createSoftClipCurve(hornSpec.drive);
 
     const hornFormant = this.ctx.createBiquadFilter();
     hornFormant.type = 'bandpass';
-    hornFormant.frequency.value = kind === 'bus' ? 540 : kind === 'convertible' ? 1180 : 920;
-    hornFormant.Q.value = kind === 'bus' ? 1.15 : 1.35;
+    hornFormant.frequency.value = hornSpec.formantHz;
+    hornFormant.Q.value = hornSpec.formantQ;
 
     hornShaper.connect(hornFormant);
     hornFormant.connect(hornBus);
@@ -1200,7 +1219,6 @@ export class VehicleAudioEngine {
     hornBus.connect(this.tunnelSend);
 
     for (const f of tonePair) {
-      // Micro-detuned harmonic pair per horn trumpet for realistic brass chorus
       for (const [detuneCents, wave, weight] of [
         [-4.5, 'sawtooth', 0.46],
         [4.5, 'sawtooth', 0.46],
@@ -1219,8 +1237,7 @@ export class VehicleAudioEngine {
       }
     }
 
-    // Air-horn pneumatic breath onset for Bus
-    if (kind === 'bus') {
+    if (hornSpec.style === 'bus-air-horn') {
       const air = this.ctx.createBufferSource();
       air.buffer = this.noiseBuffer;
       const bp = this.ctx.createBiquadFilter();
@@ -1282,36 +1299,36 @@ export class VehicleAudioEngine {
   }
 
   // =========================================================================
-  // Spatial Surface & Corridor Helpers (fallback when M3 surface telemetry absent)
+  // World-Declared Surface & Corridor Helpers (zero hardcoded Hub coordinates!)
   // =========================================================================
 
   private detectRoadSurface(pos: Vec3Tuple, inTunnel: boolean): AudioSurfaceKind {
     if (inTunnel) return 'asphalt';
-    const [x, , z] = pos;
-    // HQ Granite Plaza
-    if (Math.abs(x) <= 68 && z >= -135 && z <= 54) return 'granite';
-    // Main E-W & N-S asphalt roads
-    if (
-      Math.abs(z - 66) <= 12 ||
-      Math.abs(z + 148) <= 11 ||
-      Math.abs(x - 156) <= 10 ||
-      Math.abs(x) <= 11
-    ) {
-      return 'asphalt';
-    }
-    // West riverbank off-road gravel / camping test track zone
-    if (x < -238) return 'gravel';
-    return 'grass';
+    return resolveRoadSurface(pos, 0);
   }
 
   private isOnHighwayCorridor(pos: Vec3Tuple): boolean {
     const [x, , z] = pos;
-    // North expressway corridor, East-West Minzu Blvd, or Yongjiang bridge span
-    return (
-      (Math.abs(x) <= 14 && z < -120) ||
-      Math.abs(z - 66) <= 14 ||
-      (x < -145 && x > -245 && Math.abs(z - 66) <= 18)
-    );
+    for (const zone of this.worldAcousticZones) {
+      if (zone.kind !== 'highway-corridor') continue;
+      if (zone.shape === 'box' && zone.halfExtents) {
+        if (
+          Math.abs(x - zone.center[0]) <= zone.halfExtents[0] &&
+          Math.abs(z - zone.center[2]) <= zone.halfExtents[1]
+        ) {
+          return true;
+        }
+      } else if (zone.shape === 'axis-x') {
+        if (Math.abs(x - zone.center[0]) <= (zone.radiusM ?? 14)) {
+          return true;
+        }
+      } else if (zone.shape === 'sphere') {
+        if (Math.hypot(x - zone.center[0], z - zone.center[2]) <= (zone.radiusM ?? 18)) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   // =========================================================================

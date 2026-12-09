@@ -5,21 +5,16 @@ import {
   FREE_COSMETIC_IDS,
   type EconomySnapshot,
   type EnginePerformanceStats,
+  type PhotoFilterId,
   type PlayerProfile,
   type TransitionState,
   type VehicleTelemetry,
   type WorldMeta,
 } from '@guanglv/shared-protocol';
 
+export type { PhotoFilterId } from '@guanglv/shared-protocol';
+
 export type PhotoPoseId = 'stand' | 'wave' | 'cheer';
-export type PhotoFilterId =
-  | 'none'
-  | 'qinglv-film'
-  | 'warm-vintage'
-  | 'fresh-bright'
-  | 'ink-qinglv'
-  | 'yongjiang-sunset-film'
-  | 'guilin-mist';
 export type TimeOfDayId = 'day' | 'golden' | 'sunset';
 export type NetworkStatus = 'connecting' | 'online' | 'offline-fallback';
 

@@ -1,9 +1,20 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { getMiniGamePlugin, type MiniGameResult } from '@guanglv/mini-games';
+import {
+  getMiniGamePlugin,
+  Html5SandboxHost,
+  type MiniGameResult,
+} from '@guanglv/mini-games';
 import { useHudStore } from '../store';
 
+export interface MiniGameSettlementOutcome {
+  deltaCoins?: number;
+  message?: string;
+}
+
 export interface MiniGameModalProps {
-  onComplete: (result: MiniGameResult) => Promise<void> | void;
+  onComplete: (
+    result: MiniGameResult
+  ) => Promise<MiniGameSettlementOutcome | void> | MiniGameSettlementOutcome | void;
   onClose: () => void;
 }
 
@@ -30,8 +41,11 @@ export const MiniGameModal: React.FC<MiniGameModalProps> = ({ onComplete, onClos
 
   const handleComplete = useCallback(
     async (res: MiniGameResult) => {
-      await onComplete(res);
-      setLastRewardToast(`已入账 +${res.rewardCoins} 广旅币 · 得分 ${res.score}`);
+      const outcome = await onComplete(res);
+      const credited = outcome?.deltaCoins ?? res.rewardCoins;
+      setLastRewardToast(
+        outcome?.message ?? `已入账 +${credited} 广旅币 · 得分 ${res.score}`
+      );
     },
     [onComplete]
   );
@@ -41,6 +55,9 @@ export const MiniGameModal: React.FC<MiniGameModalProps> = ({ onComplete, onClos
   if (!plugin || plugin.manifest.hostMode === 'world-3d') return null;
 
   const Widget = plugin.Component;
+  const isZeroWrapperH5 =
+    !Widget && plugin.manifest.hostMode === 'h5-sandbox' && Boolean(plugin.manifest.sandboxUrl);
+  if (!Widget && !isZeroWrapperH5) return null;
   const prevBest = economy.miniGameScores?.[plugin.manifest.id]?.bestScore ?? 0;
 
   return (
@@ -103,17 +120,34 @@ export const MiniGameModal: React.FC<MiniGameModalProps> = ({ onComplete, onClos
 
         {/* Active Plugin Stage */}
         <div className="flex-1 overflow-y-auto p-3 sm:p-5">
-          <Widget
-            context={{
-              worldId: currentWorld?.id ?? 'world-hub-port',
-              interactableId: active.interactableId,
-              bestScore: prevBest,
-              payload: active.payload,
-            }}
-            onScore={handleScore}
-            onComplete={handleComplete}
-            onClose={onClose}
-          />
+          {isZeroWrapperH5 && plugin.manifest.sandboxUrl ? (
+            <Html5SandboxHost
+              gameId={plugin.manifest.id}
+              title={plugin.manifest.title}
+              src={plugin.manifest.sandboxUrl}
+              context={{
+                worldId: currentWorld?.id ?? 'world-hub-port',
+                interactableId: active.interactableId,
+                bestScore: prevBest,
+                payload: active.payload,
+              }}
+              onScore={handleScore}
+              onComplete={handleComplete}
+              onClose={onClose}
+            />
+          ) : Widget ? (
+            <Widget
+              context={{
+                worldId: currentWorld?.id ?? 'world-hub-port',
+                interactableId: active.interactableId,
+                bestScore: prevBest,
+                payload: active.payload,
+              }}
+              onScore={handleScore}
+              onComplete={handleComplete}
+              onClose={onClose}
+            />
+          ) : null}
         </div>
 
         {/* Compact Footer */}

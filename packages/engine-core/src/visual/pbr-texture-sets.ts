@@ -58,6 +58,7 @@ const HDRI_PATHS: Record<TimeOfDayPreset, string> = {
 const loader = new THREE.TextureLoader();
 const rgbeLoader = new RGBELoader();
 const baseSetCache = new Map<PbrSurfaceKind, PbrTextureSet>();
+const repeatSetCache = new Map<string, PbrTextureSet>();
 
 function configurePbrTex(
   tex: THREE.Texture,
@@ -99,6 +100,12 @@ export function getPbrTextureSet(
     return base;
   }
 
+  const cacheKey = `${kind}|${repeatX.toFixed(2)}|${repeatY.toFixed(2)}`;
+  const cached = repeatSetCache.get(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
   const cloneRepeat = (src: THREE.Texture, isSrgb: boolean): THREE.Texture => {
     const c = src.clone();
     c.colorSpace = isSrgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
@@ -111,11 +118,13 @@ export function getPbrTextureSet(
     return c;
   };
 
-  return {
+  const set: PbrTextureSet = {
     map: cloneRepeat(base.map, true),
     normalMap: cloneRepeat(base.normalMap, false),
     armMap: cloneRepeat(base.armMap, false),
   };
+  repeatSetCache.set(cacheKey, set);
+  return set;
 }
 
 /**
@@ -146,6 +155,12 @@ export function loadHdriEnvironmentMap(
 }
 
 export function disposeSharedPbrTextureSets(): void {
+  for (const set of repeatSetCache.values()) {
+    set.map.dispose();
+    set.normalMap.dispose();
+    set.armMap.dispose();
+  }
+  repeatSetCache.clear();
   for (const set of baseSetCache.values()) {
     set.map.dispose();
     set.normalMap.dispose();

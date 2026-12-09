@@ -6,7 +6,7 @@ import {
   disposeSharedPbrTextureSets,
   loadHdriEnvironmentMap,
 } from './visual/pbr-texture-sets';
-import { GLOBAL_VISUAL_UNIFORMS } from './visual/shader-hooks';
+import { GLOBAL_VISUAL_UNIFORMS, hasAnyMaterialShaderHook } from './visual/shader-hooks';
 import {
   inferStylizedPbrProps,
   patchStylizedPbrMaterial,
@@ -820,6 +820,31 @@ export class StyleUnifier {
     this.activeCsm?.bindScene(scene);
   }
 
+  /**
+   * Registers any dynamically added or re-painted Object3D subtree (player avatar, remote players,
+   * live vehicle liveries, M5 extra accessories, 3D fishing rod/fish) with Stylized PBR Height Fog
+   * and the active Cascaded Shadow Map so dynamic objects never lose shadows or render dark!
+   */
+  public registerDynamicSubtree(root: THREE.Object3D): void {
+    root.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      if (obj.userData?.visualRole === 'skip-enhancer') return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) {
+        if (!m) continue;
+        if (
+          (m instanceof THREE.MeshStandardMaterial || m instanceof THREE.MeshPhysicalMaterial) &&
+          !hasAnyMaterialShaderHook(m)
+        ) {
+          patchStylizedPbrMaterial(m, { hueShiftStrength: 0.2, heightFog: true });
+        }
+        if (!obj.userData?.skipCsm) {
+          this.activeCsm?.bindMaterial(m);
+        }
+      }
+    });
+  }
+
   private findNearestSwatch(color: THREE.Color): THREE.Color {
     let best = this.swatchColors[0];
     let bestDist = Infinity;
@@ -842,13 +867,45 @@ export class StyleUnifier {
   public static disposeSubtree(root: THREE.Object3D): void {
     const disposedGeos = new Set<THREE.BufferGeometry>();
     const disposedMats = new Set<THREE.Material>();
+    const disposedTexs = new Set<THREE.Texture>();
+
+    const disposeTex = (tex: unknown): void => {
+      if (
+        tex instanceof THREE.Texture &&
+        !disposedTexs.has(tex) &&
+        !tex.userData?.__guanglvSharedTex
+      ) {
+        tex.dispose();
+        disposedTexs.add(tex);
+      }
+    };
 
     root.traverse((obj) => {
-      if (!(obj instanceof THREE.Mesh || obj instanceof THREE.Line || obj instanceof THREE.Points)) {
-        return;
+      if (typeof obj.userData?.__onDispose === 'function') {
+        try {
+          (obj.userData.__onDispose as () => void)();
+        } catch {
+          // Ignore best-effort extra cleanup hooks during unmount
+        }
       }
 
       if (
+        !(
+          obj instanceof THREE.Mesh ||
+          obj instanceof THREE.Line ||
+          obj instanceof THREE.Points ||
+          obj instanceof THREE.Sprite
+        )
+      ) {
+        return;
+      }
+
+      if (obj instanceof THREE.SkinnedMesh && obj.skeleton) {
+        obj.skeleton.dispose();
+      }
+
+      if (
+        !(obj instanceof THREE.Sprite) &&
         obj.geometry &&
         !disposedGeos.has(obj.geometry) &&
         !obj.geometry.userData?.__guanglvSharedGeo
@@ -862,9 +919,23 @@ export class StyleUnifier {
         if (!mat || disposedMats.has(mat)) continue;
         if ((mat as unknown as Record<string, boolean>)[SHARED_MATERIAL_TAG]) continue;
         const std = mat as THREE.MeshStandardMaterial;
-        for (const tex of [std.map, std.normalMap, std.roughnessMap, std.aoMap, std.metalnessMap]) {
-          if (tex instanceof THREE.Texture && !tex.userData?.__guanglvSharedTex) {
-            tex.dispose();
+        for (const tex of [
+          std.map,
+          std.normalMap,
+          std.roughnessMap,
+          std.aoMap,
+          std.metalnessMap,
+          std.emissiveMap,
+          std.alphaMap,
+          std.bumpMap,
+          std.displacementMap,
+          std.lightMap,
+        ]) {
+          disposeTex(tex);
+        }
+        if (mat instanceof THREE.ShaderMaterial && mat.uniforms) {
+          for (const u of Object.values(mat.uniforms)) {
+            disposeTex(u?.value);
           }
         }
         mat.dispose();

@@ -1,8 +1,10 @@
 import {
   DEFAULT_AVATAR_CONFIG,
+  ECONOMY_RULES,
   FREE_COSMETIC_IDS,
   generateRandomNickname,
   getCosmeticById,
+  getFishSpeciesById,
   getOutfitColors,
   getPassportLandmark,
   getVoucherTemplate,
@@ -339,8 +341,8 @@ class LocalFallbackBridgeAdapter implements IGuanglvBridgeAdapter {
     const achievements = (s.economy.miniGameAchievements ??= []);
     const prev = scores[req.gameId];
     const score = Math.max(0, Math.round(req.score));
-    const safeReward = Math.max(0, Math.min(200, Math.round(req.rewardCoins)));
-    const bonus = !prev && score > 0 ? 20 : 0;
+    const safeReward = ECONOMY_RULES.clampMiniGameReward(req.rewardCoins);
+    const bonus = !prev && score > 0 ? ECONOMY_RULES.minigameFirstPlayBonus : 0;
     const deltaCoins = safeReward + bonus;
     const now = Date.now();
     const isNewBest = !prev || score > prev.bestScore;
@@ -398,14 +400,23 @@ class LocalFallbackBridgeAdapter implements IGuanglvBridgeAdapter {
     const now = Date.now();
     const weightKg = Number(Math.max(0.05, Math.min(99, req.weightKg)).toFixed(2));
     const lengthCm = Number(Math.max(5, Math.min(300, req.lengthCm)).toFixed(1));
+    const catalogFish = getFishSpeciesById(req.speciesId);
+    const safeSpeciesName = catalogFish?.name ?? req.speciesName;
+    const safeRarity = catalogFish?.rarity ?? req.rarity;
+    const safeBaseReward = catalogFish
+      ? catalogFish.rewardCoins
+      : Math.max(5, ECONOMY_RULES.clampFishReward(req.rewardCoins));
+    const safeBonusVoucherTpl = catalogFish
+      ? catalogFish.bonusVoucherTemplateId
+      : req.bonusVoucherTemplateId;
     const isNewSpecies = !prev;
     const isNewRecord = !prev || weightKg > prev.maxWeightKg;
-    const deltaCoins = Math.max(5, Math.min(250, Math.round(req.rewardCoins))) + (isNewSpecies ? 25 : 0);
+    const deltaCoins = safeBaseReward + (isNewSpecies ? ECONOMY_RULES.fishNewSpeciesBonus : 0);
 
     const entry: FishingDexEntry = {
       speciesId: req.speciesId,
-      speciesName: req.speciesName,
-      rarity: req.rarity,
+      speciesName: safeSpeciesName,
+      rarity: safeRarity,
       catchCount: (prev?.catchCount ?? 0) + 1,
       maxWeightKg: Math.max(prev?.maxWeightKg ?? 0, weightKg),
       maxLengthCm: Math.max(prev?.maxLengthCm ?? 0, lengthCm),
@@ -422,13 +433,13 @@ class LocalFallbackBridgeAdapter implements IGuanglvBridgeAdapter {
       actionKey: `fish:${req.speciesId}:${now}:${randomHex(4)}`,
       deltaCoins,
       balanceAfter: s.economy.coins,
-      reason: `邕江垂钓捕获「${req.speciesName}」${weightKg}kg${isNewSpecies ? '（新图鉴）' : ''}`,
+      reason: `邕江垂钓捕获「${safeSpeciesName}」${weightKg}kg${isNewSpecies ? '（新图鉴）' : ''}`,
       worldId: req.worldId,
       createdAt: now,
     });
 
     const mgPrev = scores['yongjiang-fishing'];
-    const fishScore = Math.round(weightKg * 100 + deltaCoins * 2);
+    const fishScore = ECONOMY_RULES.computeFishScore(weightKg, deltaCoins);
     scores['yongjiang-fishing'] = {
       gameId: 'yongjiang-fishing',
       bestScore: Math.max(mgPrev?.bestScore ?? 0, fishScore),
@@ -438,8 +449,8 @@ class LocalFallbackBridgeAdapter implements IGuanglvBridgeAdapter {
     };
 
     let bonusVoucher: VoucherTicket | undefined;
-    if (req.bonusVoucherTemplateId && isNewSpecies) {
-      const tpl = getVoucherTemplate(req.bonusVoucherTemplateId);
+    if (safeBonusVoucherTpl && isNewSpecies) {
+      const tpl = getVoucherTemplate(safeBonusVoucherTpl);
       if (tpl) {
         const code = randomVoucherCode();
         bonusVoucher = {

@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import type {
+  AcousticZoneDef,
   IWorldModule,
+  Vec3Tuple,
+  VehicleSurfaceKind,
   WorldMeta,
   WorldPortalConfig,
   WorldSpawnPoint,
@@ -331,6 +334,26 @@ class TemplateWorld implements IWorldModule<WorldRuntimeContext> {
 
   public getSpawnPoint(): WorldSpawnPoint {
     return this.meta.spawnPoint;
+  }
+
+  /** Example World Zone contract: clean central highway + open meadow, zero Hub Port leakage! */
+  public querySurface(pos: Vec3Tuple, slopeRad = 0): VehicleSurfaceKind {
+    if (Math.abs(slopeRad) > 0.08 || pos[1] > 0.6) return 'offroad-ramp';
+    if (Math.abs(pos[0]) <= 12) return 'asphalt';
+    if (Math.hypot(pos[0], pos[2]) <= 36) return 'granite';
+    return 'grass';
+  }
+
+  public getAcousticZones(): readonly AcousticZoneDef[] {
+    return [
+      {
+        id: 'template-main-highway',
+        kind: 'highway-corridor',
+        shape: 'box',
+        center: [0, 0, 0],
+        halfExtents: [14, 180],
+      },
+    ];
   }
 }
 

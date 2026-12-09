@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { MiniGameResult, MiniGameSlotId } from '@guanglv/mini-games';
 import {
-  PASSPORT_TOTAL_COUNT,
+  getPassportTotalCount,
   QUICK_EMOTES,
   type AvatarConfig,
   type QuickEmoteId,
@@ -15,7 +15,7 @@ import { DaylightBloomOverlay } from './DaylightBloomOverlay';
 import { ExhibitionModal } from './ExhibitionModal';
 import { FishingHud } from './FishingHud';
 import { MiniGameHubModal } from './MiniGameHubModal';
-import { MiniGameModal } from './MiniGameModal';
+import { MiniGameModal, type MiniGameSettlementOutcome } from './MiniGameModal';
 import { PostcardOverlay } from './PostcardOverlay';
 import { SpeedometerHud } from './SpeedometerHud';
 import { TunnelNavBanner } from './TunnelNavBanner';
@@ -27,6 +27,7 @@ export interface HudOverlayProps {
   onStickChange: (x: number, y: number) => void;
   onActionChange: (action: 'boost' | 'handbrake' | 'horn', pressed: boolean) => void;
   onToggleInteract: () => void;
+  onToggleSeat?: () => void;
   onResetVehicle: () => void;
   onToggleMute: () => void;
   onToggleBgmMute?: () => void;
@@ -53,9 +54,16 @@ export interface HudOverlayProps {
   onOpenMiniGameHub?: (tab?: 'games' | 'dex' | 'garage') => void;
   onCloseMiniGameHub?: () => void;
   onLaunchMiniGame?: (gameId: MiniGameSlotId) => void;
-  onCompleteMiniGame?: (result: MiniGameResult) => Promise<void> | void;
+  onCompleteMiniGame?: (
+    result: MiniGameResult
+  ) => Promise<MiniGameSettlementOutcome | void> | MiniGameSettlementOutcome | void;
   onCloseMiniGame?: () => void;
-  onTeleportToLandmark?: (coords: [number, number, number], yaw: number, label: string) => void;
+  onTeleportToLandmark?: (
+    coords: [number, number, number],
+    yaw: number,
+    label: string,
+    worldId?: string
+  ) => void;
   onSelectVehiclePaint?: (paintId: VehiclePaintId) => Promise<void>;
   onEquipPhotoFilter?: (filterId: UnlockableFilterId) => void;
   onFishingStartCharge?: () => void;
@@ -71,6 +79,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   onStickChange,
   onActionChange,
   onToggleInteract,
+  onToggleSeat,
   onResetVehicle,
   onToggleMute,
   onToggleBgmMute,
@@ -213,7 +222,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 <span className="text-amber-700">🪙 {economy.coins}</span>
                 <span className="text-teal-900/20">|</span>
                 <span className="text-teal-800">
-                  护照 {stampedCount}/{PASSPORT_TOTAL_COUNT}
+                  护照 {stampedCount}/{Math.max(getPassportTotalCount(), stampedCount)}
                 </span>
                 {economy.vouchers.length > 0 && (
                   <>
@@ -438,6 +447,47 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           ))}
         </div>
       )}
+
+      {/* Unified Interactive Seat Pill (auto-stacked cleanly above [F] bar when both visible — ZERO raw DOM!) */}
+      {!photoMode &&
+        !inTunnel &&
+        !anyModalOpen &&
+        !fishingActive &&
+        isReady &&
+        !isDriving &&
+        (telemetry.isSeated || telemetry.nearbySeat) && (
+          <div
+            className={[
+              'pointer-events-none fixed inset-x-0 z-30 flex justify-center px-3',
+              nearbyInteractable || nearbyVehicle ? 'bottom-34' : 'bottom-20',
+            ].join(' ')}
+          >
+            <button
+              type="button"
+              id="guanglv-seat-prompt"
+              onClick={onToggleSeat}
+              className="pointer-events-auto flex cursor-pointer items-center gap-2 rounded-full border border-teal-400/55 bg-[#0f232a]/88 px-4 py-2 text-xs font-extrabold text-slate-50 shadow-[0_8px_24px_rgba(0,0,0,0.28)] backdrop-blur-md transition hover:scale-105 active:scale-95 sm:text-sm"
+            >
+              {telemetry.isSeated ? (
+                <>
+                  <span className="rounded-full bg-teal-500 px-2 py-0.5 text-[11px] font-black text-teal-950">
+                    休憩中
+                  </span>
+                  <span>
+                    {telemetry.seatedLabel ?? '休憩长椅'} · 按 WASD / 空格 / C / F 起身
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="rounded-full bg-amber-500 px-2 py-0.5 font-mono text-[11px] font-black text-stone-950">
+                    {nearbyInteractable || nearbyVehicle ? 'C' : 'F / C'}
+                  </span>
+                  <span>坐下休息 · {telemetry.nearbySeat?.label}</span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
 
       {/* Context Interaction Floating Pill ([F] Interactable OR [F] Vehicle) */}
       {!photoMode && !inTunnel && !anyModalOpen && isReady && (nearbyInteractable || nearbyVehicle) && !isDriving && (

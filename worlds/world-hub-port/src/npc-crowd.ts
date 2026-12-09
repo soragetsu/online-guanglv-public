@@ -78,7 +78,7 @@ export interface NpcCrowdController {
 const BUBBLE_POOL_SIZE = 4;
 const BUBBLE_VISIBLE_DIST = 28;
 const HORN_REACT_RADIUS = 20;
-const NPC_CULL_DIST = 110;
+const NPC_CULL_DIST = 64;
 
 function drawSpeechBubbleCanvas(canvas: HTMLCanvasElement, text: string, isHornReply: boolean): void {
   const ctx = canvas.getContext('2d');
@@ -502,7 +502,11 @@ function attachFishingRodProp(npcRoot: THREE.Object3D, styleUnifier: StyleUnifie
 export async function spawnHubNpcCrowd(
   scene: THREE.Scene,
   assetKit: AssetKit,
-  styleUnifier: StyleUnifier
+  styleUnifier: StyleUnifier,
+  options?: {
+    camera?: THREE.PerspectiveCamera;
+    onHorn?: (listener: (pos: [number, number, number]) => void) => () => void;
+  }
 ): Promise<NpcCrowdController> {
   const npcs: AnimatedCrowdNpc[] = [];
   let hornEventsTriggered = 0;
@@ -596,7 +600,6 @@ export async function spawnHubNpcCrowd(
 
   let latestActorPos: [number, number, number] = [0, 0, 48];
   let lastHornTimestamp = -10;
-  let hornDownPrev = false;
 
   const triggerHornAt = (origin: [number, number, number]): number => {
     hornEventsTriggered++;
@@ -623,16 +626,14 @@ export async function spawnHubNpcCrowd(
     return reactedIds.length;
   };
 
-  // Listen to player horn key (KeyH) & custom 'guanglv:horn' event without touching engine-core!
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.code === 'KeyH' && !e.repeat) {
-      const now = performance.now() * 0.001;
-      if (now - lastHornTimestamp > 0.45) {
-        lastHornTimestamp = now;
-        triggerHornAt(latestActorPos);
-      }
+  // Subscribe cleanly via engine `ctx.onHorn` (zero input-field key leaks or private window hacks!)
+  const unsubHorn = options?.onHorn?.((pos) => {
+    const now = performance.now() * 0.001;
+    if (now - lastHornTimestamp > 0.45) {
+      lastHornTimestamp = now;
+      triggerHornAt(pos);
     }
-  };
+  });
   const onCustomHorn = () => {
     const now = performance.now() * 0.001;
     if (now - lastHornTimestamp > 0.45) {
@@ -641,7 +642,6 @@ export async function spawnHubNpcCrowd(
     }
   };
   if (typeof window !== 'undefined') {
-    window.addEventListener('keydown', onKeyDown);
     window.addEventListener('guanglv:horn', onCustomHorn);
   }
 
@@ -650,34 +650,12 @@ export async function spawnHubNpcCrowd(
   const update = (dt: number, elapsed: number, actorPos: [number, number, number]) => {
     latestActorPos = actorPos;
 
-    // Also poll touch horn via engine input if available (zero engine-core edits needed)
-    if (typeof window !== 'undefined') {
-      const eng = (window as unknown as { __guanglvEngine?: { input?: { sample?: () => { horn?: boolean } } } })
-        .__guanglvEngine;
-      const hornNow = Boolean(eng?.input?.sample?.()?.horn);
-      if (hornNow && !hornDownPrev) {
-        const now = performance.now() * 0.001;
-        if (now - lastHornTimestamp > 0.45) {
-          lastHornTimestamp = now;
-          triggerHornAt(actorPos);
-        }
-      }
-      hornDownPrev = hornNow;
-    }
-
     const bubbleCandidates: Array<{ npc: AnimatedCrowdNpc; dist: number; isHorn: boolean }> = [];
 
     // Distance-cull distant 1.7m characters beyond 110m (2px on screen) to keep Draw Calls strictly within budget
-    let cullOriginX = actorPos[0];
-    let cullOriginZ = actorPos[2];
-    if (typeof window !== 'undefined') {
-      const camPos = (window as unknown as { __guanglvEngine?: { camera?: { position?: THREE.Vector3 } } })
-        .__guanglvEngine?.camera?.position;
-      if (camPos) {
-        cullOriginX = camPos.x;
-        cullOriginZ = camPos.z;
-      }
-    }
+    const camPos = options?.camera?.position;
+    const cullOriginX = camPos ? camPos.x : actorPos[0];
+    const cullOriginZ = camPos ? camPos.z : actorPos[2];
 
     for (const npc of npcs) {
       const camDist = Math.hypot(
@@ -809,12 +787,17 @@ export async function spawnHubNpcCrowd(
   };
 
   const dispose = () => {
+    unsubHorn?.();
     if (typeof window !== 'undefined') {
-      window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('guanglv:horn', onCustomHorn);
     }
     for (const npc of npcs) {
       npc.mixer?.stopAllAction();
+      npc.root.traverse((o) => {
+        if (o instanceof THREE.SkinnedMesh && o.skeleton) {
+          o.skeleton.dispose();
+        }
+      });
     }
     for (const slot of bubblePool) {
       slot.tex.dispose();
