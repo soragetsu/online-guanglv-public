@@ -1,4 +1,4 @@
-import type { Vec3Tuple } from './world';
+import type { Vec3Tuple, WorldInteractableKind } from './world';
 
 export type InputSource = 'keyboard' | 'touch' | 'autopilot';
 
@@ -40,7 +40,7 @@ export interface NearbyVehicleHint {
 
 export interface NearbyInteractableHint {
   id: string;
-  kind: 'exhibition-pillar' | 'landmark';
+  kind: WorldInteractableKind;
   label: string;
   sublabel?: string;
   distanceM: number;

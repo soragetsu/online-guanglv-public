@@ -1,6 +1,12 @@
 import React, { useCallback, useEffect, useRef } from 'react';
 import { GuanglvEngine } from '@guanglv/engine-core';
 import {
+  PASSPORT_TOTAL_COUNT,
+  QUICK_EMOTES,
+  type AvatarConfig,
+  type QuickEmoteId,
+} from '@guanglv/shared-protocol';
+import {
   HudOverlay,
   PHOTO_FILTER_CSS,
   composePostcardPng,
@@ -14,10 +20,13 @@ import {
   getAllWorldMetas,
   getWorldEntry,
 } from '@worlds/registry';
+import { HybridGuanglvBridge } from './services/bridge-adapter';
+import { MultiplayerClient } from './services/multiplayer-client';
 
 declare global {
   interface Window {
     __guanglvEngine?: GuanglvEngine;
+    __guanglvBridge?: HybridGuanglvBridge;
   }
 }
 
@@ -34,6 +43,8 @@ function resolveInitialWorldId(): string {
 export const App: React.FC = () => {
   const canvasContainerRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<GuanglvEngine | null>(null);
+  const bridgeRef = useRef<HybridGuanglvBridge | null>(null);
+  const mpRef = useRef<MultiplayerClient | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
   const showToast = useCallback((msg: string) => {
@@ -47,6 +58,17 @@ export const App: React.FC = () => {
     }, 3200);
   }, []);
 
+  const flashCoinPopup = useCallback((delta: number, label: string) => {
+    const store = useHudStore.getState();
+    store.pushCoinPopup(delta, label);
+    const latest = useHudStore.getState().coinPopups.at(-1);
+    if (latest) {
+      window.setTimeout(() => {
+        useHudStore.getState().dismissCoinPopup(latest.id);
+      }, 2800);
+    }
+  }, []);
+
   useEffect(() => {
     const container = canvasContainerRef.current;
     if (!container) return;
@@ -55,12 +77,45 @@ export const App: React.FC = () => {
     store.setWorlds(getAllWorldMetas());
     store.setReady(false);
 
+    const bridge = new HybridGuanglvBridge();
+    bridgeRef.current = bridge;
+    window.__guanglvBridge = bridge;
+
+    const mp = new MultiplayerClient({
+      onStatusChange: (status) => {
+        useHudStore.getState().setNetworkStatus(status);
+      },
+      onWelcome: (sessionId) => {
+        engineRef.current?.setLocalSessionId(sessionId);
+      },
+      onSnapshot: (_worldId, players, onlineTotal) => {
+        useHudStore.getState().setOnlineCount(onlineTotal);
+        engineRef.current?.syncRemoteSnapshot(players);
+      },
+      onPlayerJoined: (player, onlineTotal) => {
+        useHudStore.getState().setOnlineCount(onlineTotal);
+        engineRef.current?.upsertRemotePlayer(player);
+      },
+      onPlayerUpdated: (sessionId, patch) => {
+        engineRef.current?.patchRemotePlayer(sessionId, patch);
+      },
+      onPlayerLeft: (sessionId, onlineTotal) => {
+        useHudStore.getState().setOnlineCount(onlineTotal);
+        engineRef.current?.removeRemotePlayer(sessionId);
+      },
+      onPlayerEmote: (sessionId, emote) => {
+        engineRef.current?.triggerRemoteEmote(sessionId, emote);
+      },
+    });
+    mpRef.current = mp;
+
     const engine = new GuanglvEngine({
       container,
       registry: WORLD_REGISTRY,
       callbacks: {
         onWorldChanged: (meta) => {
           useHudStore.getState().setCurrentWorld(meta);
+          mp.switchWorld(meta.id, engineRef.current?.getLocalPosePacket());
         },
         onTransitionChange: (state) => {
           useHudStore.getState().setTransition(state);
@@ -74,23 +129,58 @@ export const App: React.FC = () => {
         onPointerLockChange: (locked) => {
           useHudStore.getState().setPointerLocked(locked);
         },
+        onLocalPoseSample: (pose) => {
+          mp.sendPose(pose);
+        },
         onInteractableTriggered: (interactable) => {
           if (interactable.kind === 'exhibition-pillar') {
             engine.audio.playUiConfirm();
             engine.setModalOpen(true);
             useHudStore.getState().setExhibitionOpen(true);
-          } else if (interactable.kind === 'landmark') {
-            const store = useHudStore.getState();
-            const isNew = store.addPassportStamp(interactable.id);
-            const total = useHudStore.getState().stampedLandmarks.length;
-            if (isNew) {
-              engine.audio.playStampCeremony();
-              showToast(`已点亮「${interactable.sublabel ?? interactable.label}」护照印章（${total}/6）· 积分 +100！`);
-            } else {
-              engine.audio.playUiConfirm();
-              showToast(`「${interactable.sublabel ?? interactable.label}」已打卡（当前探索进度 ${total}/6）`);
-            }
+            return;
           }
+          if (interactable.kind === 'shop') {
+            engine.audio.playUiConfirm();
+            engine.setModalOpen(true);
+            useHudStore.getState().setWalletOpen(true);
+            return;
+          }
+
+          // Generic unified reward/landmark/activity handler across ALL worlds!
+          const curWorldId = useHudStore.getState().currentWorld?.id ?? DEFAULT_WORLD_ID;
+          const rewardKey = interactable.rewardKey ?? `interactable:${interactable.id}`;
+          const rewardCoins = interactable.rewardCoins ?? (interactable.kind === 'landmark' ? 100 : 50);
+          const stampId =
+            interactable.stampId ?? (interactable.kind === 'landmark' ? interactable.id : undefined);
+
+          void bridge
+            .claimReward({
+              actionKey: rewardKey,
+              worldId: curWorldId,
+              reason: interactable.sublabel ?? interactable.label,
+              deltaCoins: rewardCoins,
+              stampId,
+            })
+            .then((res) => {
+              useHudStore.getState().setEconomy(res.economy);
+              const total = res.economy.stamps.length;
+              if (res.granted) {
+                engine.audio.playStampCeremony();
+                flashCoinPopup(res.deltaCoins, interactable.sublabel ?? interactable.label);
+                showToast(
+                  stampId
+                    ? `已点亮「${interactable.sublabel ?? interactable.label}」（${total}/${PASSPORT_TOTAL_COUNT}）· 广旅币 +${res.deltaCoins}！`
+                    : `${res.message}！`
+                );
+              } else {
+                engine.audio.playUiConfirm();
+                showToast(
+                  stampId
+                    ? `「${interactable.sublabel ?? interactable.label}」已打卡（当前护照 ${total}/${PASSPORT_TOTAL_COUNT}）`
+                    : res.message
+                );
+              }
+            });
         },
       },
     });
@@ -100,11 +190,29 @@ export const App: React.FC = () => {
 
     let cancelled = false;
     const initialWorldId = resolveInitialWorldId();
-    void engine
-      .start(initialWorldId)
-      .then(() => {
-        if (!cancelled) {
-          useHudStore.getState().setReady(true);
+    const skipOnboardingParam =
+      new URLSearchParams(window.location.search).get('skipOnboarding') === '1';
+
+    void Promise.all([engine.start(initialWorldId), bridge.bootstrapSession()])
+      .then(async ([, session]) => {
+        if (cancelled) return;
+        const st = useHudStore.getState();
+        st.setProfile(session.profile);
+        st.setEconomy(session.economy);
+        st.setNetworkStatus(session.mode === 'server' ? 'connecting' : 'offline-fallback');
+
+        await engine.setAvatarAppearance(session.profile.avatar, session.profile.nickname);
+        if (cancelled) return;
+
+        st.setReady(true);
+
+        if (session.mode === 'server') {
+          mp.connect(session.token, initialWorldId, engine.getLocalPosePacket());
+        }
+
+        if (!session.profile.onboarded && !skipOnboardingParam) {
+          engine.setAvatarPreviewMode(true);
+          useHudStore.getState().setOnboardingOpen(true);
         }
       })
       .catch((err) => {
@@ -118,13 +226,19 @@ export const App: React.FC = () => {
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
       }
+      mp.dispose();
       engine.dispose();
       if (window.__guanglvEngine === engine) {
         delete window.__guanglvEngine;
       }
+      if (window.__guanglvBridge === bridge) {
+        delete window.__guanglvBridge;
+      }
       engineRef.current = null;
+      bridgeRef.current = null;
+      mpRef.current = null;
     };
-  }, []);
+  }, [flashCoinPopup, showToast]);
 
   // Sync PhotoMode entry/exit with engine Free-Fly PhotoCameraController & actor freeze
   const photoMode = useHudStore((s) => s.photoMode);
@@ -148,7 +262,7 @@ export const App: React.FC = () => {
     }
   }, [photoMode]);
 
-  // Global keyboard shortcuts: F3 (debug telemetry), P (photo postcard mode), Escape (close modal)
+  // Global keyboard shortcuts: F3 (perf), F4 (Rapier collider wireframe), P (photo), Escape (modals)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
@@ -159,9 +273,24 @@ export const App: React.FC = () => {
         useHudStore.getState().toggleDebugVisible();
         return;
       }
+      if (e.code === 'F4') {
+        e.preventDefault();
+        const visible = engineRef.current?.toggleColliderDebug() ?? false;
+        useHudStore.getState().setColliderDebugVisible(visible);
+        showToast(visible ? '已开启 Rapier 物理碰撞线框 (F4)' : '已关闭物理碰撞线框');
+        return;
+      }
       if (e.code === 'KeyP') {
         const state = useHudStore.getState();
-        if (state.exhibitionOpen || state.transition.active) return;
+        if (
+          state.exhibitionOpen ||
+          state.onboardingOpen ||
+          state.wardrobeOpen ||
+          state.walletOpen ||
+          state.transition.active
+        ) {
+          return;
+        }
         e.preventDefault();
         const nextPhoto = !state.photoMode;
         if (nextPhoto) engineRef.current?.enterPhotoMode();
@@ -175,12 +304,20 @@ export const App: React.FC = () => {
         if (state.exhibitionOpen) {
           state.setExhibitionOpen(false);
           engineRef.current?.setModalOpen(false);
+        } else if (state.walletOpen) {
+          state.setWalletOpen(false);
+          engineRef.current?.setModalOpen(false);
+        } else if (state.wardrobeOpen) {
+          state.setWardrobeOpen(false);
+          engineRef.current?.setAvatarPreviewMode(false);
+          const committed = state.profile;
+          void engineRef.current?.setAvatarAppearance(committed.avatar, committed.nickname);
         }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [showToast]);
 
   const handleSelectWorld = useCallback((worldId: string) => {
     engineRef.current?.audio.playUiConfirm();
@@ -240,7 +377,9 @@ export const App: React.FC = () => {
 
   const handleTogglePhotoMode = useCallback(() => {
     const state = useHudStore.getState();
-    if (state.exhibitionOpen || state.transition.active) return;
+    if (state.exhibitionOpen || state.onboardingOpen || state.wardrobeOpen || state.walletOpen || state.transition.active) {
+      return;
+    }
     const nextPhoto = !state.photoMode;
     if (nextPhoto) engineRef.current?.enterPhotoMode();
     else engineRef.current?.exitPhotoMode();
@@ -258,13 +397,16 @@ export const App: React.FC = () => {
     engineRef.current?.setPhotoFov(fov);
   }, []);
 
-  const handleChangeTimeOfDay = useCallback((preset: TimeOfDayId) => {
-    engineRef.current?.audio.playUiConfirm();
-    engineRef.current?.setTimeOfDay(preset);
-    useHudStore.getState().setTimeOfDay(preset);
-    const label = preset === 'day' ? '清透晴昼' : preset === 'golden' ? '暖金午后' : '邕江日落';
-    showToast(`已切换光影时段：${label}`);
-  }, [showToast]);
+  const handleChangeTimeOfDay = useCallback(
+    (preset: TimeOfDayId) => {
+      engineRef.current?.audio.playUiConfirm();
+      engineRef.current?.setTimeOfDay(preset);
+      useHudStore.getState().setTimeOfDay(preset);
+      const label = preset === 'day' ? '清透晴昼' : preset === 'golden' ? '暖金午后' : '邕江日落';
+      showToast(`已切换光影时段：${label}`);
+    },
+    [showToast]
+  );
 
   const handleCloseExhibition = useCallback(() => {
     useHudStore.getState().setExhibitionOpen(false);
@@ -272,9 +414,135 @@ export const App: React.FC = () => {
   }, []);
 
   const handleStampEarned = useCallback(() => {
-    engineRef.current?.audio.playStampCeremony();
-    showToast('广旅探索护照首枚印章已点亮 · 广旅积分 +100！');
+    const bridge = bridgeRef.current;
+    if (!bridge) return;
+    const worldId = useHudStore.getState().currentWorld?.id ?? DEFAULT_WORLD_ID;
+    void bridge
+      .claimReward({
+        actionKey: 'landmark:hq-exhibition-pillar',
+        worldId,
+        reason: '广旅总部数字展厅打卡',
+        deltaCoins: 100,
+        stampId: 'hq-exhibition-pillar',
+      })
+      .then((res) => {
+        useHudStore.getState().setEconomy(res.economy);
+        if (res.granted) {
+          engineRef.current?.audio.playStampCeremony();
+          flashCoinPopup(res.deltaCoins, '总部展厅首枚印章');
+          showToast(`广旅探索护照首枚印章已点亮 · 广旅币 +${res.deltaCoins}！`);
+        } else {
+          showToast(res.message);
+        }
+      });
+  }, [flashCoinPopup, showToast]);
+
+  const handleOpenWardrobe = useCallback(() => {
+    engineRef.current?.audio.playUiConfirm();
+    engineRef.current?.setAvatarPreviewMode(true);
+    useHudStore.getState().setWardrobeOpen(true);
+  }, []);
+
+  const handleCloseWardrobe = useCallback(() => {
+    useHudStore.getState().setWardrobeOpen(false);
+    engineRef.current?.setAvatarPreviewMode(false);
+  }, []);
+
+  const handlePreviewAvatar = useCallback((avatar: AvatarConfig, nickname: string) => {
+    void engineRef.current?.setAvatarAppearance(avatar, nickname);
+  }, []);
+
+  const handleSaveProfile = useCallback(
+    async (avatar: AvatarConfig, nickname: string, completeOnboarding = false) => {
+      const bridge = bridgeRef.current;
+      if (!bridge) return;
+      const updated = await bridge.updateProfile({
+        nickname,
+        avatar,
+        onboarded: completeOnboarding ? true : undefined,
+      });
+      useHudStore.getState().setProfile(updated);
+      await engineRef.current?.setAvatarAppearance(updated.avatar, updated.nickname);
+      mpRef.current?.syncProfile(updated.nickname, updated.avatar);
+      useHudStore.getState().setOnboardingOpen(false);
+      useHudStore.getState().setWardrobeOpen(false);
+      engineRef.current?.setAvatarPreviewMode(false);
+      engineRef.current?.audio.playStampCeremony();
+      showToast(
+        completeOnboarding
+          ? `欢迎来到网上广旅，${updated.nickname}！已获赠 100 见面广旅币`
+          : `形象已更新并同步给在线旅友：${updated.nickname}`
+      );
+    },
+    [showToast]
+  );
+
+  const handleSkipOnboarding = useCallback(async () => {
+    const bridge = bridgeRef.current;
+    if (bridge) {
+      const updated = await bridge.updateProfile({ onboarded: true });
+      useHudStore.getState().setProfile(updated);
+    }
+    useHudStore.getState().setOnboardingOpen(false);
+    engineRef.current?.setAvatarPreviewMode(false);
+    engineRef.current?.audio.playUiConfirm();
+    showToast('已直接进入广旅总部活力城，随时可在右上角「换装」定制形象！');
   }, [showToast]);
+
+  const handlePurchaseCosmetic = useCallback(
+    async (itemId: string): Promise<boolean> => {
+      const bridge = bridgeRef.current;
+      if (!bridge) return false;
+      const res = await bridge.purchaseCosmetic(itemId);
+      useHudStore.getState().setEconomy(res.economy);
+      if (res.ok) {
+        if (!res.alreadyOwned) {
+          engineRef.current?.audio.playStampCeremony();
+          showToast('新装扮已解锁！快点击保存同步给在线好友吧');
+        }
+        return true;
+      }
+      showToast(res.error ?? '解锁失败');
+      return false;
+    },
+    [showToast]
+  );
+
+  const handleOpenWallet = useCallback(() => {
+    engineRef.current?.audio.playUiConfirm();
+    engineRef.current?.setModalOpen(true);
+    useHudStore.getState().setWalletOpen(true);
+  }, []);
+
+  const handleCloseWallet = useCallback(() => {
+    useHudStore.getState().setWalletOpen(false);
+    engineRef.current?.setModalOpen(false);
+  }, []);
+
+  const handleRedeemVoucher = useCallback(
+    async (templateId: string) => {
+      const bridge = bridgeRef.current;
+      if (!bridge) return;
+      const res = await bridge.redeemVoucher(templateId);
+      useHudStore.getState().setEconomy(res.economy);
+      if (res.ok && res.voucher) {
+        engineRef.current?.audio.playStampCeremony();
+        showToast(`礼遇券签发成功！核销码 ${res.voucher.code}`);
+      } else {
+        showToast(res.error ?? '兑换失败');
+      }
+    },
+    [showToast]
+  );
+
+  const handleTriggerEmote = useCallback((emoteId: QuickEmoteId) => {
+    const def = QUICK_EMOTES.find((e) => e.id === emoteId);
+    if (!def) return;
+    const nick = useHudStore.getState().profile.nickname;
+    engineRef.current?.audio.playUiConfirm();
+    engineRef.current?.triggerLocalEmote(def.bubbleText, def.anim, nick);
+    mpRef.current?.sendEmote(def.id, def.bubbleText);
+  }, []);
 
   const handleCapturePostcard = useCallback(() => {
     const eng = engineRef.current;
@@ -285,6 +553,7 @@ export const App: React.FC = () => {
 
     const state = useHudStore.getState();
     const worldName = state.currentWorld?.name ?? '广旅总部活力城';
+    const worldId = state.currentWorld?.id ?? DEFAULT_WORLD_ID;
     const position = state.telemetry.position;
 
     void composePostcardPng({
@@ -303,9 +572,26 @@ export const App: React.FC = () => {
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      showToast('高清广旅打卡明信片已生成并下载！');
+
+      // First postcard per world grants +30 Guanglv Coins (idempotent!)
+      void bridgeRef.current
+        ?.claimReward({
+          actionKey: `postcard:${worldId}`,
+          worldId,
+          reason: `拍摄「${worldName}」首张明信片`,
+          deltaCoins: 30,
+        })
+        .then((res) => {
+          useHudStore.getState().setEconomy(res.economy);
+          if (res.granted) {
+            flashCoinPopup(res.deltaCoins, '首张明信片奖励');
+            showToast(`高清广旅打卡明信片已下载 · 广旅币 +${res.deltaCoins}！`);
+          } else {
+            showToast('高清广旅打卡明信片已生成并下载！');
+          }
+        });
     });
-  }, [showToast]);
+  }, [flashCoinPopup, showToast]);
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#dff2f7]">
@@ -330,6 +616,16 @@ export const App: React.FC = () => {
         onChangeTimeOfDay={handleChangeTimeOfDay}
         onCloseExhibition={handleCloseExhibition}
         onStampEarned={handleStampEarned}
+        onOpenWardrobe={handleOpenWardrobe}
+        onCloseWardrobe={handleCloseWardrobe}
+        onPreviewAvatar={handlePreviewAvatar}
+        onSaveProfile={handleSaveProfile}
+        onSkipOnboarding={handleSkipOnboarding}
+        onPurchaseCosmetic={handlePurchaseCosmetic}
+        onOpenWallet={handleOpenWallet}
+        onCloseWallet={handleCloseWallet}
+        onRedeemVoucher={handleRedeemVoucher}
+        onTriggerEmote={handleTriggerEmote}
       />
     </div>
   );

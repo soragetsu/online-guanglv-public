@@ -1,4 +1,4 @@
-import type { VehicleKind } from './input';
+import type { ControlMode, VehicleKind } from './input';
 
 export type Vec3Tuple = [number, number, number];
 
@@ -15,6 +15,30 @@ export type TransitionType =
   | 'mountain-tunnel'
   | 'hotel-driveway'
   | 'aerial-express';
+
+export type WorldInteractableKind =
+  | 'exhibition-pillar'
+  | 'landmark'
+  | 'shop'
+  | 'activity'
+  | 'npc-dialog';
+
+export interface WorldInteractableConfig {
+  id: string;
+  kind: WorldInteractableKind;
+  label: string;
+  sublabel?: string;
+  position: Vec3Tuple;
+  radiusM: number;
+  /** Optional idempotent reward key (defaults to `interactable:<id>` when rewardCoins > 0). */
+  rewardKey?: string;
+  /** Optional Guanglv Coins granted on first interaction. */
+  rewardCoins?: number;
+  /** Optional Passport Stamp ID unlocked on interaction. */
+  stampId?: string;
+  /** Optional extra payload for world-specific activities/dialogs. */
+  payload?: Record<string, unknown>;
+}
 
 export interface WorldSpawnPoint {
   position: Vec3Tuple;
@@ -66,6 +90,10 @@ export interface WorldMeta {
   aerialPreviewUrl?: string;
   highlights: string[];
   defaultTransition: TransitionType;
+  /** Optional movement modes supported by this world (defaults to both on-foot & driving). */
+  allowedModes?: Exclude<ControlMode, 'tunnel'>[];
+  /** Preferred mode when entering from another world (defaults to driving if arriving via tunnel). */
+  entryMode?: Exclude<ControlMode, 'tunnel'>;
   isHub?: boolean;
   isPlaceholder?: boolean;
   colyseusRoomName: string;

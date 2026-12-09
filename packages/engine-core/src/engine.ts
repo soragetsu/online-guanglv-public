@@ -1,11 +1,15 @@
 import * as THREE from 'three';
 import type {
+  ActiveEmoteState,
+  AvatarConfig,
   ControlMode,
   EnginePerformanceStats,
   IWorldModule,
+  LocalPosePacket,
   NearbyInteractableHint,
   NearbyVehicleHint,
   NearestPortalHint,
+  PlayerPresenceState,
   TransitionState,
   Vec3Tuple,
   VehicleTelemetry,
@@ -19,6 +23,7 @@ import { InputManager, type TouchActionKey } from './input-manager';
 import { PhotoCameraController, type PhotoCameraStatus } from './photo-camera';
 import { PhysicsWorld } from './physics';
 import { PlayerAvatarActor } from './player-avatar';
+import { RemotePlayerManager } from './remote-players';
 import { StyleUnifier, type TimeOfDayPreset } from './style-unifier';
 import {
   IDLE_TRANSITION_STATE,
@@ -39,6 +44,7 @@ export interface EngineCallbacks {
   onPortalApproach?: (portal: NearestPortalHint | null) => void;
   onPointerLockChange?: (locked: boolean) => void;
   onInteractableTriggered?: (interactable: WorldInteractableConfig) => void;
+  onLocalPoseSample?: (pose: LocalPosePacket) => void;
 }
 
 export interface GuanglvEngineOptions {
@@ -71,6 +77,7 @@ export class GuanglvEngine {
   public readonly input: InputManager;
   public readonly photoCamera: PhotoCameraController;
   public readonly player: PlayerAvatarActor;
+  public readonly remotePlayers: RemotePlayerManager;
   public readonly defaultVehicle: VehicleActor;
   public readonly transitions: TransitionManager;
 
@@ -104,6 +111,10 @@ export class GuanglvEngine {
   private lastFrameTime = 0;
   private portalCooldownSec = 0;
   private telemetryAccum = 0;
+  private poseSyncAccum = 0;
+  private avatarPreviewMode = false;
+  private colliderDebugEnabled = false;
+  private colliderDebugMesh: THREE.LineSegments | null = null;
   private fpsFrames = 0;
   private fpsAccum = 0;
   private currentFps = 60;
@@ -169,6 +180,7 @@ export class GuanglvEngine {
     });
 
     this.player = new PlayerAvatarActor(this.styleUnifier);
+    this.remotePlayers = new RemotePlayerManager(this.assetKit, this.styleUnifier);
     this.defaultVehicle = new VehicleActor(this.styleUnifier, {
       id: 'guanglv-express-suv',
       kind: 'suv',
@@ -249,6 +261,13 @@ export class GuanglvEngine {
     this.activePortals = portals;
     this.activeInteractables = interactables;
     this.worldVehicles = vehicles;
+    this.remotePlayers.attachToScene(this.worldScene);
+    if (
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('colliders') === '1'
+    ) {
+      this.setColliderDebugVisible(true);
+    }
 
     // Start ON FOOT just like GTA / 网上南宁!
     const spawn = mod.getSpawnPoint ? mod.getSpawnPoint() : mod.meta.spawnPoint;
@@ -324,6 +343,132 @@ export class GuanglvEngine {
 
   public getTimeOfDay(): TimeOfDayPreset {
     return this.styleUnifier.getTimeOfDay();
+  }
+
+  public async setAvatarAppearance(avatar: AvatarConfig, nickname?: string): Promise<void> {
+    await this.player.setAppearance(this.assetKit, avatar, nickname);
+  }
+
+  public setAvatarPreviewMode(active: boolean): void {
+    if (this.avatarPreviewMode === active) return;
+    this.avatarPreviewMode = active;
+    if (active) {
+      if (this.controlMode === 'driving' && this.activeVehicle) {
+        this.exitCurrentVehicle();
+      }
+      this.input.exitPointerLock();
+      this.input.setPointerLockEnabled(false);
+      this.player.setMovementFrozen(true);
+    } else {
+      this.player.setMovementFrozen(false);
+      this.input.setPointerLockEnabled(true);
+      this.player.snapCameraNextFrame();
+    }
+  }
+
+  public triggerLocalEmote(text: string, anim?: 'wave' | 'cheer', nickname?: string): void {
+    this.player.triggerQuickEmote(text, anim, nickname);
+  }
+
+  public getLocalPosePacket(): LocalPosePacket {
+    if (this.controlMode === 'driving' && this.activeVehicle) {
+      return {
+        mode: 'driving',
+        vehicleKind: this.activeVehicle.kind,
+        position: this.activeVehicle.getPosition(),
+        yaw: this.activeVehicle.getYaw(),
+        speedKmh: Math.round(this.activeVehicle.getSpeedKmh()),
+        anim: 'drive',
+      };
+    }
+    return {
+      mode: this.controlMode,
+      vehicleKind: null,
+      position: this.player.getPosition(),
+      yaw: this.player.getYaw(),
+      speedKmh: Math.round(this.player.getSpeedKmh()),
+      anim: this.player.getCurrentAnim(),
+    };
+  }
+
+  public setLocalSessionId(sessionId: string | null): void {
+    this.remotePlayers.setLocalSessionId(sessionId);
+  }
+
+  public syncRemoteSnapshot(players: PlayerPresenceState[]): void {
+    this.remotePlayers.applySnapshot(players);
+  }
+
+  public upsertRemotePlayer(player: PlayerPresenceState): void {
+    this.remotePlayers.upsertPlayer(player);
+  }
+
+  public patchRemotePlayer(sessionId: string, patch: Partial<PlayerPresenceState>): void {
+    this.remotePlayers.patchPlayer(sessionId, patch);
+  }
+
+  public removeRemotePlayer(sessionId: string): void {
+    this.remotePlayers.removePlayer(sessionId);
+  }
+
+  public triggerRemoteEmote(sessionId: string, emote: ActiveEmoteState): void {
+    this.remotePlayers.triggerEmote(sessionId, emote);
+  }
+
+  public setColliderDebugVisible(visible: boolean): void {
+    this.colliderDebugEnabled = visible;
+    if (!visible && this.colliderDebugMesh) {
+      this.colliderDebugMesh.parent?.remove(this.colliderDebugMesh);
+      this.colliderDebugMesh.geometry.dispose();
+      (this.colliderDebugMesh.material as THREE.Material).dispose();
+      this.colliderDebugMesh = null;
+    } else if (visible) {
+      this.refreshColliderDebugMesh();
+    }
+  }
+
+  public toggleColliderDebug(): boolean {
+    this.setColliderDebugVisible(!this.colliderDebugEnabled);
+    return this.colliderDebugEnabled;
+  }
+
+  public isColliderDebugVisible(): boolean {
+    return this.colliderDebugEnabled;
+  }
+
+  private refreshColliderDebugMesh(): void {
+    if (!this.colliderDebugEnabled || !this.worldScene || !this.worldPhysics) return;
+    const buffers = this.worldPhysics.getDebugRenderBuffers();
+    if (!buffers) return;
+
+    if (!this.colliderDebugMesh) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(buffers.vertices, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(buffers.colors, 4));
+      const mat = new THREE.LineBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.88,
+        depthTest: true,
+      });
+      this.colliderDebugMesh = new THREE.LineSegments(geo, mat);
+      this.colliderDebugMesh.name = 'rapier-collider-debug-wireframe';
+      this.colliderDebugMesh.frustumCulled = false;
+      this.colliderDebugMesh.renderOrder = 30;
+      this.worldScene.add(this.colliderDebugMesh);
+    } else {
+      if (this.colliderDebugMesh.parent !== this.worldScene) {
+        this.worldScene.add(this.colliderDebugMesh);
+      }
+      this.colliderDebugMesh.geometry.setAttribute(
+        'position',
+        new THREE.BufferAttribute(buffers.vertices, 3)
+      );
+      this.colliderDebugMesh.geometry.setAttribute(
+        'color',
+        new THREE.BufferAttribute(buffers.colors, 4)
+      );
+    }
   }
 
   /**
@@ -607,6 +752,11 @@ export class GuanglvEngine {
     this.activePortals = this.stagedPortals;
     this.activeInteractables = this.stagedInteractables;
     this.worldVehicles = this.stagedVehicles;
+    this.remotePlayers.clear();
+    this.remotePlayers.attachToScene(this.worldScene);
+    if (this.colliderDebugEnabled) {
+      this.refreshColliderDebugMesh();
+    }
 
     this.stagedScene = null;
     this.stagedPhysics = null;
@@ -623,18 +773,25 @@ export class GuanglvEngine {
     const carrier = this.tunnelVehicle ?? this.defaultVehicle;
     this.tunnelVehicle = null;
 
-    // Ensure carrier is registered inside the arrived world so player can exit & re-enter it!
-    if (!this.worldVehicles.includes(carrier)) {
-      this.worldVehicles.push(carrier);
+    if (this.currentWorld.meta.entryMode === 'on-foot') {
+      carrier.setHeadlights(false);
+      this.activeVehicle = null;
+      this.controlMode = 'on-foot';
+      this.worldScene.add(this.player.root);
+      this.player.attachToPhysics(this.worldPhysics, spawn.position, spawn.yaw);
+      this.player.snapCameraNextFrame();
+    } else {
+      // Ensure carrier is registered inside the arrived world so player can exit & re-enter it!
+      if (!this.worldVehicles.includes(carrier)) {
+        this.worldVehicles.push(carrier);
+      }
+      this.worldScene.add(carrier.root);
+      carrier.attachToPhysics(this.worldPhysics, spawn.position, spawn.yaw);
+      carrier.teleport(spawn.position, spawn.yaw, spawn.entrySpeed ?? 16);
+      carrier.setHeadlights(false);
+      this.activeVehicle = carrier;
+      this.controlMode = 'driving';
     }
-
-    this.worldScene.add(carrier.root);
-    carrier.attachToPhysics(this.worldPhysics, spawn.position, spawn.yaw);
-    carrier.teleport(spawn.position, spawn.yaw, spawn.entrySpeed ?? 16);
-    carrier.setHeadlights(false);
-
-    this.activeVehicle = carrier;
-    this.controlMode = 'driving';
 
     this.input.setAutopilotOverride(null);
     this.input.alignCameraTo(spawn.yaw);
@@ -645,6 +802,13 @@ export class GuanglvEngine {
 
   private async disposeActiveWorld(): Promise<void> {
     this.styleUnifier.clearSceneBindings();
+    this.remotePlayers.attachToScene(null);
+    if (this.colliderDebugMesh) {
+      this.colliderDebugMesh.parent?.remove(this.colliderDebugMesh);
+      this.colliderDebugMesh.geometry.dispose();
+      (this.colliderDebugMesh.material as THREE.Material).dispose();
+      this.colliderDebugMesh = null;
+    }
     // Detach parked vehicles that are NOT the active tunnel carrier
     for (const v of this.worldVehicles) {
       if (v === this.tunnelVehicle || v === this.defaultVehicle) continue;
@@ -868,6 +1032,8 @@ export class GuanglvEngine {
 
         if (this.photoCamera.isActive()) {
           this.photoCamera.update(dt, this.camera, this.input.getPressedKeys(), this.worldPhysics);
+        } else if (this.avatarPreviewMode) {
+          this.player.updatePreviewCamera(this.camera, dt);
         } else {
           this.player.updateFollowCamera(this.camera, dt, camState, this.worldPhysics);
         }
@@ -903,7 +1069,20 @@ export class GuanglvEngine {
         }
       }
 
+      this.remotePlayers.update(dt);
+      if (this.colliderDebugEnabled) {
+        this.refreshColliderDebugMesh();
+      }
       this.renderer.render(this.worldScene, this.camera);
+    }
+
+    // Throttle multiplayer local pose broadcast (~12Hz)
+    if (!this.transitions.isInTunnel() && this.callbacks.onLocalPoseSample) {
+      this.poseSyncAccum += dt;
+      if (this.poseSyncAccum >= 0.082) {
+        this.poseSyncAccum = 0;
+        this.callbacks.onLocalPoseSample(this.getLocalPosePacket());
+      }
     }
 
     // Throttle HUD telemetry (~20Hz)
@@ -1017,6 +1196,7 @@ export class GuanglvEngine {
     this.audio.dispose();
 
     void this.disposeActiveWorld();
+    this.remotePlayers.clear();
     this.transitions.dispose();
     this.player.dispose();
     this.defaultVehicle.dispose();

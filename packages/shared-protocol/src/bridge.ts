@@ -1,39 +1,36 @@
-import type { Vec3Tuple } from './world';
+import type {
+  EconomySnapshot,
+  PurchaseCosmeticResponse,
+  RedeemVoucherResponse,
+  RewardActionRequest,
+  RewardActionResponse,
+  VoucherTicket,
+} from './economy';
+import type { AvatarConfig, PlayerProfile } from './profile';
 
-export interface PlayerPresenceState {
-  sessionId: string;
-  displayName: string;
-  worldId: string;
-  vehicleColor: string;
-  position: Vec3Tuple;
-  yaw: number;
-  speedKmh: number;
-  updatedAt: number;
+export type BridgeMode = 'mock' | 'server' | 'yijianyou';
+
+export interface SessionBootstrapResponse {
+  mode: BridgeMode;
+  token: string;
+  profile: PlayerProfile;
+  economy: EconomySnapshot;
+  wsUrl?: string;
 }
 
-export type BridgeMode = 'mock' | 'yijianyou';
-
-export interface PassportStamp {
-  stampId: string;
-  worldId: string;
-  worldName: string;
-  collectedAt: number;
-}
-
-export interface VoucherTicket {
-  voucherId: string;
-  code: string;
-  title: string;
-  discountLabel: string;
-  worldId: string;
-  redeemUrl: string;
-  issuedAt: number;
-  redeemed: boolean;
+export interface UpdateProfilePayload {
+  nickname?: string;
+  avatar?: Partial<AvatarConfig>;
+  onboarded?: boolean;
 }
 
 export interface IGuanglvBridgeAdapter {
   readonly mode: BridgeMode;
-  loginAsGuest(nickname?: string): Promise<{ userId: string; nickname: string; points: number }>;
-  awardPassportStamp(worldId: string): Promise<PassportStamp>;
-  issueVoucher(worldId: string): Promise<VoucherTicket>;
+  bootstrapSession(existingToken?: string | null): Promise<SessionBootstrapResponse>;
+  updateProfile(payload: UpdateProfilePayload): Promise<PlayerProfile>;
+  claimReward(req: RewardActionRequest): Promise<RewardActionResponse>;
+  purchaseCosmetic(itemId: string): Promise<PurchaseCosmeticResponse>;
+  redeemVoucher(templateId: string): Promise<RedeemVoucherResponse>;
+  verifyVoucherCode(code: string): Promise<{ ok: boolean; voucher?: VoucherTicket; error?: string }>;
+  markVoucherRedeemed(code: string): Promise<{ ok: boolean; voucher?: VoucherTicket; error?: string }>;
 }

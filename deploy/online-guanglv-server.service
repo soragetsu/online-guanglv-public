@@ -1,0 +1,19 @@
+[Unit]
+Description=Online Guanglv Multiplayer & Economy Game Server
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/srv/online-guanglv/server
+Environment=NODE_ENV=production
+Environment=PORT=3001
+Environment=HOST=127.0.0.1
+# CRITICAL: Persistent SQLite directory outside atomic release folder so deploys NEVER wipe saves!
+Environment=GUANGLV_DATA_DIR=/var/lib/online-guanglv
+ExecStart=/usr/bin/env pnpm --filter @guanglv/game-server start
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

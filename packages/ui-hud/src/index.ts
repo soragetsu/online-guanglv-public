@@ -8,3 +8,5 @@ export * from './components/SpeedometerHud';
 export * from './components/DaylightBloomOverlay';
 export * from './components/ExhibitionModal';
 export * from './components/PostcardOverlay';
+export * from './components/AvatarWardrobeModal';
+export * from './components/WalletPassportModal';

@@ -8,6 +8,8 @@ export * from './physics';
 export * from './photo-camera';
 export * from './input-manager';
 export * from './player-avatar';
+export * from './avatar-appearance';
+export * from './remote-players';
 export * from './vehicle';
 export * from './world-context';
 export * from './engine';

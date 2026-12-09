@@ -6,8 +6,11 @@
   "packageManager": "pnpm@10.33.2",
   "scripts": {
     "dev": "pnpm --filter @guanglv/web-client dev",
+    "dev:server": "pnpm --filter @guanglv/game-server dev",
+    "start:server": "pnpm --filter @guanglv/game-server start",
     "dev:world": "pnpm --filter @guanglv/web-client dev --",
     "build": "pnpm --filter @guanglv/web-client build",
+    "build:server": "pnpm --filter @guanglv/game-server build",
     "preview": "pnpm --filter @guanglv/web-client preview",
     "deploy": "powershell -ExecutionPolicy Bypass -File deploy/sync-server.ps1",
     "deploy:fast": "powershell -ExecutionPolicy Bypass -File deploy/sync-server.ps1 -SkipTypecheck",

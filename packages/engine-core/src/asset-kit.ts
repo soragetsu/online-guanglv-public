@@ -46,7 +46,23 @@ export class AssetKit {
     const promise = new Promise<GLTF | null>((resolve) => {
       this.loader.load(
         url,
-        (gltf) => resolve(gltf),
+        (gltf) => {
+          // Mark template geometries/textures as shared so world-swap disposeSubtree never corrupts cache
+          gltf.scene.traverse((obj) => {
+            if (obj instanceof THREE.Mesh) {
+              if (obj.geometry) {
+                obj.geometry.userData.__guanglvSharedGeo = true;
+              }
+              const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+              for (const m of mats) {
+                if (m && 'map' in m && m.map instanceof THREE.Texture) {
+                  m.map.userData.__guanglvSharedTex = true;
+                }
+              }
+            }
+          });
+          resolve(gltf);
+        },
         undefined,
         (err) => {
           console.warn(`[AssetKit] Failed to load "${url}":`, err);

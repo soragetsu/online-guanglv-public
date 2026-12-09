@@ -1,5 +1,12 @@
-import React from 'react';
+import React, { useState } from 'react';
+import {
+  PASSPORT_TOTAL_COUNT,
+  QUICK_EMOTES,
+  type AvatarConfig,
+  type QuickEmoteId,
+} from '@guanglv/shared-protocol';
 import { useHudStore, type PhotoPoseId, type TimeOfDayId } from '../store';
+import { AvatarWardrobeModal } from './AvatarWardrobeModal';
 import { CarNavBar } from './CarNavBar';
 import { DaylightBloomOverlay } from './DaylightBloomOverlay';
 import { ExhibitionModal } from './ExhibitionModal';
@@ -7,6 +14,7 @@ import { PostcardOverlay } from './PostcardOverlay';
 import { SpeedometerHud } from './SpeedometerHud';
 import { TunnelNavBanner } from './TunnelNavBanner';
 import { VirtualJoystick } from './VirtualJoystick';
+import { WalletPassportModal } from './WalletPassportModal';
 
 export interface HudOverlayProps {
   onSelectWorld: (worldId: string) => void;
@@ -24,6 +32,17 @@ export interface HudOverlayProps {
   onChangeTimeOfDay?: (preset: TimeOfDayId) => void;
   onCloseExhibition: () => void;
   onStampEarned: () => void;
+  // Unified Identity, Wardrobe, Economy & Multiplayer handlers
+  onOpenWardrobe: () => void;
+  onCloseWardrobe: () => void;
+  onPreviewAvatar: (avatar: AvatarConfig, nickname: string) => void;
+  onSaveProfile: (avatar: AvatarConfig, nickname: string, completeOnboarding?: boolean) => Promise<void>;
+  onSkipOnboarding: () => Promise<void>;
+  onPurchaseCosmetic: (itemId: string) => Promise<boolean>;
+  onOpenWallet: () => void;
+  onCloseWallet: () => void;
+  onRedeemVoucher: (templateId: string) => Promise<void>;
+  onTriggerEmote: (emoteId: QuickEmoteId) => void;
 }
 
 export const HudOverlay: React.FC<HudOverlayProps> = ({
@@ -42,6 +61,16 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   onChangeTimeOfDay,
   onCloseExhibition,
   onStampEarned,
+  onOpenWardrobe,
+  onCloseWardrobe,
+  onPreviewAvatar,
+  onSaveProfile,
+  onSkipOnboarding,
+  onPurchaseCosmetic,
+  onOpenWallet,
+  onCloseWallet,
+  onRedeemVoucher,
+  onTriggerEmote,
 }) => {
   const currentWorld = useHudStore((s) => s.currentWorld);
   const telemetry = useHudStore((s) => s.telemetry);
@@ -50,10 +79,18 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   const nearbyInteractable = telemetry.nearbyInteractable;
   const perfStats = useHudStore((s) => s.perfStats);
   const debugVisible = useHudStore((s) => s.debugVisible);
+  const colliderDebugVisible = useHudStore((s) => s.colliderDebugVisible);
   const pointerLocked = useHudStore((s) => s.pointerLocked);
   const photoMode = useHudStore((s) => s.photoMode);
   const exhibitionOpen = useHudStore((s) => s.exhibitionOpen);
-  const hqStamped = useHudStore((s) => s.hqStamped);
+  const onboardingOpen = useHudStore((s) => s.onboardingOpen);
+  const wardrobeOpen = useHudStore((s) => s.wardrobeOpen);
+  const walletOpen = useHudStore((s) => s.walletOpen);
+  const profile = useHudStore((s) => s.profile);
+  const economy = useHudStore((s) => s.economy);
+  const networkStatus = useHudStore((s) => s.networkStatus);
+  const onlineCount = useHudStore((s) => s.onlineCount);
+  const coinPopups = useHudStore((s) => s.coinPopups);
   const stampedCount = useHudStore((s) => s.stampedLandmarks.length);
   const audioMuted = useHudStore((s) => s.audioMuted);
   const bgmMuted = useHudStore((s) => s.bgmMuted);
@@ -67,16 +104,19 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
     (s) => s.transition.active && s.transition.phase !== 'bloom-fade'
   );
 
+  const [emoteMenuOpen, setEmoteMenuOpen] = useState(false);
+
   const isDriving = telemetry.mode === 'driving';
+  const anyModalOpen = exhibitionOpen || onboardingOpen || wardrobeOpen || walletOpen;
 
   return (
     <>
-      {/* Regular Minimalist Cultural-Tourism HUD (hidden in Photo Postcard Mode!) */}
-      {!photoMode && (
+      {/* Regular Minimalist Cultural-Tourism HUD (hidden in Photo Mode or Onboarding!) */}
+      {!photoMode && !onboardingOpen && (
         <div className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-start justify-between gap-2 p-3 sm:p-4">
-          {/* Top-Left: Compact Official Guanglv Brand Capsule */}
+          {/* Top-Left: Official Brand Capsule + Live Online Pill + Clickable Coins/Passport */}
           <div className="flex flex-col gap-1.5">
-            <div className="pointer-events-auto flex items-center gap-2.5 rounded-full border border-teal-900/12 bg-[#fbfdf9]/84 py-1.5 pl-2 pr-3.5 text-[#0f2926] shadow-[0_8px_24px_rgba(15,41,38,0.12)] backdrop-blur-md">
+            <div className="pointer-events-auto flex items-center gap-2.5 rounded-full border border-teal-900/12 bg-[#fbfdf9]/86 py-1.5 pl-2 pr-3.5 text-[#0f2926] shadow-[0_8px_24px_rgba(15,41,38,0.12)] backdrop-blur-md">
               <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-teal-700/15 bg-white p-1 shadow-xs">
                 <img
                   src="/assets/logos/guanglv-group.png"
@@ -89,16 +129,54 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                   <span className="text-xs font-black tracking-wide text-[#0f2926]">
                     网上广旅
                   </span>
-                  {(hqStamped || stampedCount > 0) && (
-                    <span className="rounded-full bg-emerald-600/15 px-1.5 py-0.5 text-[9px] font-extrabold text-emerald-800">
-                      护照 {stampedCount}/6
-                    </span>
-                  )}
+                  <span
+                    className={[
+                      'flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9px] font-extrabold',
+                      networkStatus === 'online'
+                        ? 'bg-emerald-600/15 text-emerald-800'
+                        : 'bg-slate-200/80 text-slate-600',
+                    ].join(' ')}
+                    title={
+                      networkStatus === 'online'
+                        ? `已连接广旅联机大厅，当前 ${onlineCount} 人在线`
+                        : '当前为本地离线存档模式'
+                    }
+                  >
+                    <span
+                      className={[
+                        'h-1.5 w-1.5 rounded-full',
+                        networkStatus === 'online' ? 'bg-emerald-500' : 'bg-slate-400',
+                      ].join(' ')}
+                    />
+                    {networkStatus === 'online' ? `${onlineCount}人在线` : '离线漫游'}
+                  </span>
                 </div>
                 <div className="text-[11px] font-semibold text-[#476661]">
-                  {currentWorld ? currentWorld.name : '正在进入…'}
+                  {currentWorld ? currentWorld.name : '正在进入…'} · {profile.nickname}
                 </div>
               </div>
+            </div>
+
+            {/* Compact Progression Pill: Guanglv Coins + Explorer Passport (Click -> Wallet Modal) */}
+            <div className="pointer-events-auto flex w-fit items-center gap-1.5">
+              <button
+                type="button"
+                onClick={onOpenWallet}
+                title="查看广旅币钱包、探索护照与文旅礼遇券"
+                className="flex cursor-pointer items-center gap-2 rounded-full border border-amber-500/30 bg-[#fffdf5]/90 px-3 py-1 text-[11px] font-black text-[#0f2926] shadow-sm backdrop-blur-md transition hover:scale-[1.02] hover:border-amber-500/60"
+              >
+                <span className="text-amber-700">🪙 {economy.coins}</span>
+                <span className="text-teal-900/20">|</span>
+                <span className="text-teal-800">
+                  护照 {stampedCount}/{PASSPORT_TOTAL_COUNT}
+                </span>
+                {economy.vouchers.length > 0 && (
+                  <>
+                    <span className="text-teal-900/20">|</span>
+                    <span className="text-emerald-700">🎟️ {economy.vouchers.length}</span>
+                  </>
+                )}
+              </button>
             </div>
 
             {/* Nearest Expressway Gantry Cue (only when approaching < 260m) */}
@@ -115,16 +193,41 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           </div>
 
           {/* Top-Center: Lightweight Pointer-Lock Status Pill */}
-          {pointerLocked && !exhibitionOpen && (
+          {pointerLocked && !anyModalOpen && (
             <div className="hidden rounded-full border border-teal-800/15 bg-[#fbfdf9]/82 px-3.5 py-1.5 text-[11px] font-bold text-[#0f2926] shadow-md backdrop-blur-md md:flex md:items-center md:gap-2">
               <span className="h-1.5 w-1.5 rounded-full bg-teal-500" />
               <span>沉浸视角已锁定 · 按 ESC 或按住 Alt 呼出鼠标</span>
             </div>
           )}
 
-          {/* Top-Right: Minimalist Action Icons + Hidden-by-Default F3 Debug Telemetry */}
+          {/* Top-Right: Minimalist Action Icons + Quick Emotes + F3/F4 Debug Telemetry */}
           <div className="pointer-events-auto flex flex-col items-end gap-1.5">
-            <div className="flex items-center gap-1.5 rounded-full border border-teal-900/12 bg-[#fbfdf9]/86 p-1 text-[#0f2926] shadow-[0_8px_24px_rgba(15,41,38,0.12)] backdrop-blur-md">
+            <div className="flex items-center gap-1 rounded-full border border-teal-900/12 bg-[#fbfdf9]/86 p-1 text-[#0f2926] shadow-[0_8px_24px_rgba(15,41,38,0.12)] backdrop-blur-md">
+              <button
+                type="button"
+                onClick={onOpenWardrobe}
+                title="更换昵称、性别与八桂穿搭"
+                className="flex h-8 cursor-pointer items-center gap-1 rounded-full px-2.5 text-xs font-bold text-teal-900 transition hover:bg-teal-600/12"
+              >
+                <span>👕</span>
+                <span className="hidden sm:inline">换装</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setEmoteMenuOpen((v) => !v)}
+                title="联机快捷互动表情"
+                className={[
+                  'flex h-8 cursor-pointer items-center gap-1 rounded-full px-2 text-xs font-bold transition',
+                  emoteMenuOpen
+                    ? 'bg-teal-600 text-white'
+                    : 'text-teal-900 hover:bg-teal-600/12',
+                ].join(' ')}
+              >
+                <span>👋</span>
+                <span className="hidden md:inline">互动</span>
+              </button>
+
               <button
                 type="button"
                 onClick={onToggleMute}
@@ -180,7 +283,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                   onChangeTimeOfDay?.(next);
                 }}
                 title="切换南宁光影时段（晴昼 / 暖金 / 邕江日落）"
-                className="flex h-8 cursor-pointer items-center gap-1 rounded-full px-2.5 text-xs font-bold text-amber-800 transition hover:bg-amber-500/15"
+                className="flex h-8 cursor-pointer items-center gap-1 rounded-full px-2 text-xs font-bold text-amber-800 transition hover:bg-amber-500/15"
               >
                 <span>{timeOfDay === 'day' ? '☀️' : timeOfDay === 'golden' ? '🌤️' : '🌇'}</span>
                 <span className="hidden sm:inline">
@@ -192,7 +295,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 type="button"
                 onClick={onTogglePhotoMode}
                 title="拍照明信片模式 (P)"
-                className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs font-bold text-teal-900 transition hover:bg-teal-600/12"
+                className="flex h-8 cursor-pointer items-center gap-1 rounded-full px-2.5 text-xs font-bold text-teal-900 transition hover:bg-teal-600/12"
               >
                 <svg viewBox="0 0 24 24" className="h-4 w-4 text-teal-700" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
@@ -226,22 +329,63 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               </button>
             </div>
 
-            {/* Technical Performance Telemetry — HIDDEN BY DEFAULT, toggled by F3 or ?debug=1 */}
-            {debugVisible && (
+            {/* Quick Multiplayer Emote Bar */}
+            {emoteMenuOpen && (
+              <div className="flex items-center gap-1 rounded-full border border-teal-900/12 bg-[#fbfdf9]/94 p-1 shadow-lg backdrop-blur-md">
+                {QUICK_EMOTES.map((em) => (
+                  <button
+                    key={em.id}
+                    type="button"
+                    onClick={() => {
+                      onTriggerEmote(em.id);
+                      setEmoteMenuOpen(false);
+                    }}
+                    className="cursor-pointer rounded-full px-2.5 py-1 text-xs font-extrabold text-teal-900 transition hover:bg-teal-600/15"
+                  >
+                    {em.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Technical Performance Telemetry — HIDDEN BY DEFAULT, toggled by F3/F4 */}
+            {(debugVisible || colliderDebugVisible) && (
               <div className="flex items-center gap-2 rounded-full border border-teal-900/15 bg-[#fbfdf9]/90 px-3 py-1 font-mono text-[11px] font-semibold text-[#0f2926] shadow-sm backdrop-blur-md">
                 <span className="text-emerald-700">{perfStats.fps} FPS</span>
                 <span className="text-teal-900/25">|</span>
                 <span>DC {perfStats.drawCalls}</span>
                 <span className="text-teal-900/25">|</span>
                 <span>{(perfStats.triangles / 1000).toFixed(1)}k tris</span>
+                {colliderDebugVisible && (
+                  <>
+                    <span className="text-teal-900/25">|</span>
+                    <span className="text-emerald-600">F4 碰撞线框 ON</span>
+                  </>
+                )}
               </div>
             )}
           </div>
         </div>
       )}
 
-      {/* Context Interaction Floating Pill ([F] Exhibition Hall OR [F] Vehicle) */}
-      {!photoMode && !inTunnel && !exhibitionOpen && isReady && (nearbyInteractable || nearbyVehicle) && !isDriving && (
+      {/* Juicy Floating Coin Gain Popups */}
+      {coinPopups.length > 0 && (
+        <div className="pointer-events-none fixed left-4 top-28 z-50 flex flex-col gap-1.5">
+          {coinPopups.map((p) => (
+            <div
+              key={p.id}
+              className="flex items-center gap-1.5 rounded-full border border-amber-400/50 bg-gradient-to-r from-amber-50 to-emerald-50 px-3.5 py-1.5 text-xs font-black text-amber-800 shadow-lg"
+            >
+              <span>🪙</span>
+              <span>{p.delta >= 0 ? `+${p.delta}` : p.delta} 广旅币</span>
+              <span className="font-bold text-teal-900">· {p.label}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Context Interaction Floating Pill ([F] Interactable OR [F] Vehicle) */}
+      {!photoMode && !inTunnel && !anyModalOpen && isReady && (nearbyInteractable || nearbyVehicle) && !isDriving && (
         <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 flex justify-center px-3">
           {nearbyInteractable ? (
             <button
@@ -296,16 +440,16 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             正在进入《网上广旅》广旅总部活力城…
           </div>
           <div className="mt-1 text-xs text-[#476661]">
-            加载青绿山水街区、实景地标与多载具漫游系统
+            加载青绿山水街区、多端联机与广旅文旅账本
           </div>
         </div>
       )}
 
       {/* Driving Speedometer Arc / Minimal Roaming Compass */}
-      <SpeedometerHud />
+      {!onboardingOpen && <SpeedometerHud />}
 
-      {/* Mobile Virtual Joystick (hidden in Photo Mode or Exhibition Modal) */}
-      {!photoMode && !exhibitionOpen && (
+      {/* Mobile Virtual Joystick */}
+      {!photoMode && !anyModalOpen && (
         <VirtualJoystick
           onStickChange={onStickChange}
           onActionChange={onActionChange}
@@ -315,10 +459,26 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
       )}
 
       {/* World Switcher Bar */}
-      <CarNavBar onSelectWorld={onSelectWorld} />
+      {!onboardingOpen && !wardrobeOpen && <CarNavBar onSelectWorld={onSelectWorld} />}
 
       {/* Guanglv Digital Exhibition Hall Modal */}
       <ExhibitionModal onClose={onCloseExhibition} onStampEarned={onStampEarned} />
+
+      {/* First-Time Onboarding & Anytime Live 3D Avatar Wardrobe */}
+      <AvatarWardrobeModal
+        onPreviewChange={onPreviewAvatar}
+        onSaveProfile={onSaveProfile}
+        onSkipOnboarding={onSkipOnboarding}
+        onPurchaseCosmetic={onPurchaseCosmetic}
+        onClose={onCloseWardrobe}
+      />
+
+      {/* Unified Coins Wallet, Passport & Voucher Redemption Modal */}
+      <WalletPassportModal
+        onRedeemVoucher={onRedeemVoucher}
+        onOpenWardrobe={onOpenWardrobe}
+        onClose={onCloseWallet}
+      />
 
       {/* Photo Postcard Mode Viewfinder */}
       <PostcardOverlay

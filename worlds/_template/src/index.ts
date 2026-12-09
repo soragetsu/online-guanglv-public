@@ -207,6 +207,18 @@ class TemplateWorld implements IWorldModule<WorldRuntimeContext> {
     scene.add(gem);
     this.beaconGem = gem;
 
+    // Sample unified reward interactable demonstrating how child worlds plug into coins/stamps!
+    ctx.registerInteractable({
+      id: 'template-pavilion-checkin',
+      kind: 'activity',
+      label: '打卡 · 样板世界观景亭（广旅币 +60）',
+      sublabel: '样板世界探索打卡',
+      position: [0, 0.2, 13.5],
+      radiusM: 5.5,
+      rewardKey: 'activity:template-pavilion-checkin',
+      rewardCoins: 60,
+    });
+
     // 5. Scenic Emerald Lake on the West & East Side of the Valley
     const westLake = new THREE.Mesh(new THREE.CylinderGeometry(36, 36, 0.1, 24), waterMat);
     westLake.position.set(-64, 0.06, 6);

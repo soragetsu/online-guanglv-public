@@ -11,3 +11,7 @@ dist
 Thumbs.db
 *.log
 coverage
+data/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal

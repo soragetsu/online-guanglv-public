@@ -1,14 +1,25 @@
 import { create } from 'zustand';
-import type {
-  EnginePerformanceStats,
-  TransitionState,
-  VehicleTelemetry,
-  WorldMeta,
+import {
+  DEFAULT_AVATAR_CONFIG,
+  FREE_COSMETIC_IDS,
+  type EconomySnapshot,
+  type EnginePerformanceStats,
+  type PlayerProfile,
+  type TransitionState,
+  type VehicleTelemetry,
+  type WorldMeta,
 } from '@guanglv/shared-protocol';
 
 export type PhotoPoseId = 'stand' | 'wave' | 'cheer';
 export type PhotoFilterId = 'none' | 'qinglv-film' | 'warm-vintage' | 'fresh-bright';
 export type TimeOfDayId = 'day' | 'golden' | 'sunset';
+export type NetworkStatus = 'connecting' | 'online' | 'offline-fallback';
+
+export interface CoinGainPopup {
+  id: string;
+  delta: number;
+  label: string;
+}
 
 export interface HudStoreState {
   currentWorld: WorldMeta | null;
@@ -19,8 +30,19 @@ export interface HudStoreState {
   touchControlsVisible: boolean;
   isReady: boolean;
 
-  // v0.3/v0.4 Cultural-Tourism UI State Machine
+  // Unified Player Identity, Economy & Multiplayer State (synced from HybridGuanglvBridge)
+  networkStatus: NetworkStatus;
+  onlineCount: number;
+  profile: PlayerProfile;
+  economy: EconomySnapshot;
+  onboardingOpen: boolean;
+  wardrobeOpen: boolean;
+  walletOpen: boolean;
+  coinPopups: CoinGainPopup[];
+
+  // Cultural-Tourism UI State Machine
   debugVisible: boolean;
+  colliderDebugVisible: boolean;
   pointerLocked: boolean;
   photoMode: boolean;
   photoPose: PhotoPoseId;
@@ -46,8 +68,19 @@ export interface HudStoreState {
   toggleTouchControls: () => void;
   setReady: (ready: boolean) => void;
 
+  setNetworkStatus: (status: NetworkStatus) => void;
+  setOnlineCount: (count: number) => void;
+  setProfile: (profile: PlayerProfile) => void;
+  setEconomy: (economy: EconomySnapshot) => void;
+  setOnboardingOpen: (open: boolean) => void;
+  setWardrobeOpen: (open: boolean) => void;
+  setWalletOpen: (open: boolean) => void;
+  pushCoinPopup: (delta: number, label: string) => void;
+  dismissCoinPopup: (id: string) => void;
+
   setDebugVisible: (visible: boolean) => void;
   toggleDebugVisible: () => void;
+  setColliderDebugVisible: (visible: boolean) => void;
   setPointerLocked: (locked: boolean) => void;
   setPhotoMode: (active: boolean) => void;
   togglePhotoMode: () => void;
@@ -57,8 +90,6 @@ export interface HudStoreState {
   setPhotoFov: (fov: number) => void;
   setTimeOfDay: (preset: TimeOfDayId) => void;
   setExhibitionOpen: (open: boolean) => void;
-  setHqStamped: (stamped: boolean) => void;
-  addPassportStamp: (landmarkId: string) => boolean;
   setAudioMuted: (muted: boolean) => void;
   setBgmMuted: (muted: boolean) => void;
   setBgmTrackName: (name: string) => void;
@@ -104,6 +135,24 @@ const DEFAULT_PERF: EnginePerformanceStats = {
   activeWorldId: null,
 };
 
+const DEFAULT_PROFILE: PlayerProfile = {
+  userId: 'guest',
+  nickname: '青绿旅人',
+  avatar: { ...DEFAULT_AVATAR_CONFIG },
+  onboarded: false,
+  createdAt: 0,
+  updatedAt: 0,
+};
+
+const DEFAULT_ECONOMY: EconomySnapshot = {
+  coins: 100,
+  totalEarnedCoins: 100,
+  stamps: [],
+  unlockedItems: [...FREE_COSMETIC_IDS],
+  vouchers: [],
+  recentLedger: [],
+};
+
 const detectInitialTouch = (): boolean => {
   if (typeof window === 'undefined') return false;
   return 'ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth < 820;
@@ -115,26 +164,7 @@ const detectInitialDebug = (): boolean => {
   return params.get('debug') === '1';
 };
 
-const readInitialStamps = (): string[] => {
-  if (typeof window === 'undefined') return [];
-  try {
-    const raw = window.localStorage.getItem('guanglv_passport_stamps');
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed.map(String);
-    }
-    if (window.localStorage.getItem('guanglv_hq_stamped') === '1') {
-      return ['hq-exhibition-pillar'];
-    }
-  } catch {
-    // Ignore storage errors
-  }
-  return [];
-};
-
-const initialStamps = readInitialStamps();
-
-export const useHudStore = create<HudStoreState>((set, get) => ({
+export const useHudStore = create<HudStoreState>((set) => ({
   currentWorld: null,
   worlds: [],
   telemetry: DEFAULT_TELEMETRY,
@@ -143,7 +173,17 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   touchControlsVisible: detectInitialTouch(),
   isReady: false,
 
+  networkStatus: 'connecting',
+  onlineCount: 1,
+  profile: DEFAULT_PROFILE,
+  economy: DEFAULT_ECONOMY,
+  onboardingOpen: false,
+  wardrobeOpen: false,
+  walletOpen: false,
+  coinPopups: [],
+
   debugVisible: detectInitialDebug(),
+  colliderDebugVisible: false,
   pointerLocked: false,
   photoMode: false,
   photoPose: 'stand',
@@ -152,8 +192,8 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   photoFov: 54,
   timeOfDay: 'day',
   exhibitionOpen: false,
-  hqStamped: initialStamps.includes('hq-exhibition-pillar'),
-  stampedLandmarks: initialStamps,
+  hqStamped: false,
+  stampedLandmarks: [],
   audioMuted: false,
   bgmMuted: false,
   bgmTrackName: '青绿漫步',
@@ -170,8 +210,33 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
     set((s) => ({ touchControlsVisible: !s.touchControlsVisible })),
   setReady: (isReady) => set({ isReady }),
 
+  setNetworkStatus: (networkStatus) => set({ networkStatus }),
+  setOnlineCount: (onlineCount) => set({ onlineCount: Math.max(1, onlineCount) }),
+  setProfile: (profile) => set({ profile }),
+  setEconomy: (economy) => {
+    const stampedLandmarks = economy.stamps.map((s) => s.stampId);
+    set({
+      economy,
+      stampedLandmarks,
+      hqStamped: stampedLandmarks.includes('hq-exhibition-pillar'),
+    });
+  },
+  setOnboardingOpen: (onboardingOpen) => set({ onboardingOpen }),
+  setWardrobeOpen: (wardrobeOpen) => set({ wardrobeOpen }),
+  setWalletOpen: (walletOpen) => set({ walletOpen }),
+  pushCoinPopup: (delta, label) =>
+    set((s) => ({
+      coinPopups: [
+        ...s.coinPopups.slice(-3),
+        { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, delta, label },
+      ],
+    })),
+  dismissCoinPopup: (id) =>
+    set((s) => ({ coinPopups: s.coinPopups.filter((p) => p.id !== id) })),
+
   setDebugVisible: (debugVisible) => set({ debugVisible }),
   toggleDebugVisible: () => set((s) => ({ debugVisible: !s.debugVisible })),
+  setColliderDebugVisible: (colliderDebugVisible) => set({ colliderDebugVisible }),
   setPointerLocked: (pointerLocked) => set({ pointerLocked }),
   setPhotoMode: (photoMode) => set({ photoMode }),
   togglePhotoMode: () => set((s) => ({ photoMode: !s.photoMode })),
@@ -181,33 +246,6 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   setPhotoFov: (photoFov) => set({ photoFov }),
   setTimeOfDay: (timeOfDay) => set({ timeOfDay }),
   setExhibitionOpen: (exhibitionOpen) => set({ exhibitionOpen }),
-  setHqStamped: (hqStamped) => {
-    if (hqStamped) {
-      get().addPassportStamp('hq-exhibition-pillar');
-    } else {
-      set({ hqStamped: false });
-    }
-  },
-  addPassportStamp: (landmarkId) => {
-    const cur = get().stampedLandmarks;
-    if (cur.includes(landmarkId)) return false;
-    const next = [...cur, landmarkId];
-    try {
-      if (typeof window !== 'undefined') {
-        window.localStorage.setItem('guanglv_passport_stamps', JSON.stringify(next));
-        if (next.includes('hq-exhibition-pillar')) {
-          window.localStorage.setItem('guanglv_hq_stamped', '1');
-        }
-      }
-    } catch {
-      // Ignore storage failures
-    }
-    set({
-      stampedLandmarks: next,
-      hqStamped: next.includes('hq-exhibition-pillar'),
-    });
-    return true;
-  },
   setAudioMuted: (audioMuted) => set({ audioMuted }),
   setBgmMuted: (bgmMuted) => set({ bgmMuted }),
   setBgmTrackName: (bgmTrackName) => set({ bgmTrackName }),

@@ -554,7 +554,11 @@ export class StyleUnifier {
         return;
       }
 
-      if (obj.geometry && !disposedGeos.has(obj.geometry)) {
+      if (
+        obj.geometry &&
+        !disposedGeos.has(obj.geometry) &&
+        !obj.geometry.userData?.__guanglvSharedGeo
+      ) {
         obj.geometry.dispose();
         disposedGeos.add(obj.geometry);
       }
@@ -563,7 +567,11 @@ export class StyleUnifier {
       for (const mat of mats) {
         if (!mat || disposedMats.has(mat)) continue;
         if ((mat as unknown as Record<string, boolean>)[SHARED_MATERIAL_TAG]) continue;
-        if ('map' in mat && mat.map instanceof THREE.Texture) {
+        if (
+          'map' in mat &&
+          mat.map instanceof THREE.Texture &&
+          !mat.map.userData?.__guanglvSharedTex
+        ) {
           mat.map.dispose();
         }
         mat.dispose();

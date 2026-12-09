@@ -649,6 +649,9 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
       sublabel: '广西旅发集团总部打卡点',
       position: hqResult.checkinWorldPosition,
       radiusM: 5.5,
+      stampId: 'hq-exhibition-pillar',
+      rewardKey: 'landmark:hq-exhibition-pillar',
+      rewardCoins: 100,
     });
 
     // Grand Central Circular Fountain & Qinglv Sculpture (tightened closer to spawn axis at z = 14)
@@ -1664,6 +1667,9 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
         sublabel,
         position: [px, py, pz],
         radiusM: 5.5,
+        stampId: id,
+        rewardKey: `landmark:${id}`,
+        rewardCoins: 100,
       });
     };
 

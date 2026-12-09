@@ -1,0 +1,415 @@
+import * as THREE from 'three';
+import type {
+  ActiveEmoteState,
+  AvatarConfig,
+  PlayerAnimState,
+  PlayerPresenceState,
+  VehicleKind,
+} from '@guanglv/shared-protocol';
+import { AssetKit, CC0_ASSETS } from './asset-kit';
+import { applyAvatarAppearance, updateNameplateSprite } from './avatar-appearance';
+import type { StyleUnifier } from './style-unifier';
+
+interface RemotePlayerEntry {
+  sessionId: string;
+  state: PlayerPresenceState;
+  root: THREE.Group;
+  avatarHolder: THREE.Group;
+  vehicleShell: THREE.Group;
+  nameplate: THREE.Sprite;
+  mixer: THREE.AnimationMixer | null;
+  actions: Map<PlayerAnimState, THREE.AnimationAction>;
+  currentAnim: PlayerAnimState;
+  loadedGender: 'male' | 'female' | null;
+  appearanceHash: string;
+  shownEmoteText: string | null;
+  vehicleKindShown: VehicleKind | null;
+  // Smooth interpolation targets
+  currPos: THREE.Vector3;
+  targetPos: THREE.Vector3;
+  currYaw: number;
+  targetYaw: number;
+}
+
+function hashAppearance(a: AvatarConfig): string {
+  return `${a.gender}|${a.outfitId}|${a.primaryColor}|${a.accentColor}|${a.headAccessory}|${a.backAccessory}`;
+}
+
+function buildCompactRemoteVehicle(
+  kind: VehicleKind,
+  primaryHex: string,
+  accentHex: string,
+  unifier: StyleUnifier
+): THREE.Group {
+  const g = new THREE.Group();
+  const bodyMat = unifier.getToonMaterial(primaryHex);
+  const accentMat = unifier.getToonMaterial(accentHex);
+  const darkMat = unifier.getToonMaterial(0x1e293b);
+  const glassMat = unifier.getToonMaterial(0x38bdf8);
+
+  if (kind === 'escooter') {
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.16, 1.4), darkMat);
+    deck.position.set(0, 0.34, 0);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.48, 0.9), bodyMat);
+    body.position.set(0, 0.62, 0.35);
+    const shield = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.78, 0.24), bodyMat);
+    shield.position.set(0, 0.78, -0.55);
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.72, 6), accentMat);
+    bar.rotation.z = Math.PI / 2;
+    bar.position.set(0, 1.24, -0.56);
+    g.add(deck, body, shield, bar);
+    for (const wz of [-0.62, 0.56]) {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.14, 10), darkMat);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(0, 0.24, wz);
+      g.add(wheel);
+    }
+    return g;
+  }
+
+  const isBus = kind === 'bus';
+  const len = isBus ? 5.0 : 4.2;
+  const h = isBus ? 1.5 : 0.76;
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.92, h, len), bodyMat);
+  chassis.position.set(0, 0.4 + h * 0.5, 0);
+  chassis.castShadow = true;
+  g.add(chassis);
+
+  if (!isBus) {
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.62, 2.05), glassMat);
+    cabin.position.set(0, 1.38, 0.12);
+    g.add(cabin);
+  }
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.16, len * 0.88), accentMat);
+  stripe.position.set(0, 0.72, 0);
+  g.add(stripe);
+
+  for (const [wx, wz] of [
+    [-0.92, -1.35],
+    [0.92, -1.35],
+    [-0.92, 1.35],
+    [0.92, 1.35],
+  ]) {
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.22, 10), darkMat);
+    w.rotation.z = Math.PI / 2;
+    w.position.set(wx, 0.36, wz);
+    g.add(w);
+  }
+  return g;
+}
+
+/**
+ * Manages all remote multiplayer avatars inside the currently mounted world scene.
+ * Uses smooth entity interpolation (100ms-class exponential damping) so 12Hz WS sync
+ * renders at silky 60FPS with minimal Draw Call overhead.
+ */
+export class RemotePlayerManager {
+  private scene: THREE.Scene | null = null;
+  private readonly entries = new Map<string, RemotePlayerEntry>();
+  private localSessionId: string | null = null;
+
+  constructor(
+    private readonly assetKit: AssetKit,
+    private readonly styleUnifier: StyleUnifier
+  ) {}
+
+  public setLocalSessionId(sessionId: string | null): void {
+    this.localSessionId = sessionId;
+    if (sessionId && this.entries.has(sessionId)) {
+      this.removePlayer(sessionId);
+    }
+  }
+
+  public attachToScene(scene: THREE.Scene | null): void {
+    if (this.scene === scene) return;
+    if (this.scene) {
+      for (const entry of this.entries.values()) {
+        this.scene.remove(entry.root);
+      }
+    }
+    this.scene = scene;
+    if (this.scene) {
+      for (const entry of this.entries.values()) {
+        this.scene.add(entry.root);
+      }
+    }
+  }
+
+  public applySnapshot(players: PlayerPresenceState[]): void {
+    const validIds = new Set<string>();
+    for (const p of players) {
+      if (p.sessionId === this.localSessionId) continue;
+      validIds.add(p.sessionId);
+      this.upsertPlayer(p);
+    }
+    for (const sid of Array.from(this.entries.keys())) {
+      if (!validIds.has(sid)) {
+        this.removePlayer(sid);
+      }
+    }
+  }
+
+  public upsertPlayer(player: PlayerPresenceState): void {
+    if (player.sessionId === this.localSessionId) return;
+    const existing = this.entries.get(player.sessionId);
+    if (existing) {
+      this.patchPlayer(player.sessionId, player);
+      return;
+    }
+
+    const root = new THREE.Group();
+    root.name = `remote-player-${player.sessionId}`;
+    root.position.set(player.position[0], player.position[1], player.position[2]);
+    root.rotation.y = player.yaw;
+
+    const avatarHolder = new THREE.Group();
+    const vehicleShell = new THREE.Group();
+    const emoteText =
+      player.emote && player.emote.expiresAt > Date.now() ? player.emote.text : null;
+    const nameplate = updateNameplateSprite(
+      null,
+      player.nickname,
+      emoteText,
+      player.avatar.primaryColor
+    );
+    nameplate.position.set(0, 2.35, 0);
+
+    root.add(avatarHolder, vehicleShell, nameplate);
+    if (this.scene) {
+      this.scene.add(root);
+    }
+
+    const entry: RemotePlayerEntry = {
+      sessionId: player.sessionId,
+      state: { ...player },
+      root,
+      avatarHolder,
+      vehicleShell,
+      nameplate,
+      mixer: null,
+      actions: new Map(),
+      currentAnim: 'idle',
+      loadedGender: null,
+      appearanceHash: '',
+      shownEmoteText: emoteText,
+      vehicleKindShown: null,
+      currPos: new THREE.Vector3(...player.position),
+      targetPos: new THREE.Vector3(...player.position),
+      currYaw: player.yaw,
+      targetYaw: player.yaw,
+    };
+
+    this.entries.set(player.sessionId, entry);
+    void this.syncVisualModel(entry);
+    this.syncVehicleState(entry);
+  }
+
+  public patchPlayer(sessionId: string, patch: Partial<PlayerPresenceState>): void {
+    if (sessionId === this.localSessionId) return;
+    const entry = this.entries.get(sessionId);
+    if (!entry) return;
+
+    const prevNick = entry.state.nickname;
+    const prevColor = entry.state.avatar.primaryColor;
+    entry.state = { ...entry.state, ...patch };
+
+    if (patch.position) {
+      entry.targetPos.set(patch.position[0], patch.position[1], patch.position[2]);
+      // Teleport immediately if distance jumped > 18m (e.g. respawn)
+      if (entry.currPos.distanceTo(entry.targetPos) > 18) {
+        entry.currPos.copy(entry.targetPos);
+      }
+    }
+    if (patch.yaw !== undefined) {
+      entry.targetYaw = patch.yaw;
+    }
+    if (patch.avatar) {
+      void this.syncVisualModel(entry);
+    }
+    if (patch.mode !== undefined || patch.vehicleKind !== undefined || patch.avatar) {
+      this.syncVehicleState(entry);
+    }
+    if (
+      (patch.nickname && patch.nickname !== prevNick) ||
+      (patch.avatar && patch.avatar.primaryColor !== prevColor)
+    ) {
+      updateNameplateSprite(
+        entry.nameplate,
+        entry.state.nickname,
+        entry.shownEmoteText,
+        entry.state.avatar.primaryColor
+      );
+    }
+    if (patch.anim) {
+      this.playEntryAnim(entry, patch.anim);
+    }
+  }
+
+  public triggerEmote(sessionId: string, emote: ActiveEmoteState): void {
+    const entry = this.entries.get(sessionId);
+    if (!entry) return;
+    entry.state.emote = emote;
+    entry.shownEmoteText = emote.text;
+    updateNameplateSprite(
+      entry.nameplate,
+      entry.state.nickname,
+      emote.text,
+      entry.state.avatar.primaryColor
+    );
+    if (emote.id === 'wave' || emote.id === 'photo') {
+      this.playEntryAnim(entry, 'wave');
+    } else if (emote.id === 'cheer') {
+      this.playEntryAnim(entry, 'cheer');
+    }
+  }
+
+  public removePlayer(sessionId: string): void {
+    const entry = this.entries.get(sessionId);
+    if (!entry) return;
+    entry.mixer?.stopAllAction();
+    this.scene?.remove(entry.root);
+    const mat = entry.nameplate.material as THREE.SpriteMaterial;
+    mat.map?.dispose();
+    mat.dispose();
+    this.entries.delete(sessionId);
+  }
+
+  public clear(): void {
+    for (const sid of Array.from(this.entries.keys())) {
+      this.removePlayer(sid);
+    }
+  }
+
+  public getRemotePlayersCount(): number {
+    return this.entries.size;
+  }
+
+  public update(dt: number): void {
+    const now = Date.now();
+    const posSmooth = 1 - Math.exp(-12 * dt);
+    const yawSmooth = 1 - Math.exp(-14 * dt);
+
+    for (const entry of this.entries.values()) {
+      entry.currPos.lerp(entry.targetPos, posSmooth);
+      const diff = Math.atan2(
+        Math.sin(entry.targetYaw - entry.currYaw),
+        Math.cos(entry.targetYaw - entry.currYaw)
+      );
+      entry.currYaw += diff * yawSmooth;
+
+      entry.root.position.copy(entry.currPos);
+      entry.root.rotation.y = entry.currYaw;
+      entry.mixer?.update(dt);
+
+      // Clear expired emote bubble automatically
+      if (entry.shownEmoteText && (!entry.state.emote || entry.state.emote.expiresAt < now)) {
+        entry.shownEmoteText = null;
+        entry.state.emote = null;
+        updateNameplateSprite(
+          entry.nameplate,
+          entry.state.nickname,
+          null,
+          entry.state.avatar.primaryColor
+        );
+      }
+    }
+  }
+
+  private async syncVisualModel(entry: RemotePlayerEntry): Promise<void> {
+    const nextHash = hashAppearance(entry.state.avatar);
+    if (entry.appearanceHash === nextHash && entry.loadedGender === entry.state.avatar.gender) {
+      return;
+    }
+    entry.appearanceHash = nextHash;
+
+    const gender = entry.state.avatar.gender;
+    if (entry.loadedGender !== gender) {
+      entry.loadedGender = gender;
+      const url =
+        gender === 'female' ? CC0_ASSETS.characters.femaleA : CC0_ASSETS.characters.maleA;
+      const inst = await this.assetKit.instantiate(url, this.styleUnifier, {
+        targetHeightMeters: 1.78,
+        yawOffset: Math.PI,
+        unifyToon: true,
+        paletteBlend: 0,
+        castShadow: true,
+        receiveShadow: true,
+      });
+      if (!inst || !this.entries.has(entry.sessionId)) return;
+
+      entry.mixer?.stopAllAction();
+      entry.avatarHolder.clear();
+      entry.actions.clear();
+      entry.avatarHolder.add(inst.root);
+
+      if (inst.animations.length > 0) {
+        entry.mixer = new THREE.AnimationMixer(inst.root);
+        const findClip = (name: string) =>
+          inst.animations.find((c) => c.name.toLowerCase() === name.toLowerCase());
+        const mapping: Record<PlayerAnimState, string[]> = {
+          idle: ['idle', 'static'],
+          walk: ['walk'],
+          sprint: ['sprint', 'walk'],
+          jump: ['jump', 'fall'],
+          drive: ['drive', 'sit', 'idle'],
+          wave: ['interact-right', 'emote-yes', 'idle'],
+          cheer: ['emote-yes', 'jump', 'idle'],
+        };
+        for (const [k, list] of Object.entries(mapping) as Array<[PlayerAnimState, string[]]>) {
+          const clip = list.map(findClip).find(Boolean);
+          if (clip) entry.actions.set(k, entry.mixer.clipAction(clip));
+        }
+        entry.actions.get(entry.state.anim ?? 'idle')?.play();
+        entry.currentAnim = entry.state.anim ?? 'idle';
+      }
+    }
+
+    applyAvatarAppearance(entry.avatarHolder, entry.state.avatar, this.styleUnifier);
+  }
+
+  private syncVehicleState(entry: RemotePlayerEntry): void {
+    const isDriving = entry.state.mode === 'driving' && entry.state.vehicleKind !== null;
+    if (!isDriving) {
+      entry.vehicleShell.clear();
+      entry.vehicleKindShown = null;
+      entry.avatarHolder.visible = true;
+      entry.avatarHolder.position.set(0, 0, 0);
+      entry.nameplate.position.set(0, 2.35, 0);
+      return;
+    }
+
+    const kind = entry.state.vehicleKind!;
+    if (entry.vehicleKindShown !== kind) {
+      entry.vehicleShell.clear();
+      entry.vehicleShell.add(
+        buildCompactRemoteVehicle(
+          kind,
+          entry.state.avatar.primaryColor,
+          entry.state.avatar.accentColor,
+          this.styleUnifier
+        )
+      );
+      entry.vehicleKindShown = kind;
+    }
+
+    if (kind === 'escooter') {
+      entry.avatarHolder.visible = true;
+      entry.avatarHolder.position.set(0, 0.36, 0.12);
+      entry.nameplate.position.set(0, 2.65, 0);
+    } else {
+      entry.avatarHolder.visible = false;
+      entry.nameplate.position.set(0, kind === 'bus' ? 2.85 : 2.35, 0);
+    }
+  }
+
+  private playEntryAnim(entry: RemotePlayerEntry, next: PlayerAnimState): void {
+    if (entry.currentAnim === next) return;
+    const prevAct = entry.actions.get(entry.currentAnim);
+    const nextAct = entry.actions.get(next) ?? entry.actions.get('idle');
+    if (nextAct) {
+      nextAct.reset().fadeIn(0.14).play();
+      prevAct?.fadeOut(0.14);
+      entry.currentAnim = next;
+    }
+  }
+}

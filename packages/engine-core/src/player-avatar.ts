@@ -1,13 +1,20 @@
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
-import type { InputState, Vec3Tuple } from '@guanglv/shared-protocol';
+import {
+  DEFAULT_AVATAR_CONFIG,
+  type AvatarConfig,
+  type InputState,
+  type PlayerAnimState,
+  type Vec3Tuple,
+} from '@guanglv/shared-protocol';
 import { AssetKit, CC0_ASSETS } from './asset-kit';
+import { applyAvatarAppearance, updateNameplateSprite } from './avatar-appearance';
 import type { CameraOrbitState } from './input-manager';
 import { GUANGLV_PALETTE } from './palette';
 import { PhysicsWorld } from './physics';
 import { StyleUnifier } from './style-unifier';
 
-type AvatarAnimName = 'idle' | 'walk' | 'sprint' | 'jump' | 'drive' | 'wave' | 'cheer';
+type AvatarAnimName = PlayerAnimState;
 
 export interface PlayerMotionEvents {
   horizSpeed: number;
@@ -74,6 +81,14 @@ export class PlayerAvatarActor {
   private movementFrozen = false;
   private photoPose: 'none' | 'stand' | 'wave' | 'cheer' = 'none';
   private photoPoseTime = 0;
+  private avatarConfig: AvatarConfig = { ...DEFAULT_AVATAR_CONFIG };
+  private loadedGender: 'male' | 'female' | null = null;
+  private emoteAnimTimer = 0;
+  private emoteAnimTarget: 'wave' | 'cheer' | null = null;
+  private emoteBubbleSprite: THREE.Sprite | null = null;
+  private emoteBubbleTimer = 0;
+  private localNickname = '广旅旅人';
+  private previewSpinYaw = 0;
 
   // Fixed-timestep pose interpolation state
   private readonly prevPhysPos = new THREE.Vector3(0, 0.95, 0);
@@ -110,8 +125,16 @@ export class PlayerAvatarActor {
     this.buildFallbackAvatar();
   }
 
-  public async loadModel(assetKit: AssetKit): Promise<void> {
-    const inst = await assetKit.instantiate(CC0_ASSETS.characters.maleA, this.styleUnifier, {
+  public async loadModel(
+    assetKit: AssetKit,
+    avatar: AvatarConfig = this.avatarConfig
+  ): Promise<void> {
+    this.avatarConfig = { ...avatar };
+    const url =
+      avatar.gender === 'female'
+        ? CC0_ASSETS.characters.femaleA
+        : CC0_ASSETS.characters.maleA;
+    const inst = await assetKit.instantiate(url, this.styleUnifier, {
       targetHeightMeters: 1.78,
       yawOffset: Math.PI, // Kenney characters face +Z; align to engine forward -Z
       unifyToon: true,
@@ -121,10 +144,14 @@ export class PlayerAvatarActor {
     });
     if (!inst) return;
 
-    // Swap out procedural fallback cleanly
+    this.loadedGender = avatar.gender;
+    // Swap out previous visual cleanly
+    this.mixer?.stopAllAction();
+    this.actions.clear();
     this.visualPivot.clear();
     this.fallbackParts = null;
     this.visualPivot.add(inst.root);
+    applyAvatarAppearance(inst.root, this.avatarConfig, this.styleUnifier);
 
     if (inst.animations.length > 0) {
       this.mixer = new THREE.AnimationMixer(inst.root);
@@ -157,6 +184,89 @@ export class PlayerAvatarActor {
         idleAction.play();
         this.currentAnim = 'idle';
       }
+    }
+  }
+
+  public async setAppearance(
+    assetKit: AssetKit,
+    avatar: AvatarConfig,
+    nickname?: string
+  ): Promise<void> {
+    if (nickname) this.localNickname = nickname;
+    const genderChanged = this.loadedGender !== avatar.gender;
+    this.avatarConfig = { ...avatar };
+    if (genderChanged) {
+      await this.loadModel(assetKit, avatar);
+      return;
+    }
+    applyAvatarAppearance(this.visualPivot, this.avatarConfig, this.styleUnifier);
+  }
+
+  public getAvatarConfig(): AvatarConfig {
+    return { ...this.avatarConfig };
+  }
+
+  public getCurrentAnim(): PlayerAnimState {
+    return this.currentAnim;
+  }
+
+  public triggerQuickEmote(
+    text: string,
+    anim?: 'wave' | 'cheer',
+    nickname?: string
+  ): void {
+    if (nickname) this.localNickname = nickname;
+    if (anim) {
+      this.emoteAnimTarget = anim;
+      this.emoteAnimTimer = 1.9;
+    }
+    this.emoteBubbleTimer = 4.0;
+    this.emoteBubbleSprite = updateNameplateSprite(
+      this.emoteBubbleSprite,
+      this.localNickname,
+      text,
+      this.avatarConfig.primaryColor
+    );
+    this.emoteBubbleSprite.position.set(0, 2.45, 0);
+    if (this.emoteBubbleSprite.parent !== this.root) {
+      this.root.add(this.emoteBubbleSprite);
+    }
+    this.emoteBubbleSprite.visible = true;
+  }
+
+  /**
+   * Smooth front-facing studio close-up camera for live 3D avatar customization
+   * right inside Guanglv Plaza (zero extra WebGL context!).
+   */
+  public updatePreviewCamera(camera: THREE.PerspectiveCamera, dt: number): void {
+    this.previewSpinYaw += dt * 0.22;
+    const px = this.root.position.x;
+    const py = this.root.position.y;
+    const pz = this.root.position.z;
+    // Place camera in front of the player (character faces -Z at yaw=0) with slight offset to left so right panel stays clear
+    const frontAngle = this.yaw + Math.PI + Math.sin(this.previewSpinYaw) * 0.25;
+    const dist = 3.85;
+    const desiredPos = new THREE.Vector3(
+      px + Math.sin(frontAngle) * dist,
+      py + 1.42,
+      pz + Math.cos(frontAngle) * dist
+    );
+    // Offset look target slightly to the character's right so the avatar sits cleanly on the left-center of screen
+    const rightX = Math.cos(frontAngle);
+    const rightZ = -Math.sin(frontAngle);
+    const desiredLook = new THREE.Vector3(
+      px + rightX * 0.72,
+      py + 1.02,
+      pz + rightZ * 0.72
+    );
+    const smooth = 1 - Math.exp(-8 * dt);
+    this.camCurrentPos.lerp(desiredPos, smooth);
+    this.camCurrentLook.lerp(desiredLook, smooth);
+    camera.position.copy(this.camCurrentPos);
+    camera.lookAt(this.camCurrentLook);
+    if (Math.abs(camera.fov - 44) > 0.1) {
+      camera.fov += (44 - camera.fov) * Math.min(1, dt * 7);
+      camera.updateProjectionMatrix();
     }
   }
 
@@ -489,6 +599,19 @@ export class PlayerAvatarActor {
       this.contactShadow.position.y = -airHeight + 0.04;
     }
 
+    if (this.emoteBubbleTimer > 0) {
+      this.emoteBubbleTimer = Math.max(0, this.emoteBubbleTimer - clampedDt);
+      if (this.emoteBubbleTimer <= 0 && this.emoteBubbleSprite) {
+        this.emoteBubbleSprite.visible = false;
+      }
+    }
+    if (this.emoteAnimTimer > 0) {
+      this.emoteAnimTimer = Math.max(0, this.emoteAnimTimer - clampedDt);
+      if (this.emoteAnimTimer <= 0) {
+        this.emoteAnimTarget = null;
+      }
+    }
+
     if (this.movementFrozen && this.photoPose !== 'none') {
       this.photoPoseTime += clampedDt;
       if (this.photoPose === 'wave') {
@@ -510,6 +633,8 @@ export class PlayerAvatarActor {
       this.playAnimation('sprint');
     } else if (this.horizSpeed > 0.6) {
       this.playAnimation('walk');
+    } else if (this.emoteAnimTarget) {
+      this.playAnimation(this.emoteAnimTarget);
     } else {
       this.playAnimation('idle');
     }
