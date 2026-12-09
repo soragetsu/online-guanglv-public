@@ -3,6 +3,7 @@ export * from './procedural-textures';
 export * from './batching';
 export * from './spatial-registry';
 export * from './audio-manager';
+export * from './vehicle-audio';
 export * from './style-unifier';
 export * from './asset-kit';
 export * from './physics';
