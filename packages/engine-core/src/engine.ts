@@ -30,6 +30,8 @@ import {
   TransitionManager,
 } from './transition/transition-manager';
 import { VehicleActor } from './vehicle';
+import { VehicleEffectsLayer } from './vehicle-effects';
+import { VehicleTweakpaneController } from './vehicle-tweakpane';
 import type {
   GuanglvWorldRegistryEntry,
   WorldInteractableConfig,
@@ -79,6 +81,8 @@ export class GuanglvEngine {
   public readonly player: PlayerAvatarActor;
   public readonly remotePlayers: RemotePlayerManager;
   public readonly defaultVehicle: VehicleActor;
+  public readonly vehicleEffects: VehicleEffectsLayer;
+  public readonly vehicleTweakpane: VehicleTweakpaneController;
   public readonly transitions: TransitionManager;
 
   /** Points to whichever vehicle is currently active (or defaultVehicle for legacy callers). */
@@ -187,6 +191,27 @@ export class GuanglvEngine {
       name: '广旅高速专车 SUV',
     });
     this.defaultVehicle.setHornHandler((kind, freqs) => this.audio.playHorn(kind, freqs));
+    this.vehicleEffects = new VehicleEffectsLayer();
+    this.defaultVehicle.setEffectsLayer(this.vehicleEffects);
+    this.vehicleTweakpane = new VehicleTweakpaneController({
+      getActiveVehicleKind: () => this.activeVehicle?.kind ?? null,
+      getHandlingProfile: (kind) => {
+        const active = this.activeVehicle?.kind === kind ? this.activeVehicle : null;
+        const match = active ?? this.worldVehicles.find((v) => v.kind === kind) ?? null;
+        return match ? match.handling : null;
+      },
+      resetHandlingProfile: (kind) => {
+        let updated = null;
+        for (const v of this.worldVehicles) {
+          if (v.kind === kind) updated = v.resetHandlingProfile();
+        }
+        if (this.defaultVehicle.kind === kind) {
+          updated = this.defaultVehicle.resetHandlingProfile();
+        }
+        return updated;
+      },
+    });
+    window.addEventListener('keydown', this.handleTweakpaneKeyDown);
 
     this.transitions = new TransitionManager({
       getDriverContext: () => ({
@@ -262,11 +287,18 @@ export class GuanglvEngine {
     this.activeInteractables = interactables;
     this.worldVehicles = vehicles;
     this.remotePlayers.attachToScene(this.worldScene);
+    this.vehicleEffects.attachToScene(this.worldScene);
     if (
       typeof window !== 'undefined' &&
       new URLSearchParams(window.location.search).get('colliders') === '1'
     ) {
       this.setColliderDebugVisible(true);
+    }
+    if (
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('tweakpane') === '1'
+    ) {
+      this.vehicleTweakpane.setVisible(true);
     }
 
     // Start ON FOOT just like GTA / 网上南宁!
@@ -552,11 +584,13 @@ export class GuanglvEngine {
     }
 
     // Activate dynamic driving physics on chosen vehicle
+    target.setEffectsLayer(this.vehicleEffects);
     target.attachToPhysics(this.worldPhysics, pos, yaw);
     target.snapCameraNextFrame();
 
     this.activeVehicle = target;
     this.controlMode = 'driving';
+    this.vehicleTweakpane.syncActiveVehicle(target.kind);
     this.input.alignCameraTo(yaw);
     this.audio.playVehicleDoor(target.kind, true);
   }
@@ -754,6 +788,7 @@ export class GuanglvEngine {
     this.worldVehicles = this.stagedVehicles;
     this.remotePlayers.clear();
     this.remotePlayers.attachToScene(this.worldScene);
+    this.vehicleEffects.attachToScene(this.worldScene);
     if (this.colliderDebugEnabled) {
       this.refreshColliderDebugMesh();
     }
@@ -803,6 +838,7 @@ export class GuanglvEngine {
   private async disposeActiveWorld(): Promise<void> {
     this.styleUnifier.clearSceneBindings();
     this.remotePlayers.attachToScene(null);
+    this.vehicleEffects.attachToScene(null);
     if (this.colliderDebugMesh) {
       this.colliderDebugMesh.parent?.remove(this.colliderDebugMesh);
       this.colliderDebugMesh.geometry.dispose();
@@ -886,6 +922,7 @@ export class GuanglvEngine {
           accentColor: config.accentColor,
         });
         actor.setHornHandler((kind, freqs) => this.audio.playHorn(kind, freqs));
+        actor.setEffectsLayer(this.vehicleEffects);
         await actor.loadModel(this.assetKit);
         scene.add(actor.root);
         actor.parkInWorld(physics, config.position, config.yaw);
@@ -997,7 +1034,14 @@ export class GuanglvEngine {
         if (this.photoCamera.isActive()) {
           this.photoCamera.update(dt, this.camera, this.input.getPressedKeys(), this.worldPhysics);
         } else {
-          veh.updateChaseCamera(this.camera, dt, camState, false, this.worldPhysics);
+          veh.updateChaseCamera(
+            this.camera,
+            dt,
+            camState,
+            false,
+            this.worldPhysics,
+            inputState.boost
+          );
         }
         actorPos = veh.getPosition();
 
@@ -1069,6 +1113,7 @@ export class GuanglvEngine {
         }
       }
 
+      this.vehicleEffects.update(dt);
       this.remotePlayers.update(dt);
       if (this.colliderDebugEnabled) {
         this.refreshColliderDebugMesh();
@@ -1174,6 +1219,24 @@ export class GuanglvEngine {
     return best;
   }
 
+  public toggleVehicleTweakpane(): boolean {
+    return this.vehicleTweakpane.toggle();
+  }
+
+  public setVehicleTweakpaneVisible(visible: boolean): void {
+    this.vehicleTweakpane.setVisible(visible);
+  }
+
+  private readonly handleTweakpaneKeyDown = (e: KeyboardEvent): void => {
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+      return;
+    }
+    if (e.code === 'F6') {
+      e.preventDefault();
+      this.vehicleTweakpane.toggle();
+    }
+  };
+
   private readonly handleResize = (): void => {
     if (this.disposed) return;
     const width = Math.max(1, this.container.clientWidth);
@@ -1191,11 +1254,14 @@ export class GuanglvEngine {
       this.rafId = null;
     }
     window.removeEventListener('resize', this.handleResize);
+    window.removeEventListener('keydown', this.handleTweakpaneKeyDown);
     this.resizeObserver?.disconnect();
     this.input.detach();
     this.audio.dispose();
 
     void this.disposeActiveWorld();
+    this.vehicleTweakpane.dispose();
+    this.vehicleEffects.dispose();
     this.remotePlayers.clear();
     this.transitions.dispose();
     this.player.dispose();

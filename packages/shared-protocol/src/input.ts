@@ -46,6 +46,28 @@ export interface NearbyInteractableHint {
   distanceM: number;
 }
 
+export type VehicleSurfaceKind =
+  | 'asphalt'
+  | 'granite'
+  | 'gravel'
+  | 'grass'
+  | 'speedbump'
+  | 'offroad-ramp';
+
+export type VehicleGearLabel =
+  | 'P'
+  | 'R'
+  | 'N'
+  | 'E'
+  | '1'
+  | '2'
+  | '3'
+  | '4'
+  | '5'
+  | '6'
+  | 'D'
+  | 'W';
+
 export interface VehicleTelemetry {
   mode: ControlMode;
   activeVehicleId: string | null;
@@ -54,7 +76,7 @@ export interface VehicleTelemetry {
   nearbyVehicle: NearbyVehicleHint | null;
   nearbyInteractable: NearbyInteractableHint | null;
   speedKmh: number;
-  gear: 'P' | 'R' | 'N' | 'D' | 'W';
+  gear: VehicleGearLabel;
   rpmNormalized: number;
   headingDeg: number;
   position: Vec3Tuple;
@@ -62,6 +84,21 @@ export interface VehicleTelemetry {
   isHonking: boolean;
   isAutopilot: boolean;
   nearestPortal: NearestPortalHint | null;
+  /** M3+ extended driving dynamics telemetry (also consumed by M4 audio engine) */
+  rpm?: number;
+  idleRpm?: number;
+  redlineRpm?: number;
+  gearIndex?: number;
+  maxGear?: number;
+  isDrifting?: boolean;
+  driftAngleDeg?: number;
+  slipRatio?: number;
+  surfaceKind?: VehicleSurfaceKind;
+  handlingTag?: string;
+  isBraking?: boolean;
+  throttleLoad?: number;
+  shiftKick?: number;
+  suspensionCompression?: number;
 }
 
 export interface EnginePerformanceStats {
