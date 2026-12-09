@@ -148,7 +148,7 @@ export function applyAvatarAppearance(
 
     if (obj instanceof THREE.Mesh && n.includes('body')) {
       const srcMat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
-      if (srcMat instanceof THREE.MeshToonMaterial) {
+      if (srcMat instanceof THREE.MeshToonMaterial || srcMat instanceof THREE.MeshStandardMaterial) {
         const cloned = srcMat.clone();
         cloned.color.copy(softTint);
         // Preserve shared texture so disposeSubtree never frees cached GLB colormap

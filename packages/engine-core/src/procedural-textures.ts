@@ -11,7 +11,8 @@ function createRng(seed: number): () => number {
 function configureRepeatTexture(
   canvas: HTMLCanvasElement,
   repeatX: number,
-  repeatY: number
+  repeatY: number,
+  pbrSurfaceKind?: string
 ): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -19,14 +20,15 @@ function configureRepeatTexture(
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
   tex.anisotropy = 8;
+  if (pbrSurfaceKind) {
+    tex.userData.__pbrSurfaceKind = pbrSurfaceKind;
+  }
   tex.needsUpdate = true;
   return tex;
 }
 
 /**
- * Ceremonial Guanglv Plaza Granite Paver Texture:
- * Warm ivory & sandstone granite slabs with subtle micro-tonal variation, recessed grout lines,
- * and subtle mineral speckle — eliminates flat "whiteboard" plaza surfaces.
+ * Ceremonial Guanglv Plaza Granite Paver Texture (tagged for automatic CC0 PBR + Macro-Variation upgrade).
  */
 export function createGranitePlazaTexture(repeatX = 24, repeatY = 24): THREE.CanvasTexture {
   const size = 512;
@@ -50,24 +52,10 @@ export function createGranitePlazaTexture(repeatX = 24, repeatY = 24): THREE.Can
         const x = c * cell;
         const y = r * cell;
         ctx.fillRect(x + 2, y + 2, cell - 4, cell - 4);
-
-        // Subtle bevel highlight on top/left edge
-        ctx.fillStyle = 'rgba(255,255,255,0.22)';
-        ctx.fillRect(x + 2, y + 2, cell - 4, 2);
-        ctx.fillRect(x + 2, y + 2, 2, cell - 4);
-
-        // Subtle stone speckle
-        for (let k = 0; k < 28; k++) {
-          const sx = x + 4 + rand() * (cell - 8);
-          const sy = y + 4 + rand() * (cell - 8);
-          ctx.fillStyle = rand() > 0.5 ? 'rgba(92,84,72,0.09)' : 'rgba(255,255,255,0.14)';
-          ctx.fillRect(sx, sy, 2, 2);
-        }
       }
     }
 
-    // Crisp mortar joints
-    ctx.strokeStyle = 'rgba(115, 108, 96, 0.38)';
+    ctx.strokeStyle = 'rgba(115, 108, 96, 0.36)';
     ctx.lineWidth = 3;
     for (let i = 0; i <= grid; i++) {
       ctx.beginPath();
@@ -80,11 +68,11 @@ export function createGranitePlazaTexture(repeatX = 24, repeatY = 24): THREE.Can
       ctx.stroke();
     }
   }
-  return configureRepeatTexture(canvas, repeatX, repeatY);
+  return configureRepeatTexture(canvas, repeatX, repeatY, 'granite_plaza');
 }
 
 /**
- * Urban Sidewalk Paving Texture (warm grey-ivory interlocking pedestrian tiles).
+ * Urban Sidewalk Paving Texture (tagged for automatic CC0 PBR + Macro-Variation upgrade).
  */
 export function createSidewalkTileTexture(repeatX = 16, repeatY = 16): THREE.CanvasTexture {
   const size = 512;
@@ -110,21 +98,14 @@ export function createSidewalkTileTexture(repeatX = 16, repeatY = 16): THREE.Can
         const y = r * ch;
         ctx.fillStyle = shades[Math.floor(rand() * shades.length)];
         ctx.fillRect(x + 2, y + 2, cw - 4, ch - 4);
-        ctx.strokeStyle = 'rgba(100,116,139,0.28)';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(x + 1, y + 1, cw - 2, ch - 2);
       }
     }
-    for (let k = 0; k < 320; k++) {
-      ctx.fillStyle = rand() > 0.5 ? 'rgba(71,85,105,0.06)' : 'rgba(255,255,255,0.12)';
-      ctx.fillRect(rand() * size, rand() * size, 2, 2);
-    }
   }
-  return configureRepeatTexture(canvas, repeatX, repeatY);
+  return configureRepeatTexture(canvas, repeatX, repeatY, 'sidewalk_tile');
 }
 
 /**
- * Granular Urban Asphalt Road Texture with fine mineral aggregate and subtle tire wear tracks.
+ * Granular Urban Asphalt Road Texture (tagged for automatic CC0 PBR + Macro-Variation upgrade).
  */
 export function createAsphaltTexture(repeatX = 18, repeatY = 18): THREE.CanvasTexture {
   const size = 512;
@@ -136,38 +117,16 @@ export function createAsphaltTexture(repeatX = 18, repeatY = 18): THREE.CanvasTe
     const rand = createRng(30419);
     ctx.fillStyle = '#3b434f';
     ctx.fillRect(0, 0, size, size);
-
-    // Subtle tonal patches so asphalt doesn't look flat plastic
-    for (let i = 0; i < 45; i++) {
-      const rx = rand() * size;
-      const ry = rand() * size;
-      const rad = 24 + rand() * 58;
-      const g = ctx.createRadialGradient(rx, ry, 2, rx, ry, rad);
-      g.addColorStop(0, rand() > 0.5 ? 'rgba(82,92,107,0.14)' : 'rgba(24,30,40,0.14)');
-      g.addColorStop(1, 'rgba(59,67,79,0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(rx - rad, ry - rad, rad * 2, rad * 2);
-    }
-
-    // Fine asphalt stone aggregate grain
-    for (let i = 0; i < 4200; i++) {
-      const x = rand() * size;
-      const y = rand() * size;
-      const bright = rand();
-      ctx.fillStyle =
-        bright > 0.65
-          ? 'rgba(180,192,208,0.13)'
-          : bright > 0.3
-            ? 'rgba(15,23,42,0.16)'
-            : 'rgba(148,163,184,0.08)';
-      ctx.fillRect(x, y, 2, 2);
+    for (let i = 0; i < 1600; i++) {
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(180,192,208,0.12)' : 'rgba(15,23,42,0.16)';
+      ctx.fillRect(rand() * size, rand() * size, 2, 2);
     }
   }
-  return configureRepeatTexture(canvas, repeatX, repeatY);
+  return configureRepeatTexture(canvas, repeatX, repeatY, 'asphalt');
 }
 
 /**
- * Subtropical Nanning Lush Lawn Texture with warm/cool dappled patches & soft grass strokes.
+ * Subtropical Nanning Lush Lawn Texture (tagged for automatic CC0 PBR + Macro-Variation upgrade).
  */
 export function createGrassMeadowTexture(repeatX = 48, repeatY = 48): THREE.CanvasTexture {
   const size = 512;
@@ -176,35 +135,14 @@ export function createGrassMeadowTexture(repeatX = 48, repeatY = 48): THREE.Canv
   canvas.height = size;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    const rand = createRng(77211);
-    ctx.fillStyle = '#73b868';
+    ctx.fillStyle = '#6eb464';
     ctx.fillRect(0, 0, size, size);
-
-    // Organic sunlit & shaded lawn mottling
-    for (let i = 0; i < 70; i++) {
-      const rx = rand() * size;
-      const ry = rand() * size;
-      const rad = 28 + rand() * 72;
-      const g = ctx.createRadialGradient(rx, ry, 4, rx, ry, rad);
-      g.addColorStop(0, rand() > 0.45 ? 'rgba(148, 208, 112, 0.28)' : 'rgba(54, 128, 78, 0.24)');
-      g.addColorStop(1, 'rgba(115, 184, 104, 0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(rx - rad, ry - rad, rad * 2, rad * 2);
-    }
-
-    // Fine stylized grass blades
-    for (let i = 0; i < 1600; i++) {
-      const x = rand() * size;
-      const y = rand() * size;
-      ctx.fillStyle = rand() > 0.5 ? 'rgba(190, 232, 138, 0.24)' : 'rgba(42, 108, 66, 0.22)';
-      ctx.fillRect(x, y, 2, 5 + rand() * 4);
-    }
   }
-  return configureRepeatTexture(canvas, repeatX, repeatY);
+  return configureRepeatTexture(canvas, repeatX, repeatY, 'grass_meadow');
 }
 
 /**
- * Yongjiang Turquoise River Water Texture with gentle sun shimmer ripples.
+ * Yongjiang Turquoise River Water Texture (used for pools/fountains).
  */
 export function createWaterRippleTexture(repeatX = 6, repeatY = 36): THREE.CanvasTexture {
   const size = 512;
@@ -215,31 +153,29 @@ export function createWaterRippleTexture(repeatX = 6, repeatY = 36): THREE.Canva
   if (ctx) {
     const rand = createRng(55109);
     const grad = ctx.createLinearGradient(0, 0, size, 0);
-    grad.addColorStop(0, '#1e90b8');
-    grad.addColorStop(0.25, '#29b6d8');
-    grad.addColorStop(0.5, '#38c7e4');
-    grad.addColorStop(0.75, '#29b6d8');
-    grad.addColorStop(1, '#1e90b8');
+    grad.addColorStop(0, '#1e8cb0');
+    grad.addColorStop(0.5, '#34c0dc');
+    grad.addColorStop(1, '#1e8cb0');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
 
-    // Painted stylized water ripples
     for (let i = 0; i < 180; i++) {
       const x = rand() * size;
       const y = rand() * size;
       const w = 18 + rand() * 48;
-      ctx.fillStyle = rand() > 0.35 ? 'rgba(224, 247, 255, 0.22)' : 'rgba(14, 116, 144, 0.16)';
+      ctx.fillStyle = rand() > 0.35 ? 'rgba(224, 247, 255, 0.24)' : 'rgba(14, 116, 144, 0.16)';
       ctx.beginPath();
       ctx.ellipse(x, y, w, 2.5 + rand() * 2, 0, 0, Math.PI * 2);
       ctx.fill();
     }
   }
-  return configureRepeatTexture(canvas, repeatX, repeatY);
+  return configureRepeatTexture(canvas, repeatX, repeatY, 'water');
 }
 
 /**
- * Smooth Atmospheric Gradient Sky Dome + Instanced Stylized Soft Clouds (2 Draw Calls total!).
- * Replaces flat solid-color sky background cleanly.
+ * Cinematic Atmospheric Rayleigh + Mie Gradient Sky Dome with Procedural Soft Volumetric
+ * Subtropical Cumulus Cloud Deck (1 Draw Call for entire sky + layered illuminated clouds!).
+ * Replaces flat cartoon icosahedron puffs cleanly!
  */
 export function createGradientSkyDome(options?: {
   radius?: number;
@@ -250,16 +186,16 @@ export function createGradientSkyDome(options?: {
 }): THREE.Group {
   const {
     radius = 960,
-    zenithColor = 0x3b96d4,
-    midColor = 0x8ad0f2,
-    horizonColor = 0xe8f6f8,
+    zenithColor = 0x2a76bd,
+    midColor = 0x7ac3e8,
+    horizonColor = 0xe8f5f7,
     sunGlowColor = 0xfff5db,
   } = options ?? {};
 
   const group = new THREE.Group();
   group.name = 'guanglv-sky-dome';
 
-  const skyGeo = new THREE.SphereGeometry(radius, 28, 18);
+  const skyGeo = new THREE.SphereGeometry(radius, 40, 24);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -269,30 +205,105 @@ export function createGradientSkyDome(options?: {
       uMid: { value: new THREE.Color(midColor) },
       uHorizon: { value: new THREE.Color(horizonColor) },
       uSunGlow: { value: new THREE.Color(sunGlowColor) },
+      uCloudColor: { value: new THREE.Color(0xffffff) },
+      uCloudShadow: { value: new THREE.Color(0x9cb9d4) },
       uSunDir: { value: new THREE.Vector3(140, 210, 120).normalize() },
+      uTime: { value: 0 },
+      uSunsetFactor: { value: 0.15 },
     },
-    vertexShader: `
+    vertexShader: /* glsl */ `
       varying vec3 vWorldDir;
       void main() {
-        vec4 worldPos = modelMatrix * vec4(position, 1.0);
         vWorldDir = normalize(position);
+        vec4 worldPos = modelMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * viewMatrix * worldPos;
       }
     `,
-    fragmentShader: `
+    fragmentShader: /* glsl */ `
       uniform vec3 uZenith;
       uniform vec3 uMid;
       uniform vec3 uHorizon;
       uniform vec3 uSunGlow;
+      uniform vec3 uCloudColor;
+      uniform vec3 uCloudShadow;
       uniform vec3 uSunDir;
+      uniform float uTime;
+      uniform float uSunsetFactor;
       varying vec3 vWorldDir;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(127.1, 311.7));
+        p += dot(p, p + 34.23);
+        return fract(p.x * p.y);
+      }
+
+      float noise2D(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+          mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+          u.y
+        );
+      }
+
+      float fbm(vec2 p) {
+        float v = 0.0;
+        float a = 0.52;
+        mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
+        for (int i = 0; i < 4; i++) {
+          v += a * noise2D(p);
+          p = rot * p * 2.04 + vec2(11.3, 7.1);
+          a *= 0.5;
+        }
+        return v;
+      }
+
       void main() {
-        float h = clamp(vWorldDir.y, 0.0, 1.0);
-        vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.34, h));
-        col = mix(col, uZenith, smoothstep(0.28, 0.92, h));
-        float sunAmt = max(dot(normalize(vWorldDir), uSunDir), 0.0);
-        col += uSunGlow * pow(sunAmt, 14.0) * 0.24;
-        col += uSunGlow * pow(sunAmt, 96.0) * 0.32;
+        vec3 d = normalize(vWorldDir);
+        float h = clamp(d.y, 0.0, 1.0);
+
+        // Smooth Rayleigh vertical gradient with warm subtropical horizon glow
+        vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.30, h));
+        col = mix(col, uZenith, smoothstep(0.24, 0.90, h));
+
+        // Atmospheric horizon aerial scatter band
+        float horizonBand = exp(-abs(d.y) * 9.5);
+        col = mix(col, uHorizon * 1.04, horizonBand * 0.42);
+
+        // Mie forward scattering & crisp solar disc (drives HDR Selective Bloom gently!)
+        vec3 sDir = normalize(uSunDir);
+        float sunAmt = max(dot(d, sDir), 0.0);
+        col += uSunGlow * pow(sunAmt, 5.0) * (0.20 + 0.42 * uSunsetFactor);
+        col += uSunGlow * pow(sunAmt, 42.0) * (0.48 + 0.55 * uSunsetFactor);
+        col += uSunGlow * smoothstep(0.9982, 0.9997, sunAmt) * (2.2 + 1.6 * uSunsetFactor);
+
+        // Soft layered subtropical FBM cumulus clouds projected onto high-altitude plane
+        if (d.y > 0.03) {
+          vec2 cloudUV = (d.xz / (d.y + 0.14)) * 1.15 + vec2(uTime * 0.008, uTime * 0.004);
+          float c1 = fbm(cloudUV * 1.1);
+          float c2 = fbm(cloudUV * 2.35 + vec2(c1 * 0.65, -uTime * 0.005));
+          float density = smoothstep(0.49, 0.78, c1 * 0.65 + c2 * 0.35);
+          // Fade softly near the horizon so clouds merge organically into distant mist
+          float horizFade = smoothstep(0.03, 0.22, d.y) * (1.0 - smoothstep(0.75, 0.98, d.y) * 0.45);
+          density *= horizFade * 0.82;
+
+          // Silver-lining & sun-side cloud illumination
+          vec2 sunOffset = sDir.xz * 0.12;
+          float litSample = fbm((cloudUV + sunOffset) * 1.1);
+          float selfLit = clamp((c1 - litSample) * 2.6 + 0.58, 0.0, 1.0);
+          vec3 cloudShaded = mix(uCloudShadow, uCloudColor, selfLit);
+          // Warm sunset rim glow on cloud bellies facing the sun
+          cloudShaded += uSunGlow * pow(sunAmt, 4.0) * (0.35 + 0.65 * uSunsetFactor) * (1.0 - density * 0.35);
+          col = mix(col, cloudShaded, density);
+        }
+
+        // Subtle below-horizon bounce so reflections look cohesive
+        if (d.y < 0.0) {
+          col = mix(uHorizon * 0.82, uCloudShadow * 0.55, smoothstep(0.0, -0.35, d.y));
+        }
+
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -302,54 +313,13 @@ export function createGradientSkyDome(options?: {
   dome.renderOrder = -20;
   group.add(dome);
 
-  // Soft low-poly stylized cumulus cloud puffs (1 single InstancedMesh draw call!)
-  const puffGeo = new THREE.IcosahedronGeometry(1, 1);
-  const cloudMat = new THREE.MeshBasicMaterial({
-    color: 0xffffff,
-    transparent: true,
-    opacity: 0.78,
-    fog: false,
-    depthWrite: false,
-  });
-
-  const rand = createRng(99812);
-  const matrices: THREE.Matrix4[] = [];
-  const dummy = new THREE.Object3D();
-
-  for (let c = 0; c < 22; c++) {
-    const angle = (c / 22) * Math.PI * 2 + (rand() - 0.5) * 0.22;
-    const dist = 360 + rand() * 340;
-    const baseY = 145 + rand() * 110;
-    const cx = Math.sin(angle) * dist;
-    const cz = Math.cos(angle) * dist;
-    const puffs = 3 + Math.floor(rand() * 2);
-
-    for (let p = 0; p < puffs; p++) {
-      const ox = (p - (puffs - 1) * 0.5) * (16 + rand() * 10);
-      const oy = (p === 1 ? 5 : 0) + (rand() - 0.5) * 4;
-      const oz = (rand() - 0.5) * 10;
-      const sx = 18 + rand() * 16;
-      const sy = 6.5 + rand() * 5.5;
-      const sz = 12 + rand() * 10;
-
-      dummy.position.set(cx + ox, baseY + oy, cz + oz);
-      dummy.rotation.set(0, angle, 0);
-      dummy.scale.set(sx, sy, sz);
-      dummy.updateMatrix();
-      matrices.push(dummy.matrix.clone());
-    }
-  }
-
-  const clouds = new THREE.InstancedMesh(puffGeo, cloudMat, matrices.length);
-  matrices.forEach((m, i) => clouds.setMatrixAt(i, m));
-  clouds.instanceMatrix.needsUpdate = true;
-  clouds.frustumCulled = false;
-  clouds.renderOrder = -10;
-  group.add(clouds);
+  // Dummy lightweight node preserved for HubPortWorld compatibility (clouds now animate inside shader!)
+  const cloudAnchor = new THREE.Object3D();
+  cloudAnchor.name = 'procedural-cloud-anchor';
+  group.add(cloudAnchor);
 
   group.userData.skyMaterial = skyMat;
-  group.userData.cloudMaterial = cloudMat;
-  group.userData.cloudsMesh = clouds;
+  group.userData.cloudsMesh = cloudAnchor;
 
   return group;
 }

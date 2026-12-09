@@ -1,0 +1,260 @@
+{
+  "capturedAt": "2026-12-10 02:13:03",
+  "targetUrl": "http://127.0.0.1:5201/?skipOnboarding=1",
+  "sceneDiagnostics": {
+    "gpuRenderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "viewport": [
+      1920,
+      1080
+    ],
+    "pixelRatio": 1,
+    "hasPostProcessing": true,
+    "postProcessing": {
+      "enabled": true,
+      "qualityTier": "high",
+      "aoEnabled": true,
+      "bloomEnabled": true,
+      "smaaEnabled": true,
+      "toneMappingMode": "ACES_FILMIC"
+    },
+    "hasSceneEnvironmentIBL": true,
+    "fogType": "CustomHeightFog+AerialPerspective",
+    "totalMeshes": 216,
+    "totalInstancedMeshes": 14,
+    "totalSceneTriangles": 293180,
+    "shadowCasters": 112,
+    "shadowReceivers": 149,
+    "materialMeshCounts": {
+      "ShaderMaterial": 2,
+      "MeshStandardMaterial": 155,
+      "MeshPhysicalMaterial": 9,
+      "MeshBasicMaterial": 50
+    },
+    "materialTriangleCounts": {
+      "ShaderMaterial": 4400,
+      "MeshStandardMaterial": 281034,
+      "MeshPhysicalMaterial": 7128,
+      "MeshBasicMaterial": 618
+    },
+    "shadowLights": [
+      {
+        "name": "CSM_Cascade_0",
+        "castShadow": true,
+        "mapSize": [
+          2048,
+          2048
+        ],
+        "frustumSpanMeters": [
+          48.72,
+          48.72
+        ],
+        "cmPerShadowTexel": 2.38,
+        "bias": -0.00022,
+        "normalBias": 0.022
+      },
+      {
+        "name": "CSM_Cascade_1",
+        "castShadow": true,
+        "mapSize": [
+          2048,
+          2048
+        ],
+        "frustumSpanMeters": [
+          201.76,
+          201.76
+        ],
+        "cmPerShadowTexel": 9.85,
+        "bias": -0.00042,
+        "normalBias": 0.05
+      },
+      {
+        "name": "CSM_Cascade_2",
+        "castShadow": true,
+        "mapSize": [
+          2048,
+          2048
+        ],
+        "frustumSpanMeters": [
+          601.46,
+          601.46
+        ],
+        "cmPerShadowTexel": 29.37,
+        "bias": -0.00075,
+        "normalBias": 0.11
+      }
+    ],
+    "fpsBenchmark": {
+      "frames": 180,
+      "avgFps": 60,
+      "low1PctFps": 59.5,
+      "p50Ms": 16.7,
+      "p95Ms": 16.7,
+      "p99Ms": 16.8
+    },
+    "spatialAudit": {
+      "totalRecords": 281,
+      "hardBlockerCount": 257,
+      "hardBlockerWithColliderCount": 257,
+      "colliderCoveragePct": 100,
+      "violations": [],
+      "passed": true
+    }
+  },
+  "cameras": [
+    {
+      "id": "cam01-hero-hq-plaza",
+      "label": "Hero 1: Guanglv HQ Plaza (Day)",
+      "zh": "英雄机位① 总部广场正望广旅大楼",
+      "isHero": true,
+      "timeOfDay": "day",
+      "drawCalls": 109,
+      "triangles": 261479,
+      "geometries": 173,
+      "textures": 108,
+      "nearCascadeCmPerTexel": 2.19,
+      "luma": {
+        "meanLuma": 151.33,
+        "stdLuma": 43.34,
+        "p05Luma": 64.47,
+        "p50Luma": 153.26,
+        "p95Luma": 215.23,
+        "dynamicRangeP95MinusP05": 150.76,
+        "darkPixelRatio": 0.0176,
+        "midPixelRatio": 0.9075,
+        "brightPixelRatio": 0.0748
+      }
+    },
+    {
+      "id": "cam02-hero-qilou-street",
+      "label": "Hero 2: East Qilou Street Corner (Golden)",
+      "zh": "英雄机位② 三街两巷骑楼老友粉街角",
+      "isHero": true,
+      "timeOfDay": "golden",
+      "drawCalls": 90,
+      "triangles": 258553,
+      "geometries": 187,
+      "textures": 123,
+      "nearCascadeCmPerTexel": 2.23,
+      "luma": {
+        "meanLuma": 136.32,
+        "stdLuma": 58.22,
+        "p05Luma": 52.07,
+        "p50Luma": 149.89,
+        "p95Luma": 224.27,
+        "dynamicRangeP95MinusP05": 172.19,
+        "darkPixelRatio": 0.0281,
+        "midPixelRatio": 0.8067,
+        "brightPixelRatio": 0.1651
+      }
+    },
+    {
+      "id": "cam03-hero-yongjiang-sunset",
+      "label": "Hero 3: Yongjiang Sunset Pier & Bridge (Sunset)",
+      "zh": "英雄机位③ 邕江日落木码头与观景桥",
+      "isHero": true,
+      "timeOfDay": "sunset",
+      "drawCalls": 42,
+      "triangles": 165978,
+      "geometries": 199,
+      "textures": 126,
+      "nearCascadeCmPerTexel": 2.38,
+      "luma": {
+        "meanLuma": 139.44,
+        "stdLuma": 43.61,
+        "p05Luma": 81.37,
+        "p50Luma": 132.07,
+        "p95Luma": 210.54,
+        "dynamicRangeP95MinusP05": 129.17,
+        "darkPixelRatio": 0.0076,
+        "midPixelRatio": 0.9408,
+        "brightPixelRatio": 0.0516
+      }
+    },
+    {
+      "id": "cam04-overview-westbank-void",
+      "label": "Diag 4: West Bank Overview (Day)",
+      "zh": "全景机位④ 邕江西岸草地与喀斯特峰林俯瞰",
+      "isHero": false,
+      "timeOfDay": "day",
+      "drawCalls": 35,
+      "triangles": 164976,
+      "geometries": 201,
+      "textures": 127,
+      "nearCascadeCmPerTexel": 2.38,
+      "luma": {
+        "meanLuma": 144.64,
+        "stdLuma": 48.74,
+        "p05Luma": 62.33,
+        "p50Luma": 132.14,
+        "p95Luma": 217.3,
+        "dynamicRangeP95MinusP05": 154.97,
+        "darkPixelRatio": 0.0034,
+        "midPixelRatio": 0.8803,
+        "brightPixelRatio": 0.1163
+      }
+    },
+    {
+      "id": "cam05-overview-hq-west-green",
+      "label": "Diag 5: HQ West Greenfield Overview (Day)",
+      "zh": "全景机位⑤ 总部西侧绿地俯瞰",
+      "isHero": false,
+      "timeOfDay": "day",
+      "drawCalls": 100,
+      "triangles": 246072,
+      "geometries": 203,
+      "textures": 128,
+      "nearCascadeCmPerTexel": 2.38,
+      "luma": {
+        "meanLuma": 152.07,
+        "stdLuma": 42.12,
+        "p05Luma": 90.45,
+        "p50Luma": 148.19,
+        "p95Luma": 216.0,
+        "dynamicRangeP95MinusP05": 125.54,
+        "darkPixelRatio": 0.0055,
+        "midPixelRatio": 0.904,
+        "brightPixelRatio": 0.0905
+      }
+    },
+    {
+      "id": "cam06-road-showroom-closeup",
+      "label": "Diag 6: Showroom Vehicles & Shadow Closeup (Day)",
+      "zh": "近景机位⑥ 试驾广场车漆/阴影/招牌近景",
+      "isHero": false,
+      "timeOfDay": "day",
+      "drawCalls": 121,
+      "triangles": 269554,
+      "geometries": 204,
+      "textures": 130,
+      "nearCascadeCmPerTexel": 2.09,
+      "luma": {
+        "meanLuma": 141.06,
+        "stdLuma": 44.46,
+        "p05Luma": 56.56,
+        "p50Luma": 142.1,
+        "p95Luma": 213.8,
+        "dynamicRangeP95MinusP05": 157.25,
+        "darkPixelRatio": 0.029,
+        "midPixelRatio": 0.9098,
+        "brightPixelRatio": 0.0612
+      }
+    }
+  ],
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+  ],
+  "consoleWarningsCount": 28,
+  "pageErrors": [],
+  "failedRequests": [
+    {
+      "url": "http://127.0.0.1:5201/api/auth/bootstrap",
+      "status": 500
+    },
+    {
+      "url": "http://127.0.0.1:5201/api/auth/bootstrap",
+      "status": 500
+    }
+  ],
+  "asset404Count": 0
+}

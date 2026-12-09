@@ -1,6 +1,17 @@
 import * as THREE from 'three';
 import { GUANGLV_PALETTE, PALETTE_SWATCH_HEX } from './palette';
 import { createGradientSkyDome } from './procedural-textures';
+import { CsmShadowManager } from './visual/csm-shadows';
+import {
+  disposeSharedPbrTextureSets,
+  loadHdriEnvironmentMap,
+} from './visual/pbr-texture-sets';
+import { GLOBAL_VISUAL_UNIFORMS } from './visual/shader-hooks';
+import {
+  inferStylizedPbrProps,
+  patchStylizedPbrMaterial,
+  type StylizedPbrPatchOptions,
+} from './visual/stylized-pbr';
 
 export interface ToonMaterialOptions {
   emissive?: number;
@@ -8,6 +19,12 @@ export interface ToonMaterialOptions {
   side?: THREE.Side;
   transparent?: boolean;
   opacity?: number;
+  roughness?: number;
+  metalness?: number;
+  envMapIntensity?: number;
+  hueShiftStrength?: number;
+  macroVariation?: StylizedPbrPatchOptions['macroVariation'];
+  windSway?: StylizedPbrPatchOptions['windSway'];
 }
 
 export interface UnifyOptions {
@@ -20,6 +37,8 @@ export interface UnifyOptions {
   outlineThickness?: number;
   castShadow?: boolean;
   receiveShadow?: boolean;
+  /** Optional PBR styling preset for GLB models (vehicles get clearcoat paint & reflective glass). */
+  pbrPreset?: 'default' | 'vehicle' | 'building' | 'character' | 'foliage';
 }
 
 export type TimeOfDayPreset = 'day' | 'golden' | 'sunset';
@@ -31,76 +50,108 @@ export interface TimeOfDayConfig {
   horizonColor: number;
   sunGlowColor: number;
   cloudColor: number;
+  cloudShadowColor: number;
   fogColor: number;
+  fogHorizonColor: number;
   fogNear: number;
   fogFar: number;
+  fogHeightFalloff: number;
+  fogHeightDensity: number;
   sunPosition: [number, number, number];
   sunColor: number;
   sunIntensity: number;
   hemiSkyColor: number;
   hemiGroundColor: number;
   hemiIntensity: number;
+  shadowTint: number;
+  warmLift: number;
+  envIntensity: number;
   warmGlowFactor: number;
   exposure: number;
+  bloomIntensity: number;
 }
 
 export const TIME_OF_DAY_CONFIGS: Record<TimeOfDayPreset, TimeOfDayConfig> = {
   day: {
     label: '清透晴昼',
-    zenithColor: 0x3590d4,
-    midColor: 0x82cdf2,
-    horizonColor: 0xe3f4f8,
-    sunGlowColor: 0xfff6dd,
+    zenithColor: 0x175eb0,
+    midColor: 0x56ace0,
+    horizonColor: 0xd9eef5,
+    sunGlowColor: 0xfff3d4,
     cloudColor: 0xffffff,
-    fogColor: 0xdcf0f6,
-    fogNear: 180,
-    fogFar: 740,
-    sunPosition: [145, 220, 125],
-    sunColor: 0xfff3d8,
-    sunIntensity: 1.72,
-    hemiSkyColor: 0xc8ebff,
-    hemiGroundColor: 0x628c74,
-    hemiIntensity: 1.04,
-    warmGlowFactor: 0.15,
-    exposure: 1.06,
+    cloudShadowColor: 0x7ea5c4,
+    fogColor: 0xbcdde9,
+    fogHorizonColor: 0xd9eef5,
+    fogNear: 155,
+    fogFar: 760,
+    fogHeightFalloff: 0.034,
+    fogHeightDensity: 0.22,
+    sunPosition: [148, 195, 128],
+    sunColor: 0xfff0cc,
+    sunIntensity: 2.55,
+    hemiSkyColor: 0xa2d6ff,
+    hemiGroundColor: 0x2f5242,
+    hemiIntensity: 0.56,
+    shadowTint: 0x245280,
+    warmLift: 0xfff0c8,
+    envIntensity: 0.76,
+    warmGlowFactor: 0.14,
+    exposure: 0.98,
+    bloomIntensity: 0.36,
   },
   golden: {
     label: '暖金午后',
-    zenithColor: 0x3c7ab6,
-    midColor: 0x9ec5d6,
-    horizonColor: 0xfde2b4,
-    sunGlowColor: 0xffce73,
-    cloudColor: 0xfff1dc,
-    fogColor: 0xf4dec0,
-    fogNear: 165,
-    fogFar: 690,
-    sunPosition: [215, 118, 130],
-    sunColor: 0xffd292,
-    sunIntensity: 1.88,
-    hemiSkyColor: 0xffe2ba,
-    hemiGroundColor: 0x5c7860,
-    hemiIntensity: 0.96,
-    warmGlowFactor: 0.55,
-    exposure: 1.09,
+    zenithColor: 0x1c4b85,
+    midColor: 0x76a0ba,
+    horizonColor: 0xf8c882,
+    sunGlowColor: 0xffb84d,
+    cloudColor: 0xffebd0,
+    cloudShadowColor: 0x627794,
+    fogColor: 0xd1b696,
+    fogHorizonColor: 0xf2c68e,
+    fogNear: 138,
+    fogFar: 700,
+    fogHeightFalloff: 0.03,
+    fogHeightDensity: 0.28,
+    sunPosition: [215, 92, 125],
+    sunColor: 0xffb85e,
+    sunIntensity: 2.75,
+    hemiSkyColor: 0xffcf94,
+    hemiGroundColor: 0x2c423c,
+    hemiIntensity: 0.46,
+    shadowTint: 0x213f6b,
+    warmLift: 0xffcf82,
+    envIntensity: 0.72,
+    warmGlowFactor: 0.62,
+    exposure: 0.98,
+    bloomIntensity: 0.46,
   },
   sunset: {
     label: '邕江日落',
-    zenithColor: 0x263b72,
-    midColor: 0x94628a,
-    horizonColor: 0xf69862,
-    sunGlowColor: 0xff7542,
-    cloudColor: 0xffcbb0,
-    fogColor: 0xe6a688,
-    fogNear: 145,
+    zenithColor: 0x101d47,
+    midColor: 0x663163,
+    horizonColor: 0xee7438,
+    sunGlowColor: 0xff6626,
+    cloudColor: 0xffb280,
+    cloudShadowColor: 0x33294d,
+    fogColor: 0x8c5256,
+    fogHorizonColor: 0xe07644,
+    fogNear: 125,
     fogFar: 640,
-    sunPosition: [-235, 52, 95],
-    sunColor: 0xff8c58,
-    sunIntensity: 1.76,
-    hemiSkyColor: 0xd1a0c0,
-    hemiGroundColor: 0x384a54,
-    hemiIntensity: 0.86,
+    fogHeightFalloff: 0.028,
+    fogHeightDensity: 0.32,
+    sunPosition: [-235, 36, 92],
+    sunColor: 0xff7230,
+    sunIntensity: 2.65,
+    hemiSkyColor: 0xa06d96,
+    hemiGroundColor: 0x162433,
+    hemiIntensity: 0.38,
+    shadowTint: 0x1a2e58,
+    warmLift: 0xff944d,
+    envIntensity: 0.62,
     warmGlowFactor: 1.0,
-    exposure: 1.12,
+    exposure: 1.0,
+    bloomIntensity: 0.58,
   },
 };
 
@@ -128,30 +179,38 @@ export interface AtmosphereOptions {
 const SHARED_MATERIAL_TAG = '__guanglvSharedMat';
 
 /**
- * StyleUnifier:
- * Enforces the unified Guanglv Low-Poly + 3-band Cel/Toon aesthetic.
- * Pre-compiles & caches shared MeshToonMaterial instances (both solid & textured by map UUID)
- * so switching worlds causes zero shader recompilation hitches and enables static geometry batching.
+ * StyleUnifier v0.6 (Stylized PBR + CC0 HDRI IBL + CSM Cascaded Shadows + Height Fog):
+ * - Replaces flat MeshToonMaterial with hue-shifted Stylized PBR MeshStandardMaterial /
+ *   MeshPhysicalMaterial (clearcoat vehicles, crisp glass/metal/plaster/stone separation)
+ * - Drives Poly Haven CC0 1K HDRI IBL per Time-of-Day preset (with instant procedural sky PMREM fallback)
+ * - Drives 3-cascade CSM shadows (<= 2.5 cm/px near-field accuracy) synced with sun direction
  */
 export class StyleUnifier {
   private readonly gradientMap: THREE.DataTexture;
-  private readonly materialCache = new Map<string, THREE.MeshToonMaterial>();
-  private readonly texturedMaterialCache = new Map<string, THREE.MeshToonMaterial>();
+  private readonly materialCache = new Map<string, THREE.MeshStandardMaterial>();
+  private readonly texturedMaterialCache = new Map<string, THREE.MeshStandardMaterial>();
   private readonly outlineMaterial: THREE.MeshBasicMaterial;
   private readonly tmpColor = new THREE.Color();
   private readonly tmpColor2 = new THREE.Color();
   private readonly swatchColors: THREE.Color[];
 
-  // IBL & Live Time-of-Day state
+  // IBL, CSM & Live Time-of-Day state
   private renderer: THREE.WebGLRenderer | null = null;
+  private camera: THREE.PerspectiveCamera | null = null;
   private pmremGenerator: THREE.PMREMGenerator | null = null;
   private readonly envCache = new Map<TimeOfDayPreset, THREE.WebGLRenderTarget>();
+  private readonly hdriLoading = new Set<TimeOfDayPreset>();
+  private readonly hdriLoaded = new Set<TimeOfDayPreset>();
   private activeScene: THREE.Scene | null = null;
   private activeSunLight: THREE.DirectionalLight | null = null;
+  private activeCsm: CsmShadowManager | null = null;
   private activeHemiLight: THREE.HemisphereLight | null = null;
   private activeSkyDome: THREE.Group | null = null;
   private currentPreset: TimeOfDayPreset = 'day';
   private warmBindings: WarmEmissiveBinding[] = [];
+  private onExposureChange: ((exposure: number, bloomIntensity: number) => void) | null = null;
+  private csmQualityCascades = 3;
+  private csmShadowMapSize = 2048;
 
   constructor() {
     this.gradientMap = this.createThreeBandRamp();
@@ -162,14 +221,13 @@ export class StyleUnifier {
     (this.outlineMaterial as unknown as Record<string, boolean>)[SHARED_MATERIAL_TAG] = true;
     this.swatchColors = PALETTE_SWATCH_HEX.map((hex) => new THREE.Color(hex));
 
-    // Warm common palette materials up front so world swaps reuse them immediately.
+    // Warm common palette PBR materials up front so world swaps reuse them immediately.
     for (const hex of PALETTE_SWATCH_HEX) {
       this.getToonMaterial(hex);
     }
   }
 
   private createThreeBandRamp(): THREE.DataTexture {
-    // 3-step cel shading ramp: shadow (128), midtone (205), bright highlight (255)
     const data = new Uint8Array([
       132, 132, 132, 255,
       208, 208, 208, 255,
@@ -187,33 +245,87 @@ export class StyleUnifier {
     return this.gradientMap;
   }
 
+  public setCsmQuality(cascades: number, shadowMapSize: number): void {
+    this.csmQualityCascades = cascades;
+    this.csmShadowMapSize = shadowMapSize;
+  }
+
+  public setExposureHandler(fn: (exposure: number, bloomIntensity: number) => void): void {
+    this.onExposureChange = fn;
+  }
+
+  public attachCamera(camera: THREE.PerspectiveCamera): void {
+    this.camera = camera;
+  }
+
+  public getActiveCsm(): CsmShadowManager | null {
+    return this.activeCsm;
+  }
+
+  /**
+   * Upgraded Stylized PBR material cache (backward-compatible name `getToonMaterial`).
+   * Automatically infers physically grounded roughness/metalness/IBL per palette hue
+   * and applies Qinglv cool-shadow/warm-sun Hue Shifting + Height Fog!
+   */
   public getToonMaterial(
     color: number | string,
     options: ToonMaterialOptions = {}
-  ): THREE.MeshToonMaterial {
+  ): THREE.MeshStandardMaterial {
+    return this.getStylizedPbrMaterial(color, options);
+  }
+
+  public getStylizedPbrMaterial(
+    color: number | string,
+    options: ToonMaterialOptions = {}
+  ): THREE.MeshStandardMaterial {
     const col = this.tmpColor.set(color);
-    const hexKey = col.getHexString();
+    const hexNum = col.getHex();
+    const inferred = inferStylizedPbrProps(hexNum);
+    const roughness = options.roughness ?? inferred.roughness;
+    const metalness = options.metalness ?? inferred.metalness;
+    const envMapIntensity = options.envMapIntensity ?? inferred.envMapIntensity;
+    const hueShiftStrength = options.hueShiftStrength ?? 0.28;
+    const macroVariation = options.macroVariation ?? 'none';
+    const windKey = options.windSway ? `w${options.windSway.amplitude.toFixed(2)}` : 'nw';
+
     const key = [
-      hexKey,
+      col.getHexString(),
       options.emissive ?? 0,
       options.emissiveIntensity ?? 0,
       options.side ?? THREE.FrontSide,
       options.transparent ? 1 : 0,
       options.opacity ?? 1,
+      roughness.toFixed(2),
+      metalness.toFixed(2),
+      macroVariation,
+      windKey,
     ].join('|');
 
     const cached = this.materialCache.get(key);
     if (cached) return cached;
 
-    const mat = new THREE.MeshToonMaterial({
+    const mat = new THREE.MeshStandardMaterial({
       color: col.clone(),
-      gradientMap: this.gradientMap,
-      emissive: options.emissive !== undefined ? new THREE.Color(options.emissive) : new THREE.Color(0x000000),
+      roughness,
+      metalness,
+      envMapIntensity,
+      emissive:
+        options.emissive !== undefined
+          ? new THREE.Color(options.emissive)
+          : new THREE.Color(0x000000),
       emissiveIntensity: options.emissiveIntensity ?? 0,
       side: options.side ?? THREE.FrontSide,
       transparent: options.transparent ?? false,
       opacity: options.opacity ?? 1,
     });
+
+    patchStylizedPbrMaterial(mat, {
+      hueShiftStrength,
+      heightFog: true,
+      macroVariation,
+      windSway: options.windSway,
+    });
+
     (mat as unknown as Record<string, boolean>)[SHARED_MATERIAL_TAG] = true;
     this.materialCache.set(key, mat);
     return mat;
@@ -224,17 +336,20 @@ export class StyleUnifier {
   }
 
   /**
-   * Unify an external or procedural Object3D into Guanglv cel-shaded style
-   * with optional 1-unit = 1-meter normalization and soft outline.
+   * Unify an external CC0 GLB or procedural Object3D into Guanglv Stylized PBR + IBL:
+   * - Preserves original GLB textures & PBR roughness/normal channels instead of stripping to Toon!
+   * - Automatically detects vehicle body/glass/wheel meshes to apply glossy Clearcoat car paint,
+   *   matte rubber tires, and reflective tinted windshields!
    */
   public unify(root: THREE.Object3D, options: UnifyOptions = {}): THREE.Object3D {
     const {
       targetHeightMeters,
-      paletteBlend = 0.25,
+      paletteBlend = 0.22,
       addOutline = false,
       outlineThickness = 1.035,
       castShadow = true,
       receiveShadow = true,
+      pbrPreset = 'default',
     } = options;
 
     if (targetHeightMeters && targetHeightMeters > 0) {
@@ -245,6 +360,19 @@ export class StyleUnifier {
         const scaleFactor = targetHeightMeters / size.y;
         root.scale.multiplyScalar(scaleFactor);
       }
+    }
+
+    // Heuristic auto-detection for Kenney vehicle GLBs when caller didn't pass pbrPreset
+    let inferredPreset = pbrPreset;
+    if (inferredPreset === 'default') {
+      let hasCarParts = false;
+      root.traverse((o) => {
+        const n = o.name.toLowerCase();
+        if (n.includes('wheel') || n.includes('spoiler') || n.includes('bumper') || n.includes('chassis')) {
+          hasCarParts = true;
+        }
+      });
+      if (hasCarParts) inferredPreset = 'vehicle';
     }
 
     const meshesToOutline: THREE.Mesh[] = [];
@@ -258,6 +386,7 @@ export class StyleUnifier {
 
       const sourceMat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
       if (sourceMat && !(sourceMat as unknown as Record<string, boolean>)[SHARED_MATERIAL_TAG]) {
+        const stdSrc = sourceMat as THREE.MeshStandardMaterial;
         const baseColor =
           'color' in sourceMat && sourceMat.color instanceof THREE.Color
             ? sourceMat.color.clone()
@@ -265,26 +394,90 @@ export class StyleUnifier {
 
         if (paletteBlend > 0) {
           const nearest = this.findNearestSwatch(baseColor);
-          baseColor.lerp(nearest, paletteBlend);
+          baseColor.lerp(nearest, paletteBlend * 0.65);
         }
 
-        // Preserve textured materials while caching by texture UUID for optimal batching!
-        const map = 'map' in sourceMat ? (sourceMat as THREE.MeshStandardMaterial).map : null;
-        if (map) {
-          const texKey = `${map.uuid}|${baseColor.getHexString()}`;
-          let toonTexMat = this.texturedMaterialCache.get(texKey);
-          if (!toonTexMat) {
-            toonTexMat = new THREE.MeshToonMaterial({
+        const meshName = obj.name.toLowerCase();
+        const matName = (sourceMat.name || '').toLowerCase();
+        const map = 'map' in sourceMat ? stdSrc.map : null;
+        const normalMap = 'normalMap' in sourceMat ? stdSrc.normalMap : null;
+        const roughnessMap = 'roughnessMap' in sourceMat ? stdSrc.roughnessMap : null;
+
+        if (inferredPreset === 'vehicle') {
+          const isTire = meshName.includes('wheel') || meshName.includes('tire') || matName.includes('tire');
+          const isGlass = meshName.includes('window') || meshName.includes('glass') || matName.includes('glass');
+          const texKey = `veh|${map ? map.uuid : 'solid'}|${baseColor.getHexString()}|${isTire ? 't' : isGlass ? 'g' : 'b'}`;
+          let vehMat = this.texturedMaterialCache.get(texKey);
+          if (!vehMat) {
+            if (isTire) {
+              vehMat = new THREE.MeshStandardMaterial({
+                color: baseColor,
+                map: map ?? undefined,
+                roughness: 0.86,
+                metalness: 0.05,
+                envMapIntensity: 0.65,
+              });
+            } else if (isGlass) {
+              vehMat = new THREE.MeshPhysicalMaterial({
+                color: baseColor.clone().multiplyScalar(0.55),
+                map: map ?? undefined,
+                roughness: 0.08,
+                metalness: 0.65,
+                clearcoat: 1.0,
+                clearcoatRoughness: 0.05,
+                envMapIntensity: 1.85,
+              });
+            } else {
+              // Glossy automotive clearcoat car paint with crisp IBL sky reflections!
+              vehMat = new THREE.MeshPhysicalMaterial({
+                color: baseColor,
+                map: map ?? undefined,
+                roughness: 0.24,
+                metalness: 0.32,
+                clearcoat: 0.88,
+                clearcoatRoughness: 0.14,
+                envMapIntensity: 1.55,
+              });
+            }
+            patchStylizedPbrMaterial(vehMat, { hueShiftStrength: 0.2, heightFog: true });
+            (vehMat as unknown as Record<string, boolean>)[SHARED_MATERIAL_TAG] = true;
+            this.texturedMaterialCache.set(texKey, vehMat);
+          }
+          obj.material = vehMat;
+        } else if (map) {
+          const texKey = `pbr|${map.uuid}|${baseColor.getHexString()}|${inferredPreset}`;
+          let pbrTexMat = this.texturedMaterialCache.get(texKey);
+          if (!pbrTexMat) {
+            const isMetalProp =
+              meshName.includes('light') ||
+              meshName.includes('lamp') ||
+              meshName.includes('pole') ||
+              matName.includes('metal');
+            const pbrParams: THREE.MeshStandardMaterialParameters = {
               color: baseColor,
               map,
-              gradientMap: this.gradientMap,
-            });
-            (toonTexMat as unknown as Record<string, boolean>)[SHARED_MATERIAL_TAG] = true;
-            this.texturedMaterialCache.set(texKey, toonTexMat);
+              roughness: isMetalProp
+                ? 0.34
+                : typeof stdSrc.roughness === 'number'
+                  ? Math.min(0.86, Math.max(0.42, stdSrc.roughness))
+                  : 0.66,
+              metalness: isMetalProp
+                ? 0.62
+                : typeof stdSrc.metalness === 'number'
+                  ? stdSrc.metalness
+                  : 0.08,
+              envMapIntensity: isMetalProp ? 1.3 : 0.95,
+            };
+            if (normalMap) pbrParams.normalMap = normalMap;
+            if (roughnessMap) pbrParams.roughnessMap = roughnessMap;
+            pbrTexMat = new THREE.MeshStandardMaterial(pbrParams);
+            patchStylizedPbrMaterial(pbrTexMat, { hueShiftStrength: 0.28, heightFog: true });
+            (pbrTexMat as unknown as Record<string, boolean>)[SHARED_MATERIAL_TAG] = true;
+            this.texturedMaterialCache.set(texKey, pbrTexMat);
           }
-          obj.material = toonTexMat;
+          obj.material = pbrTexMat;
         } else {
-          obj.material = this.getToonMaterial(baseColor.getHex());
+          obj.material = this.getStylizedPbrMaterial(baseColor.getHex());
         }
       }
 
@@ -324,6 +517,10 @@ export class StyleUnifier {
 
   public clearSceneBindings(): void {
     this.warmBindings = [];
+    if (this.activeCsm) {
+      this.activeCsm.dispose();
+      this.activeCsm = null;
+    }
     this.activeScene = null;
     this.activeSunLight = null;
     this.activeHemiLight = null;
@@ -343,14 +540,45 @@ export class StyleUnifier {
       b.dayIntensity + (b.sunsetIntensity - b.dayIntensity) * factor;
   }
 
+  private triggerAsyncHdriLoad(preset: TimeOfDayPreset): void {
+    if (!this.pmremGenerator || this.hdriLoaded.has(preset) || this.hdriLoading.has(preset)) {
+      return;
+    }
+    this.hdriLoading.add(preset);
+    const pmrem = this.pmremGenerator;
+    void loadHdriEnvironmentMap(preset, pmrem).then((rt) => {
+      this.hdriLoading.delete(preset);
+      if (!rt || !this.pmremGenerator) {
+        rt?.dispose();
+        return;
+      }
+      const prev = this.envCache.get(preset);
+      this.envCache.set(preset, rt);
+      this.hdriLoaded.add(preset);
+      prev?.dispose();
+      if (this.activeScene && this.currentPreset === preset) {
+        this.activeScene.environment = rt.texture;
+      }
+    });
+  }
+
+  /**
+   * Returns Poly Haven CC0 HDRI PMREM if already loaded; otherwise returns high-fidelity
+   * procedural sky PMREM instantaneously on frame 0 and kicks off async HDRI upgrade.
+   */
   private getOrBuildEnvironmentMap(preset: TimeOfDayPreset): THREE.Texture | null {
     if (!this.pmremGenerator) return null;
+
+    if (!this.hdriLoaded.has(preset)) {
+      this.triggerAsyncHdriLoad(preset);
+    }
+
     const cached = this.envCache.get(preset);
     if (cached) return cached.texture;
 
     const cfg = TIME_OF_DAY_CONFIGS[preset];
     const envScene = new THREE.Scene();
-    const envGeo = new THREE.SphereGeometry(40, 24, 14);
+    const envGeo = new THREE.SphereGeometry(40, 28, 16);
     const envMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       uniforms: {
@@ -379,27 +607,26 @@ export class StyleUnifier {
         void main() {
           vec3 d = normalize(vDir);
           if (d.y < 0.0) {
-            vec3 groundCol = mix(uHorizon * 0.85, uGround, smoothstep(0.0, -0.5, d.y));
+            vec3 groundCol = mix(uHorizon * 0.78, uGround * 0.85, smoothstep(0.0, -0.55, d.y));
             gl_FragColor = vec4(groundCol, 1.0);
             return;
           }
           float h = clamp(d.y, 0.0, 1.0);
-          vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.34, h));
-          col = mix(col, uZenith, smoothstep(0.28, 0.92, h));
-          // Stylized bright cloud reflection bands for realistic glass curtain-wall highlights
-          float cloudBand = smoothstep(0.12, 0.35, h) * (1.0 - smoothstep(0.45, 0.72, h));
+          vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.32, h));
+          col = mix(col, uZenith, smoothstep(0.26, 0.90, h));
+          float cloudBand = smoothstep(0.10, 0.34, h) * (1.0 - smoothstep(0.45, 0.72, h));
           float cloudWave = 0.5 + 0.5 * sin(d.x * 9.0 + d.z * 6.0);
-          col = mix(col, vec3(1.0, 0.99, 0.97), cloudBand * cloudWave * 0.32);
+          col = mix(col, vec3(1.15, 1.12, 1.08), cloudBand * cloudWave * 0.34);
           float sunAmt = max(dot(d, uSunDir), 0.0);
-          col += uSunGlow * pow(sunAmt, 14.0) * 0.45;
-          col += uSunGlow * pow(sunAmt, 84.0) * 0.9;
+          col += uSunGlow * pow(sunAmt, 12.0) * 0.65;
+          col += uSunGlow * pow(sunAmt, 96.0) * 2.4;
           gl_FragColor = vec4(col, 1.0);
         }
       `,
     });
     envScene.add(new THREE.Mesh(envGeo, envMat));
 
-    const rt = this.pmremGenerator.fromScene(envScene, 0.035);
+    const rt = this.pmremGenerator.fromScene(envScene, 0.03);
     envGeo.dispose();
     envMat.dispose();
     this.envCache.set(preset, rt);
@@ -407,11 +634,17 @@ export class StyleUnifier {
   }
 
   /**
-   * Apply Guanglv crisp daylight lighting, PMREM IBL & atmospheric distance fog to a world scene.
+   * Apply Guanglv v0.6 atmosphere: Poly Haven HDRI IBL + Rayleigh/Mie Sky Dome +
+   * World-Space Height Fog + 3-Cascade CSM Shadows (<= 2.5 cm/px near-field accuracy!).
    */
   public applyAtmosphere(scene: THREE.Scene, options: AtmosphereOptions = {}): void {
     const preset = options.preset ?? this.currentPreset;
     const cfg = TIME_OF_DAY_CONFIGS[preset];
+
+    if (this.activeCsm) {
+      this.activeCsm.dispose();
+      this.activeCsm = null;
+    }
 
     const skyColor = options.skyColor ?? cfg.horizonColor;
     const fogColor = options.fogColor ?? cfg.fogColor;
@@ -420,12 +653,17 @@ export class StyleUnifier {
 
     scene.background = new THREE.Color(skyColor);
     scene.fog = new THREE.Fog(fogColor, fogNear, fogFar);
+    scene.environmentIntensity = cfg.envIntensity;
     this.activeScene = scene;
 
     const envTex = this.getOrBuildEnvironmentMap(preset);
     if (envTex) {
       scene.environment = envTex;
     }
+    // Pre-warm the other HDRI presets in the background so switching Day/Golden/Sunset is instant!
+    this.triggerAsyncHdriLoad('day');
+    this.triggerAsyncHdriLoad('golden');
+    this.triggerAsyncHdriLoad('sunset');
 
     if (options.useSkyDome !== false) {
       const dome = createGradientSkyDome({
@@ -438,7 +676,6 @@ export class StyleUnifier {
       scene.add(dome);
     }
 
-    // Warm sunlit key vs cool sky-blue hemisphere fill for vibrant subtropical depth
     const hemi = new THREE.HemisphereLight(
       cfg.hemiSkyColor,
       cfg.hemiGroundColor,
@@ -448,25 +685,38 @@ export class StyleUnifier {
     this.activeHemiLight = hemi;
     scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(
-      cfg.sunColor,
-      options.sunIntensity ?? cfg.sunIntensity
-    );
-    const [sx, sy, sz] = options.sunPosition ?? cfg.sunPosition;
-    sun.position.set(sx, sy, sz);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.near = 10;
-    sun.shadow.camera.far = Math.max(520, (options.shadowBounds ?? 260) * 3.2);
-    const shadowBounds = options.shadowBounds ?? 220;
-    sun.shadow.camera.left = -shadowBounds;
-    sun.shadow.camera.right = shadowBounds;
-    sun.shadow.camera.top = shadowBounds;
-    sun.shadow.camera.bottom = -shadowBounds;
-    sun.shadow.bias = -0.0004;
-    sun.shadow.normalBias = 0.04;
-    this.activeSunLight = sun;
-    scene.add(sun);
+    const sunPos = options.sunPosition ?? cfg.sunPosition;
+    const sunIntensity = options.sunIntensity ?? cfg.sunIntensity;
+
+    if (this.camera) {
+      this.activeCsm = new CsmShadowManager({
+        camera: this.camera,
+        scene,
+        sunPosition: sunPos,
+        sunColor: cfg.sunColor,
+        sunIntensity,
+        cascades: this.csmQualityCascades,
+        maxFar: Math.max(240, options.shadowBounds ?? 260),
+        shadowMapSize: this.csmShadowMapSize,
+      });
+      this.activeSunLight = null;
+    } else {
+      const sun = new THREE.DirectionalLight(cfg.sunColor, sunIntensity);
+      sun.position.set(...sunPos);
+      sun.castShadow = true;
+      sun.shadow.mapSize.set(2048, 2048);
+      sun.shadow.camera.near = 10;
+      sun.shadow.camera.far = Math.max(520, (options.shadowBounds ?? 260) * 3.2);
+      const shadowBounds = options.shadowBounds ?? 220;
+      sun.shadow.camera.left = -shadowBounds;
+      sun.shadow.camera.right = shadowBounds;
+      sun.shadow.camera.top = shadowBounds;
+      sun.shadow.camera.bottom = -shadowBounds;
+      sun.shadow.bias = -0.0004;
+      sun.shadow.normalBias = 0.04;
+      this.activeSunLight = sun;
+      scene.add(sun);
+    }
 
     this.applyTimeOfDay(preset);
   }
@@ -475,8 +725,22 @@ export class StyleUnifier {
     this.currentPreset = preset;
     const cfg = TIME_OF_DAY_CONFIGS[preset];
 
+    // Update shared global Height Fog & Hue-Shift shader uniforms
+    GLOBAL_VISUAL_UNIFORMS.uFogColor.value.setHex(cfg.fogColor);
+    GLOBAL_VISUAL_UNIFORMS.uFogHorizonColor.value.setHex(cfg.fogHorizonColor);
+    GLOBAL_VISUAL_UNIFORMS.uFogSunColor.value.setHex(cfg.sunGlowColor);
+    GLOBAL_VISUAL_UNIFORMS.uFogStart.value = cfg.fogNear;
+    GLOBAL_VISUAL_UNIFORMS.uFogFar.value = cfg.fogFar;
+    GLOBAL_VISUAL_UNIFORMS.uFogHeightFalloff.value = cfg.fogHeightFalloff;
+    GLOBAL_VISUAL_UNIFORMS.uFogHeightDensity.value = cfg.fogHeightDensity;
+    GLOBAL_VISUAL_UNIFORMS.uSunDir.value.set(...cfg.sunPosition).normalize();
+    GLOBAL_VISUAL_UNIFORMS.uShadowTint.value.setHex(cfg.shadowTint);
+    GLOBAL_VISUAL_UNIFORMS.uWarmLift.value.setHex(cfg.warmLift);
+    GLOBAL_VISUAL_UNIFORMS.uSunsetFactor.value = cfg.warmGlowFactor;
+
     if (this.activeScene) {
       this.activeScene.background = new THREE.Color(cfg.horizonColor);
+      this.activeScene.environmentIntensity = cfg.envIntensity;
       if (this.activeScene.fog instanceof THREE.Fog) {
         this.activeScene.fog.color.setHex(cfg.fogColor);
         this.activeScene.fog.near = cfg.fogNear;
@@ -494,6 +758,10 @@ export class StyleUnifier {
       this.activeHemiLight.intensity = cfg.hemiIntensity;
     }
 
+    if (this.activeCsm) {
+      this.activeCsm.setSun(cfg.sunPosition, cfg.sunColor, cfg.sunIntensity);
+    }
+
     if (this.activeSunLight) {
       this.activeSunLight.color.setHex(cfg.sunColor);
       this.activeSunLight.intensity = cfg.sunIntensity;
@@ -507,23 +775,49 @@ export class StyleUnifier {
         skyMat.uniforms.uMid.value.setHex(cfg.midColor);
         skyMat.uniforms.uHorizon.value.setHex(cfg.horizonColor);
         skyMat.uniforms.uSunGlow.value.setHex(cfg.sunGlowColor);
+        if (skyMat.uniforms.uCloudColor) {
+          skyMat.uniforms.uCloudColor.value.setHex(cfg.cloudColor);
+        }
+        if (skyMat.uniforms.uCloudShadow) {
+          skyMat.uniforms.uCloudShadow.value.setHex(cfg.cloudShadowColor);
+        }
+        if (skyMat.uniforms.uSunsetFactor) {
+          skyMat.uniforms.uSunsetFactor.value = cfg.warmGlowFactor;
+        }
         skyMat.uniforms.uSunDir.value.set(...cfg.sunPosition).normalize();
-      }
-      const cloudMat = this.activeSkyDome.userData.cloudMaterial as
-        | THREE.MeshBasicMaterial
-        | undefined;
-      if (cloudMat) {
-        cloudMat.color.setHex(cfg.cloudColor);
       }
     }
 
     if (this.renderer) {
       this.renderer.toneMappingExposure = cfg.exposure;
     }
+    this.onExposureChange?.(cfg.exposure, cfg.bloomIntensity);
 
     for (const binding of this.warmBindings) {
       this.applyWarmBinding(binding, cfg.warmGlowFactor);
     }
+  }
+
+  /**
+   * Advances shared shader animation time (wind sway, sky clouds) and updates CSM frustums.
+   */
+  public updateFrame(dt: number): void {
+    GLOBAL_VISUAL_UNIFORMS.uTime.value += dt;
+    if (this.activeSkyDome) {
+      const skyMat = this.activeSkyDome.userData.skyMaterial as THREE.ShaderMaterial | undefined;
+      if (skyMat?.uniforms?.uTime) {
+        skyMat.uniforms.uTime.value = GLOBAL_VISUAL_UNIFORMS.uTime.value;
+      }
+    }
+    this.activeCsm?.update();
+  }
+
+  public syncCameraProjection(): void {
+    this.activeCsm?.updateFrustums();
+  }
+
+  public bindSceneToCsm(scene: THREE.Scene): void {
+    this.activeCsm?.bindScene(scene);
   }
 
   private findNearestSwatch(color: THREE.Color): THREE.Color {
@@ -567,12 +861,11 @@ export class StyleUnifier {
       for (const mat of mats) {
         if (!mat || disposedMats.has(mat)) continue;
         if ((mat as unknown as Record<string, boolean>)[SHARED_MATERIAL_TAG]) continue;
-        if (
-          'map' in mat &&
-          mat.map instanceof THREE.Texture &&
-          !mat.map.userData?.__guanglvSharedTex
-        ) {
-          mat.map.dispose();
+        const std = mat as THREE.MeshStandardMaterial;
+        for (const tex of [std.map, std.normalMap, std.roughnessMap, std.aoMap, std.metalnessMap]) {
+          if (tex instanceof THREE.Texture && !tex.userData?.__guanglvSharedTex) {
+            tex.dispose();
+          }
         }
         mat.dispose();
         disposedMats.add(mat);
@@ -586,6 +879,8 @@ export class StyleUnifier {
       rt.dispose();
     }
     this.envCache.clear();
+    this.hdriLoaded.clear();
+    this.hdriLoading.clear();
     this.pmremGenerator?.dispose();
     this.pmremGenerator = null;
     for (const mat of this.materialCache.values()) {
@@ -596,6 +891,7 @@ export class StyleUnifier {
       mat.dispose();
     }
     this.texturedMaterialCache.clear();
+    disposeSharedPbrTextureSets();
     this.outlineMaterial.dispose();
     this.gradientMap.dispose();
   }

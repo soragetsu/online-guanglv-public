@@ -30,6 +30,11 @@ import {
   TransitionManager,
 } from './transition/transition-manager';
 import { VehicleActor } from './vehicle';
+import {
+  RenderPipeline,
+  type VisualQualityTier,
+} from './visual/render-pipeline';
+import { enhanceMountedWorld } from './visual/scene-visual-enhancer';
 import type {
   GuanglvWorldRegistryEntry,
   WorldInteractableConfig,
@@ -71,6 +76,7 @@ export class GuanglvEngine {
 
   public readonly renderer: THREE.WebGLRenderer;
   public readonly camera: THREE.PerspectiveCamera;
+  public readonly renderPipeline: RenderPipeline;
   public readonly styleUnifier: StyleUnifier;
   public readonly assetKit: AssetKit;
   public readonly audio: AudioManager;
@@ -163,6 +169,19 @@ export class GuanglvEngine {
 
     this.styleUnifier = new StyleUnifier();
     this.styleUnifier.attachRenderer(this.renderer);
+    this.styleUnifier.attachCamera(this.camera);
+
+    this.renderPipeline = new RenderPipeline(
+      this.renderer,
+      Math.max(1, this.container.clientWidth),
+      Math.max(1, this.container.clientHeight)
+    );
+    const tier = this.renderPipeline.getQualityTier();
+    this.styleUnifier.setCsmQuality(tier === 'low' ? 2 : 3, tier === 'low' ? 1024 : 2048);
+    this.styleUnifier.setExposureHandler((exp, bloom) => {
+      this.renderPipeline.setExposureBias(exp);
+      this.renderPipeline.setBloomStrength(bloom);
+    });
     this.assetKit = new AssetKit();
     this.audio = new AudioManager();
     this.input = new InputManager();
@@ -245,6 +264,7 @@ export class GuanglvEngine {
       physics.dispose();
       return;
     }
+    enhanceMountedWorld(scene, this.styleUnifier, mod.meta.id);
 
     if (mod.getPortals) {
       for (const p of mod.getPortals()) {
@@ -471,6 +491,23 @@ export class GuanglvEngine {
     }
   }
 
+  public setVisualQuality(tier: VisualQualityTier): void {
+    this.renderPipeline.setQualityTier(tier);
+    this.styleUnifier.setCsmQuality(tier === 'low' ? 2 : 3, tier === 'low' ? 1024 : 2048);
+  }
+
+  /**
+   * Synchronously updates CSM frustums for the current camera pose/projection and renders
+   * the active world through the full N8AO + Selective Bloom + SMAA + AgX postprocessing pipeline.
+   */
+  public renderActiveWorld(dt = 0.016): void {
+    if (this.disposed || !this.worldScene) return;
+    this.camera.updateMatrixWorld(true);
+    this.styleUnifier.syncCameraProjection();
+    this.styleUnifier.updateFrame(dt);
+    this.renderPipeline.render(this.worldScene, this.camera, dt);
+  }
+
   /**
    * Synchronously render the active scene and capture a guaranteed non-blank PNG Data URL
    * for Postcard Photo Mode (without preserveDrawingBuffer overhead).
@@ -480,7 +517,7 @@ export class GuanglvEngine {
     if (this.transitions.isInTunnel()) {
       this.renderer.render(this.transitions.highwayTunnelDriver.scene, this.camera);
     } else if (this.worldScene) {
-      this.renderer.render(this.worldScene, this.camera);
+      this.renderActiveWorld(0);
     } else {
       return null;
     }
@@ -718,6 +755,7 @@ export class GuanglvEngine {
     );
 
     await nextModule.mount(nextCtx);
+    enhanceMountedWorld(nextScene, this.styleUnifier, nextModule.meta.id);
     if (nextModule.getPortals) {
       for (const p of nextModule.getPortals()) {
         if (!nextPortals.some((existing) => existing.id === p.id)) {
@@ -1073,7 +1111,8 @@ export class GuanglvEngine {
       if (this.colliderDebugEnabled) {
         this.refreshColliderDebugMesh();
       }
-      this.renderer.render(this.worldScene, this.camera);
+      this.styleUnifier.updateFrame(dt);
+      this.renderPipeline.render(this.worldScene, this.camera, dt);
     }
 
     // Throttle multiplayer local pose broadcast (~12Hz)
@@ -1181,6 +1220,8 @@ export class GuanglvEngine {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
+    this.renderPipeline.setSize(width, height);
+    this.styleUnifier.syncCameraProjection();
   };
 
   public dispose(): void {
@@ -1200,6 +1241,7 @@ export class GuanglvEngine {
     this.transitions.dispose();
     this.player.dispose();
     this.defaultVehicle.dispose();
+    this.renderPipeline.dispose();
     this.styleUnifier.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {
