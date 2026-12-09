@@ -1,0 +1,18 @@
+{
+  "name": "online-guanglv",
+  "version": "0.1.0",
+  "private": true,
+  "description": "《网上广旅》Web 3D 开放世界平台 Monorepo",
+  "packageManager": "pnpm@10.33.2",
+  "scripts": {
+    "dev": "pnpm --filter @guanglv/web-client dev",
+    "dev:world": "pnpm --filter @guanglv/web-client dev --",
+    "build": "pnpm --filter @guanglv/web-client build",
+    "preview": "pnpm --filter @guanglv/web-client preview",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "clean": "pnpm -r --if-present clean"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2"
+  }
+}

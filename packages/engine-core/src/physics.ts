@@ -1,0 +1,169 @@
+import RAPIER from '@dimforge/rapier3d-compat';
+import type { Vec3Tuple } from '@guanglv/shared-protocol';
+
+export interface TriggerZone {
+  id: string;
+  position: Vec3Tuple;
+  halfExtents: Vec3Tuple;
+  yaw: number;
+  metadata?: Record<string, unknown>;
+}
+
+let rapierInitPromise: Promise<void> | null = null;
+
+/**
+ * Isolated Rapier3D physics world instance.
+ * Every World gets its own PhysicsWorld so switching worlds guarantees 100% clean memory teardown.
+ */
+export class PhysicsWorld {
+  private world: RAPIER.World | null = null;
+  private readonly triggers = new Map<string, TriggerZone>();
+  private accumulator = 0;
+  private readonly fixedStep = 1 / 60;
+  private disposed = false;
+
+  public static ensureInitialized(): Promise<void> {
+    if (!rapierInitPromise) {
+      rapierInitPromise = RAPIER.init();
+    }
+    return rapierInitPromise;
+  }
+
+  public static async create(gravity: Vec3Tuple = [0, -24, 0]): Promise<PhysicsWorld> {
+    await PhysicsWorld.ensureInitialized();
+    const instance = new PhysicsWorld();
+    instance.world = new RAPIER.World({
+      x: gravity[0],
+      y: gravity[1],
+      z: gravity[2],
+    });
+    return instance;
+  }
+
+  private get raw(): RAPIER.World {
+    if (!this.world || this.disposed) {
+      throw new Error('PhysicsWorld has been disposed or is not initialized.');
+    }
+    return this.world;
+  }
+
+  public addStaticBox(
+    position: Vec3Tuple,
+    halfExtents: Vec3Tuple,
+    yaw = 0
+  ): RAPIER.Collider {
+    const rbDesc = RAPIER.RigidBodyDesc.fixed()
+      .setTranslation(position[0], position[1], position[2])
+      .setRotation(this.yawToQuat(yaw));
+    const body = this.raw.createRigidBody(rbDesc);
+    const colDesc = RAPIER.ColliderDesc.cuboid(
+      halfExtents[0],
+      halfExtents[1],
+      halfExtents[2]
+    ).setFriction(0.6);
+    return this.raw.createCollider(colDesc, body);
+  }
+
+  public addStaticCylinder(
+    position: Vec3Tuple,
+    halfHeight: number,
+    radius: number
+  ): RAPIER.Collider {
+    const rbDesc = RAPIER.RigidBodyDesc.fixed().setTranslation(
+      position[0],
+      position[1],
+      position[2]
+    );
+    const body = this.raw.createRigidBody(rbDesc);
+    const colDesc = RAPIER.ColliderDesc.cylinder(halfHeight, radius).setFriction(0.5);
+    return this.raw.createCollider(colDesc, body);
+  }
+
+  public createVehicleBody(
+    position: Vec3Tuple,
+    yaw: number,
+    halfExtents: Vec3Tuple = [1.05, 0.55, 2.15]
+  ): RAPIER.RigidBody {
+    const rbDesc = RAPIER.RigidBodyDesc.dynamic()
+      .setTranslation(position[0], position[1], position[2])
+      .setRotation(this.yawToQuat(yaw))
+      .setLinearDamping(0.35)
+      .setAngularDamping(6.0)
+      .enabledRotations(false, true, false)
+      .setCcdEnabled(true);
+
+    const body = this.raw.createRigidBody(rbDesc);
+    const colDesc = RAPIER.ColliderDesc.cuboid(
+      halfExtents[0],
+      halfExtents[1],
+      halfExtents[2]
+    )
+      .setFriction(0.05)
+      .setRestitution(0.05)
+      .setDensity(1.5);
+
+    this.raw.createCollider(colDesc, body);
+    return body;
+  }
+
+  public addTriggerZone(zone: TriggerZone): void {
+    this.triggers.set(zone.id, zone);
+  }
+
+  public removeTriggerZone(id: string): void {
+    this.triggers.delete(id);
+  }
+
+  /**
+   * Oriented bounding-box containment check for reliable portal / event triggering.
+   */
+  public queryTriggersAt(point: Vec3Tuple): TriggerZone[] {
+    const hits: TriggerZone[] = [];
+    for (const zone of this.triggers.values()) {
+      const dx = point[0] - zone.position[0];
+      const dy = point[1] - zone.position[1];
+      const dz = point[2] - zone.position[2];
+
+      const cos = Math.cos(-zone.yaw);
+      const sin = Math.sin(-zone.yaw);
+      const localX = dx * cos - dz * sin;
+      const localZ = dx * sin + dz * cos;
+
+      if (
+        Math.abs(localX) <= zone.halfExtents[0] &&
+        Math.abs(dy) <= zone.halfExtents[1] &&
+        Math.abs(localZ) <= zone.halfExtents[2]
+      ) {
+        hits.push(zone);
+      }
+    }
+    return hits;
+  }
+
+  public step(dt: number): void {
+    if (this.disposed || !this.world) return;
+    const clampedDt = Math.min(dt, 0.05);
+    this.accumulator += clampedDt;
+    let maxSubsteps = 4;
+    while (this.accumulator >= this.fixedStep && maxSubsteps > 0) {
+      this.world.step();
+      this.accumulator -= this.fixedStep;
+      maxSubsteps--;
+    }
+  }
+
+  public dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.triggers.clear();
+    if (this.world) {
+      this.world.free();
+      this.world = null;
+    }
+  }
+
+  private yawToQuat(yaw: number): RAPIER.Quaternion {
+    const half = yaw * 0.5;
+    return { x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) };
+  }
+}

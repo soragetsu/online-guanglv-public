@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "paths": {
+      "@guanglv/shared-protocol": ["../../packages/shared-protocol/src/index.ts"],
+      "@guanglv/engine-core": ["../../packages/engine-core/src/index.ts"],
+      "@guanglv/ui-hud": ["../../packages/ui-hud/src/index.ts"],
+      "@worlds/registry": ["../../worlds/registry.ts"]
+    }
+  },
+  "include": ["src", "../../worlds/registry.ts"]
+}
