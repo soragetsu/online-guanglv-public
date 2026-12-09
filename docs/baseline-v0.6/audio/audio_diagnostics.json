@@ -1,0 +1,72 @@
+[
+  {
+    "kind": "escooter",
+    "sampleRate": 48000,
+    "durationSec": 6.14,
+    "wavFile": "audio/baseline_escooter_engine.wav",
+    "lufs": {
+      "integratedLufs": -28.79,
+      "rmsDbfs": -28.29,
+      "peakDbfs": -19.69
+    },
+    "dominantFreqHz": 632.8,
+    "spectralCentroidHz": 611.5,
+    "spectralFlatness": 0.00011
+  },
+  {
+    "kind": "convertible",
+    "sampleRate": 48000,
+    "durationSec": 6.23,
+    "wavFile": "audio/baseline_convertible_engine.wav",
+    "lufs": {
+      "integratedLufs": -29.16,
+      "rmsDbfs": -28.16,
+      "peakDbfs": -19.05
+    },
+    "dominantFreqHz": 140.6,
+    "spectralCentroidHz": 331.2,
+    "spectralFlatness": 5e-05
+  },
+  {
+    "kind": "suv",
+    "sampleRate": 48000,
+    "durationSec": 6.19,
+    "wavFile": "audio/baseline_suv_engine.wav",
+    "lufs": {
+      "integratedLufs": -29.77,
+      "rmsDbfs": -28.43,
+      "peakDbfs": -18.8
+    },
+    "dominantFreqHz": 93.8,
+    "spectralCentroidHz": 264.1,
+    "spectralFlatness": 0.00017
+  },
+  {
+    "kind": "taxi",
+    "sampleRate": 48000,
+    "durationSec": 6.19,
+    "wavFile": "audio/baseline_taxi_engine.wav",
+    "lufs": {
+      "integratedLufs": -29.91,
+      "rmsDbfs": -28.54,
+      "peakDbfs": -18.82
+    },
+    "dominantFreqHz": 93.8,
+    "spectralCentroidHz": 260.3,
+    "spectralFlatness": 0.00013
+  },
+  {
+    "kind": "bus",
+    "sampleRate": 48000,
+    "durationSec": 6.19,
+    "wavFile": "audio/baseline_bus_engine.wav",
+    "lufs": {
+      "integratedLufs": -30.77,
+      "rmsDbfs": -29.31,
+      "peakDbfs": -20.08
+    },
+    "dominantFreqHz": 93.8,
+    "spectralCentroidHz": 248.0,
+    "spectralFlatness": 0.00022
+  }
+]

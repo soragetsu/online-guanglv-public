@@ -1,0 +1,67 @@
+[
+  {
+    "kind": "escooter",
+    "displayName": "南宁灵魂小电驴 · 青绿款",
+    "peakAsphaltKmh": 55.8,
+    "time0To60Sec": null,
+    "brakeDistFromPeakM": 2.27,
+    "brakeTimeSec": 0.333,
+    "turnRadiusM": 5.62,
+    "peakGrassKmh": 55.8,
+    "grassSpeedRetentionPct": 100,
+    "maxChassisPitchDeg": 2.19,
+    "maxChassisRollDeg": 10.31
+  },
+  {
+    "kind": "convertible",
+    "displayName": "广旅敞篷观光跑车",
+    "peakAsphaltKmh": 122.4,
+    "time0To60Sec": 0.867,
+    "brakeDistFromPeakM": 10.42,
+    "brakeTimeSec": 0.667,
+    "turnRadiusM": 14.55,
+    "peakGrassKmh": 122.4,
+    "grassSpeedRetentionPct": 100,
+    "maxChassisPitchDeg": 2.29,
+    "maxChassisRollDeg": 4.3
+  },
+  {
+    "kind": "suv",
+    "displayName": "广旅越野 SUV",
+    "peakAsphaltKmh": 104.4,
+    "time0To60Sec": 1.167,
+    "brakeDistFromPeakM": 7.71,
+    "brakeTimeSec": 0.583,
+    "turnRadiusM": 11.28,
+    "peakGrassKmh": 104.4,
+    "grassSpeedRetentionPct": 100,
+    "maxChassisPitchDeg": 2.29,
+    "maxChassisRollDeg": 4.3
+  },
+  {
+    "kind": "taxi",
+    "displayName": "南宁街头出租车",
+    "peakAsphaltKmh": 100.8,
+    "time0To60Sec": 1.267,
+    "brakeDistFromPeakM": 7.21,
+    "brakeTimeSec": 0.567,
+    "turnRadiusM": 9.82,
+    "peakGrassKmh": 100.8,
+    "grassSpeedRetentionPct": 100,
+    "maxChassisPitchDeg": 2.28,
+    "maxChassisRollDeg": 4.3
+  },
+  {
+    "kind": "bus",
+    "displayName": "广旅文旅接驳车",
+    "peakAsphaltKmh": 86.4,
+    "time0To60Sec": 2.067,
+    "brakeDistFromPeakM": 5.36,
+    "brakeTimeSec": 0.483,
+    "turnRadiusM": 7.84,
+    "peakGrassKmh": 82.85,
+    "grassSpeedRetentionPct": 95.9,
+    "maxChassisPitchDeg": 2.27,
+    "maxChassisRollDeg": 3.99
+  }
+]
