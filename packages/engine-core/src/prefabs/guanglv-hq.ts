@@ -4,6 +4,7 @@ import { GeometryBatcher } from '../batching';
 import { GUANGLV_PALETTE } from '../palette';
 import type { PhysicsWorld } from '../physics';
 import { createGranitePlazaTexture, createWaterRippleTexture } from '../procedural-textures';
+import type { SpatialRegistry } from '../spatial-registry';
 import type { StyleUnifier } from '../style-unifier';
 
 function createGuanglvGlassFacadeTexture(): THREE.CanvasTexture {
@@ -536,7 +537,8 @@ export interface GuanglvHQBuildResult {
 export function createGuanglvHQComplex(
   styleUnifier: StyleUnifier,
   physics: PhysicsWorld,
-  origin: [number, number, number] = [0, 0, -44]
+  origin: [number, number, number] = [0, 0, -44],
+  spatial?: SpatialRegistry
 ): GuanglvHQBuildResult {
   const group = new THREE.Group();
   group.name = 'guanglv-hq-complex';
@@ -667,9 +669,17 @@ export function createGuanglvHQComplex(
   );
   canopyGeo.dispose();
 
-  // Slender architectural support columns flanking the canopy
+  // Slender architectural support columns flanking the canopy (visual + matching collider!)
   for (const cx of [-9.2, -4.4, 4.4, 9.2]) {
     batcher.addCylinder(0.26, 0.3, 6.4, 8, silverMetalMat, [cx, 3.5, 10.6], { castShadow: true });
+    physics.addStaticCylinder([ox + cx, oy + 3.5, oz + 10.6], 3.2, 0.34);
+    spatial?.registerBox(
+      `hq-canopy-col-${cx}`,
+      'qilou-column',
+      [ox + cx, oy + 3.5, oz + 10.6],
+      [0.68, 6.4, 0.68],
+      { hasCollider: true, hardBlocker: true }
+    );
   }
 
   // Refined prominent lower building crest above canopy (crisp & immediately readable from plaza!)
@@ -773,10 +783,10 @@ export function createGuanglvHQComplex(
   physics.addStaticBox([ox, oy + 0.12, oz + 18], [43, 0.12, 12]);
   physics.addStaticBox([ox, oy + 0.34, oz + 13.5], [29, 0.11, 7]);
   physics.addStaticBox([ox, oy + 0.56, oz + 10.5], [18, 0.11, 4.5]);
-  // Smooth flush riser ramps bridging plaza(0.16)->tier1(0.24)->tier2(0.45)->tier3(0.67)
-  physics.addStaticBox([ox, oy + 0.155, oz + 30.45], [43, 0.04, 0.55], 0, 0.09);
-  physics.addStaticBox([ox, oy + 0.305, oz + 21.05], [29, 0.04, 0.6], 0, 0.19);
-  physics.addStaticBox([ox, oy + 0.52, oz + 15.55], [18, 0.04, 0.6], 0, 0.20);
+  // Smooth gentle riser ramps (<= 5 deg, zero vertical lip!) bridging plaza(0.16)->tier1(0.24)->tier2(0.45)->tier3(0.67)
+  physics.addStaticBox([ox, oy + 0.165, oz + 30.9], [43, 0.04, 1.15], 0, 0.05);
+  physics.addStaticBox([ox, oy + 0.315, oz + 21.3], [29, 0.04, 1.1], 0, 0.11);
+  physics.addStaticBox([ox, oy + 0.53, oz + 15.8], [18, 0.04, 1.1], 0, 0.11);
 
   // Mirror reflecting cascade basin right in front of the lobby curtain wall (natural soft-denial!)
   batcher.addBox(20.6, 0.52, 5.2, planterStoneMat, [0, 0.72, 14.5], { castShadow: true });
@@ -815,6 +825,14 @@ export function createGuanglvHQComplex(
       const fz = 21.5 + i * 1.4;
       batcher.addCylinder(0.45, 0.55, 0.65, 8, planterStoneMat, [fx, 0.45, fz]);
       batcher.addCylinder(0.08, 0.12, 10.5, 6, silverMetalMat, [fx, 5.8, fz]);
+      physics.addStaticCylinder([ox + fx, oy + 2.5, oz + fz], 2.5, 0.52);
+      spatial?.registerBox(
+        `hq-flagpole-${side}-${i}`,
+        'flagpole',
+        [ox + fx, oy + 2.5, oz + fz],
+        [1.04, 5.0, 1.04],
+        { hasCollider: true, hardBlocker: true }
+      );
       flagAnchors.push({ fx, fy: 10.1, fz, phase: flagIdx * 0.95 });
       fDummy.position.set(fx, 10.1, fz);
       fDummy.rotation.set(0, 0, 0);
@@ -841,10 +859,18 @@ export function createGuanglvHQComplex(
     flagInst.instanceMatrix.needsUpdate = true;
   };
 
-  // Sculpted Architectural Planter Boxes + Lush Layered Shrubbery (batched!)
+  // Sculpted Architectural Planter Boxes + Lush Layered Shrubbery (visual + matching colliders!)
   const bushGeo = new THREE.DodecahedronGeometry(1.05, 1);
   for (const px of [-28, -20, -13, 13, 20, 28]) {
     batcher.addBox(5.2, 0.72, 2.2, planterStoneMat, [px, 0.48, 25.5], { castShadow: true });
+    physics.addStaticBox([ox + px, oy + 0.85, oz + 25.5], [2.65, 0.85, 1.15]);
+    spatial?.registerBox(
+      `hq-planter-${px}`,
+      'planter',
+      [ox + px, oy + 0.85, oz + 25.5],
+      [5.3, 1.7, 2.3],
+      { hasCollider: true, hardBlocker: true }
+    );
     for (const dx of [-1.5, 0, 1.5]) {
       batcher.add(
         bushGeo,
@@ -911,11 +937,22 @@ export function createGuanglvHQComplex(
   const scCos = Math.cos(screenYaw);
   const scSin = Math.sin(screenYaw);
   for (const lx of [-7.2, 7.2]) {
+    const legLocalX = 30 + lx * scCos;
+    const legLocalZ = 28 - lx * scSin;
     batcher.addCylinder(0.42, 0.52, 7.5, 8, darkMetalMat, [
-      30 + lx * scCos,
+      legLocalX,
       3.75,
-      28 - lx * scSin,
+      legLocalZ,
     ]);
+    // Exact per-leg collider ONLY — leaves 14.4m wide x 5.1m tall drive-through archway 100% open!
+    physics.addStaticCylinder([ox + legLocalX, oy + 3.75, oz + legLocalZ], 3.75, 0.54);
+    spatial?.registerBox(
+      `hq-led-leg-${lx}`,
+      'led-leg',
+      [ox + legLocalX, oy + 3.75, oz + legLocalZ],
+      [1.08, 7.5, 1.08],
+      { hasCollider: true, hardBlocker: true }
+    );
   }
   batcher.addBox(17.4, 10.2, 0.75, darkMetalMat, [30, 10.2, 28], {
     castShadow: true,
@@ -960,7 +997,15 @@ export function createGuanglvHQComplex(
   screenGroup.add(screenFace);
 
   group.add(screenGroup);
-  physics.addStaticBox([ox + 30, oy + 4, oz + 28], [8.5, 4, 1.4], -Math.PI * 0.22);
+  // Overhead collider ONLY for the elevated LED screen box (y = 5.1m..15.3m) — ZERO ground air-wall!
+  physics.addStaticBox([ox + 30, oy + 10.2, oz + 28], [8.7, 5.1, 0.45], -Math.PI * 0.22);
+  spatial?.registerBox(
+    'hq-led-overhead-cabinet',
+    'led-screen',
+    [ox + 30, oy + 10.2, oz + 28],
+    [17.4, 10.2, 1.4],
+    { hasCollider: true, hardBlocker: true }
+  );
 
   // Flush all batched HQ architectural trims, steps, planters, flags, canopy & totem frame!
   group.add(batcher.flush('hq-architectural-batched'));

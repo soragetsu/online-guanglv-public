@@ -1,6 +1,7 @@
 export * from './palette';
 export * from './procedural-textures';
 export * from './batching';
+export * from './spatial-registry';
 export * from './audio-manager';
 export * from './style-unifier';
 export * from './asset-kit';
