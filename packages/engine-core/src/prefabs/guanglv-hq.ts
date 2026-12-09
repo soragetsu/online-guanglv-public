@@ -665,17 +665,10 @@ export function createGuanglvHQComplex(
     clearcoat: 0.92,
     clearcoatRoughness: 0.08,
     envMapIntensity: 1.95,
-    emissive: new THREE.Color(0x2d5e6d),
-    emissiveIntensity: 0.2,
+    emissive: new THREE.Color(0x16323c),
+    emissiveIntensity: 0.08,
   });
-  patchStylizedPbrMaterial(towerMat, { hueShiftStrength: 0.16, heightFog: true });
-  styleUnifier.registerWarmMaterial({
-    material: towerMat,
-    dayColor: 0x204a57,
-    sunsetColor: 0x99521f,
-    dayIntensity: 0.14,
-    sunsetIntensity: 0.28,
-  });
+  patchStylizedPbrMaterial(towerMat, { hueShiftStrength: 0.14, heightFog: true });
 
   const mainTower = new THREE.Mesh(towerGeo, towerMat);
   mainTower.castShadow = true;
@@ -716,23 +709,20 @@ export function createGuanglvHQComplex(
 
   // ===========================================================================
   // 3. Soft-Denial Closed Reflective Ground Lobby Curtain Wall + Cantilever Canopy
-  //    (NO misleading glowing white doorway!)
+  //    (Physically shaded smoked glass — reflects real HDRI sky/sun without fake orange tint!)
   // ===========================================================================
-  const closedLobbyMat = new THREE.MeshStandardMaterial({
-    map: createClosedLobbyCurtainTexture(),
-    roughness: 0.1,
+  const lobbyCurtainTex = createClosedLobbyCurtainTexture();
+  const closedLobbyMat = new THREE.MeshPhysicalMaterial({
+    map: lobbyCurtainTex,
+    roughness: 0.12,
     metalness: 0.56,
-    envMapIntensity: 1.7,
-    emissive: new THREE.Color(0x0f2d36),
-    emissiveIntensity: 0.22,
+    clearcoat: 0.88,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 1.65,
+    emissive: new THREE.Color(0x0b1f26),
+    emissiveIntensity: 0.1,
   });
-  styleUnifier.registerWarmMaterial({
-    material: closedLobbyMat,
-    dayColor: 0x0f2d36,
-    sunsetColor: 0xf59e0b,
-    dayIntensity: 0.2,
-    sunsetIntensity: 0.48,
-  });
+  patchStylizedPbrMaterial(closedLobbyMat, { hueShiftStrength: 0.14, heightFog: true });
   const lobbyCurtain = new THREE.Mesh(
     new THREE.CylinderGeometry(15.45, 15.45, 7.6, 28, 1, true, -Math.PI * 0.34, Math.PI * 0.68),
     closedLobbyMat
@@ -780,23 +770,20 @@ export function createGuanglvHQComplex(
 
   // ===========================================================================
   // 4. Right Glass Podium Wing & Left Architectural Official Brand-Wall Pavilion
-  //    (Batched by shared material to minimize Draw Calls!)
+  //    (Dedicated uniform smoked-teal architectural curtain wall — NO skyscraper gradient split
+  //     and NO artificial orange tint across Day/Golden/Sunset!)
   // ===========================================================================
-  const podiumGlassMat = new THREE.MeshStandardMaterial({
-    map: glassTex,
-    roughness: 0.15,
-    metalness: 0.45,
-    envMapIntensity: 1.55,
-    emissive: new THREE.Color(0x285461),
-    emissiveIntensity: 0.18,
+  const podiumGlassMat = new THREE.MeshPhysicalMaterial({
+    map: lobbyCurtainTex,
+    roughness: 0.14,
+    metalness: 0.52,
+    clearcoat: 0.86,
+    clearcoatRoughness: 0.1,
+    envMapIntensity: 1.6,
+    emissive: new THREE.Color(0x0d242c),
+    emissiveIntensity: 0.08,
   });
-  styleUnifier.registerWarmMaterial({
-    material: podiumGlassMat,
-    dayColor: 0x26515e,
-    sunsetColor: 0xf59e0b,
-    dayIntensity: 0.18,
-    sunsetIntensity: 0.44,
-  });
+  patchStylizedPbrMaterial(podiumGlassMat, { hueShiftStrength: 0.14, heightFog: true });
   batcher.addBox(22, 13.0, 15.5, podiumGlassMat, [23, 6.5, 1.5], { castShadow: true });
   batcher.addBox(22.6, 1.1, 16.1, silverMetalMat, [23, 13.2, 1.5], { castShadow: true });
   batcher.addBox(22.6, 0.55, 16.0, darkMetalMat, [23, 6.6, 1.5]);
@@ -841,16 +828,10 @@ export function createGuanglvHQComplex(
     roughness: 0.36,
     metalness: 0.32,
     envMapIntensity: 1.05,
-    emissive: new THREE.Color(0x334155),
-    emissiveIntensity: 0.12,
+    emissive: new THREE.Color(0x1e293b),
+    emissiveIntensity: 0.06,
   });
-  styleUnifier.registerWarmMaterial({
-    material: sideTowerMat,
-    dayColor: 0x334155,
-    sunsetColor: 0x925422,
-    dayIntensity: 0.1,
-    sunsetIntensity: 0.22,
-  });
+  patchStylizedPbrMaterial(sideTowerMat, { hueShiftStrength: 0.16, heightFog: true });
 
   batcher.addBox(18, 44, 18, sideTowerMat, [-48, 22, -6], { castShadow: true });
   physics.addStaticBox([ox - 48, oy + 22, oz - 6], [9, 22, 9]);

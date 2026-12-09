@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-12-10 02:13:03",
+  "capturedAt": "2026-12-10 02:20:51",
   "targetUrl": "http://127.0.0.1:5201/?skipOnboarding=1",
   "sceneDiagnostics": {
     "gpuRenderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)",
@@ -26,14 +26,14 @@
     "shadowReceivers": 149,
     "materialMeshCounts": {
       "ShaderMaterial": 2,
-      "MeshStandardMaterial": 155,
-      "MeshPhysicalMaterial": 9,
+      "MeshStandardMaterial": 153,
+      "MeshPhysicalMaterial": 11,
       "MeshBasicMaterial": 50
     },
     "materialTriangleCounts": {
       "ShaderMaterial": 4400,
-      "MeshStandardMaterial": 281034,
-      "MeshPhysicalMaterial": 7128,
+      "MeshStandardMaterial": 280954,
+      "MeshPhysicalMaterial": 7208,
       "MeshBasicMaterial": 618
     },
     "shadowLights": [
@@ -113,15 +113,15 @@
       "textures": 108,
       "nearCascadeCmPerTexel": 2.19,
       "luma": {
-        "meanLuma": 151.33,
-        "stdLuma": 43.34,
-        "p05Luma": 64.47,
-        "p50Luma": 153.26,
-        "p95Luma": 215.23,
-        "dynamicRangeP95MinusP05": 150.76,
-        "darkPixelRatio": 0.0176,
-        "midPixelRatio": 0.9075,
-        "brightPixelRatio": 0.0748
+        "meanLuma": 149.81,
+        "stdLuma": 45.07,
+        "p05Luma": 57.65,
+        "p50Luma": 152.33,
+        "p95Luma": 215.02,
+        "dynamicRangeP95MinusP05": 157.37,
+        "darkPixelRatio": 0.0226,
+        "midPixelRatio": 0.9031,
+        "brightPixelRatio": 0.0743
       }
     },
     {
@@ -140,7 +140,7 @@
         "stdLuma": 58.22,
         "p05Luma": 52.07,
         "p50Luma": 149.89,
-        "p95Luma": 224.27,
+        "p95Luma": 224.25,
         "dynamicRangeP95MinusP05": 172.19,
         "darkPixelRatio": 0.0281,
         "midPixelRatio": 0.8067,
@@ -156,18 +156,18 @@
       "drawCalls": 42,
       "triangles": 165978,
       "geometries": 199,
-      "textures": 126,
+      "textures": 125,
       "nearCascadeCmPerTexel": 2.38,
       "luma": {
         "meanLuma": 139.44,
-        "stdLuma": 43.61,
-        "p05Luma": 81.37,
-        "p50Luma": 132.07,
+        "stdLuma": 43.62,
+        "p05Luma": 81.36,
+        "p50Luma": 132.06,
         "p95Luma": 210.54,
-        "dynamicRangeP95MinusP05": 129.17,
+        "dynamicRangeP95MinusP05": 129.18,
         "darkPixelRatio": 0.0076,
-        "midPixelRatio": 0.9408,
-        "brightPixelRatio": 0.0516
+        "midPixelRatio": 0.9409,
+        "brightPixelRatio": 0.0515
       }
     },
     {
@@ -179,18 +179,18 @@
       "drawCalls": 35,
       "triangles": 164976,
       "geometries": 201,
-      "textures": 127,
+      "textures": 126,
       "nearCascadeCmPerTexel": 2.38,
       "luma": {
-        "meanLuma": 144.64,
+        "meanLuma": 144.65,
         "stdLuma": 48.74,
         "p05Luma": 62.33,
-        "p50Luma": 132.14,
+        "p50Luma": 132.17,
         "p95Luma": 217.3,
         "dynamicRangeP95MinusP05": 154.97,
         "darkPixelRatio": 0.0034,
-        "midPixelRatio": 0.8803,
-        "brightPixelRatio": 0.1163
+        "midPixelRatio": 0.8802,
+        "brightPixelRatio": 0.1164
       }
     },
     {
@@ -202,18 +202,18 @@
       "drawCalls": 100,
       "triangles": 246072,
       "geometries": 203,
-      "textures": 128,
+      "textures": 127,
       "nearCascadeCmPerTexel": 2.38,
       "luma": {
-        "meanLuma": 152.07,
-        "stdLuma": 42.12,
-        "p05Luma": 90.45,
-        "p50Luma": 148.19,
-        "p95Luma": 216.0,
-        "dynamicRangeP95MinusP05": 125.54,
-        "darkPixelRatio": 0.0055,
-        "midPixelRatio": 0.904,
-        "brightPixelRatio": 0.0905
+        "meanLuma": 151.36,
+        "stdLuma": 42.78,
+        "p05Luma": 87.79,
+        "p50Luma": 147.37,
+        "p95Luma": 215.95,
+        "dynamicRangeP95MinusP05": 128.16,
+        "darkPixelRatio": 0.0082,
+        "midPixelRatio": 0.9018,
+        "brightPixelRatio": 0.09
       }
     },
     {
@@ -225,18 +225,18 @@
       "drawCalls": 121,
       "triangles": 269554,
       "geometries": 204,
-      "textures": 130,
+      "textures": 129,
       "nearCascadeCmPerTexel": 2.09,
       "luma": {
-        "meanLuma": 141.06,
-        "stdLuma": 44.46,
-        "p05Luma": 56.56,
-        "p50Luma": 142.1,
-        "p95Luma": 213.8,
-        "dynamicRangeP95MinusP05": 157.25,
-        "darkPixelRatio": 0.029,
-        "midPixelRatio": 0.9098,
-        "brightPixelRatio": 0.0612
+        "meanLuma": 139.27,
+        "stdLuma": 44.94,
+        "p05Luma": 55.28,
+        "p50Luma": 141.1,
+        "p95Luma": 212.07,
+        "dynamicRangeP95MinusP05": 156.79,
+        "darkPixelRatio": 0.0281,
+        "midPixelRatio": 0.9158,
+        "brightPixelRatio": 0.0561
       }
     }
   ],
