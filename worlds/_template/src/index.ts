@@ -56,7 +56,7 @@ class TemplateWorld implements IWorldModule<WorldRuntimeContext> {
     // Place async asset / .glb preload logic here so it runs smoothly inside the tunnel
   }
 
-  public mount(ctx: WorldRuntimeContext): void {
+  public async mount(ctx: WorldRuntimeContext): Promise<void> {
     const { scene, physics, styleUnifier } = ctx;
     this.portals = [];
     this.elapsed = 0;
@@ -280,6 +280,24 @@ class TemplateWorld implements IWorldModule<WorldRuntimeContext> {
       treePositions.push([x, 0, z]);
     }
     scene.add(createInstancedTrees(styleUnifier, treePositions, 303));
+
+    // Park 2 local vehicles on the east test-drive pad so players who arrive or walk can switch freely!
+    await Promise.all([
+      ctx.spawnVehicle({
+        id: 'tpl-escooter-1',
+        kind: 'escooter',
+        name: '景区共享小电驴',
+        position: [44, 0.16, 10],
+        yaw: -Math.PI * 0.35,
+      }),
+      ctx.spawnVehicle({
+        id: 'tpl-convertible-1',
+        kind: 'convertible',
+        name: '样板世界观光跑车',
+        position: [44, 0.16, -4],
+        yaw: -Math.PI * 0.2,
+      }),
+    ]);
   }
 
   public update(dt: number): void {

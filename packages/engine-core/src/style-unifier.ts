@@ -29,6 +29,7 @@ export interface AtmosphereOptions {
   sunPosition?: [number, number, number];
   sunIntensity?: number;
   hemiIntensity?: number;
+  shadowBounds?: number;
 }
 
 const SHARED_MATERIAL_TAG = '__guanglvSharedMat';
@@ -175,7 +176,7 @@ export class StyleUnifier {
         }
       }
 
-      if (addOutline) {
+      if (addOutline && !(obj instanceof THREE.SkinnedMesh)) {
         meshesToOutline.push(obj);
       }
     });
@@ -226,8 +227,8 @@ export class StyleUnifier {
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.near = 10;
-    sun.shadow.camera.far = 420;
-    const shadowBounds = 160;
+    sun.shadow.camera.far = Math.max(420, (options.shadowBounds ?? 160) * 3.2);
+    const shadowBounds = options.shadowBounds ?? 160;
     sun.shadow.camera.left = -shadowBounds;
     sun.shadow.camera.right = shadowBounds;
     sun.shadow.camera.top = shadowBounds;

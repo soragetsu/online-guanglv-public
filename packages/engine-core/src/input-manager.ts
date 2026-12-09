@@ -11,6 +11,8 @@ export interface AutopilotOverride {
 
 /**
  * Unified PC (Keyboard + Mouse Orbit) & Mobile (Virtual Joystick + Touch Buttons) Input Manager.
+ * Supports both on-foot character exploration (WASD + Shift sprint + Space jump + F/E enter vehicle)
+ * and GTA-style vehicle driving (WASD + Shift boost + Space brake + H horn + F/E exit vehicle).
  */
 export class InputManager {
   private readonly keys = new Set<string>();
@@ -26,6 +28,9 @@ export class InputManager {
   };
 
   private autopilot: AutopilotOverride | null = null;
+  private pendingInteract = false;
+  private pendingJump = false;
+  private pendingCameraReset = false;
   private cameraYawOffset = 0;
   private cameraPitchOffset = 0;
   private isPointerDragging = false;
@@ -66,7 +71,6 @@ export class InputManager {
   }
 
   public setTouchStick(x: number, y: number): void {
-    // x: -1 left .. +1 right; y: +1 forward .. -1 reverse
     this.touchX = Math.max(-1, Math.min(1, x));
     this.touchY = Math.max(-1, Math.min(1, y));
   }
@@ -87,9 +91,9 @@ export class InputManager {
     };
   }
 
-  public decayCameraOrbit(dt: number, driving: boolean): void {
+  public decayCameraOrbit(dt: number, activeMotion: boolean): void {
     if (this.isPointerDragging) return;
-    const rate = driving ? 3.5 : 1.2;
+    const rate = activeMotion ? 2.4 : 0.4;
     const factor = Math.exp(-rate * dt);
     this.cameraYawOffset *= factor;
     this.cameraPitchOffset *= factor;
@@ -114,9 +118,18 @@ export class InputManager {
 
     const horn = this.keys.has('KeyH') || this.touchActions.horn;
     const boost = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.touchActions.boost;
-    const handbrake = this.keys.has('Space') || this.touchActions.handbrake;
-    const cameraReset = this.keys.has('KeyR') || this.touchActions.cameraReset;
-    const interact = this.keys.has('KeyE') || this.touchActions.interact;
+    const spaceDown = this.keys.has('Space') || this.touchActions.handbrake || this.pendingJump;
+    const cameraReset = this.keys.has('KeyR') || this.touchActions.cameraReset || this.pendingCameraReset;
+    const interact =
+      this.keys.has('KeyF') ||
+      this.keys.has('KeyE') ||
+      this.touchActions.interact ||
+      this.pendingInteract;
+
+    // Consume one-shot edge latches so even 1ms taps never drop between rAF frames
+    this.pendingInteract = false;
+    this.pendingJump = false;
+    this.pendingCameraReset = false;
 
     if (this.autopilot) {
       const steerFactor = this.autopilot.allowPlayerSteerFactor ?? 0.3;
@@ -125,6 +138,7 @@ export class InputManager {
         steer: rawSteer * steerFactor,
         brake: false,
         handbrake: false,
+        jump: false,
         boost: this.autopilot.boost ?? false,
         horn: (this.autopilot.allowPlayerHorn ?? true) ? horn : false,
         cameraReset: false,
@@ -137,7 +151,8 @@ export class InputManager {
       throttle: rawThrottle,
       steer: rawSteer,
       brake: this.touchActions.brake,
-      handbrake,
+      handbrake: spaceDown,
+      jump: spaceDown,
       boost,
       horn,
       cameraReset,
@@ -152,6 +167,11 @@ export class InputManager {
       e.target instanceof HTMLTextAreaElement
     ) {
       return;
+    }
+    if (!this.keys.has(e.code)) {
+      if (e.code === 'KeyF' || e.code === 'KeyE') this.pendingInteract = true;
+      if (e.code === 'Space') this.pendingJump = true;
+      if (e.code === 'KeyR') this.pendingCameraReset = true;
     }
     this.keys.add(e.code);
     if (
@@ -191,12 +211,12 @@ export class InputManager {
     this.lastPointerX = e.clientX;
     this.lastPointerY = e.clientY;
     this.cameraYawOffset = Math.max(
-      -Math.PI * 0.85,
-      Math.min(Math.PI * 0.85, this.cameraYawOffset - dx * 0.006)
+      -Math.PI,
+      Math.min(Math.PI, this.cameraYawOffset - dx * 0.0065)
     );
     this.cameraPitchOffset = Math.max(
       -0.25,
-      Math.min(0.45, this.cameraPitchOffset + dy * 0.004)
+      Math.min(0.55, this.cameraPitchOffset + dy * 0.0045)
     );
   };
 

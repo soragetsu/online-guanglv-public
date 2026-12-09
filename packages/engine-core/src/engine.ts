@@ -1,15 +1,21 @@
 import * as THREE from 'three';
 import type {
+  ControlMode,
   EnginePerformanceStats,
   IWorldModule,
+  NearbyVehicleHint,
   NearestPortalHint,
   TransitionState,
+  Vec3Tuple,
   VehicleTelemetry,
   WorldMeta,
   WorldPortalConfig,
+  WorldVehicleSpawnConfig,
 } from '@guanglv/shared-protocol';
+import { AssetKit } from './asset-kit';
 import { InputManager, type TouchActionKey } from './input-manager';
 import { PhysicsWorld } from './physics';
+import { PlayerAvatarActor } from './player-avatar';
 import { StyleUnifier } from './style-unifier';
 import {
   IDLE_TRANSITION_STATE,
@@ -40,10 +46,11 @@ function nextAnimationFrame(): Promise<void> {
 }
 
 /**
- * GuanglvEngine:
- * Thin, modular Web 3D open-world runtime combining Three.js, StyleUnifier,
- * Rapier3D per-world isolated physics, PC+Mobile InputManager, VehicleActor,
- * and the Diegetic Highway Tunnel TransitionManager.
+ * GuanglvEngine v0.2 (GTA-style Open World Core):
+ * - Spawns players ON FOOT with a rigged CC0 character (walk / sprint / jump).
+ * - Worlds populate multiple parked drivable vehicles (Nanning E-Scooter, Sports Convertible,
+ *   Guanglv SUV, Taxi, Shuttle Bus). Approach any vehicle and press F/E (or tap button) to board/exit!
+ * - Drive ANY vehicle into a highway gantry to trigger the infinite tunnel async world swap!
  */
 export class GuanglvEngine {
   private readonly container: HTMLElement;
@@ -53,9 +60,21 @@ export class GuanglvEngine {
   public readonly renderer: THREE.WebGLRenderer;
   public readonly camera: THREE.PerspectiveCamera;
   public readonly styleUnifier: StyleUnifier;
+  public readonly assetKit: AssetKit;
   public readonly input: InputManager;
-  public readonly vehicle: VehicleActor;
+  public readonly player: PlayerAvatarActor;
+  public readonly defaultVehicle: VehicleActor;
   public readonly transitions: TransitionManager;
+
+  /** Points to whichever vehicle is currently active (or defaultVehicle for legacy callers). */
+  public get vehicle(): VehicleActor {
+    return this.activeVehicle ?? this.defaultVehicle;
+  }
+
+  private controlMode: ControlMode = 'on-foot';
+  private activeVehicle: VehicleActor | null = null;
+  private worldVehicles: VehicleActor[] = [];
+  private tunnelVehicle: VehicleActor | null = null;
 
   private worldScene: THREE.Scene | null = null;
   private worldPhysics: PhysicsWorld | null = null;
@@ -69,6 +88,7 @@ export class GuanglvEngine {
   private stagedWorld: IWorldModule<WorldRuntimeContext> | null = null;
   private stagedCtx: WorldRuntimeContext | null = null;
   private stagedPortals: WorldPortalConfig[] = [];
+  private stagedVehicles: VehicleActor[] = [];
 
   private rafId: number | null = null;
   private lastFrameTime = 0;
@@ -78,6 +98,7 @@ export class GuanglvEngine {
   private fpsAccum = 0;
   private currentFps = 60;
   private resetWasDown = false;
+  private interactWasDown = false;
   private disposed = false;
   private resizeObserver: ResizeObserver | null = null;
 
@@ -86,7 +107,6 @@ export class GuanglvEngine {
     this.registry = options.registry;
     this.callbacks = options.callbacks ?? {};
 
-    // Adaptive DPR: sharp on desktop, battery & FPS friendly on mobile WeChat browsers
     const isMobile =
       typeof window !== 'undefined' &&
       (window.innerWidth < 820 || 'ontouchstart' in window);
@@ -112,20 +132,30 @@ export class GuanglvEngine {
     this.renderer.domElement.style.touchAction = 'none';
     this.container.appendChild(this.renderer.domElement);
 
+    // Far clip 1250m supports 1000m x 1000m vibrant city + outer karst mountains cleanly
     this.camera = new THREE.PerspectiveCamera(
       58,
       Math.max(1, this.container.clientWidth) / Math.max(1, this.container.clientHeight),
       0.2,
-      750
+      1250
     );
 
     this.styleUnifier = new StyleUnifier();
+    this.assetKit = new AssetKit();
     this.input = new InputManager();
     this.input.attach(this.renderer.domElement);
-    this.vehicle = new VehicleActor(this.styleUnifier);
+
+    this.player = new PlayerAvatarActor(this.styleUnifier);
+    this.defaultVehicle = new VehicleActor(this.styleUnifier, {
+      id: 'guanglv-express-suv',
+      kind: 'suv',
+      name: '广旅高速专车 SUV',
+    });
 
     this.transitions = new TransitionManager({
-      getDriverContext: () => ({ vehicleRoot: this.vehicle.root }),
+      getDriverContext: () => ({
+        vehicleRoot: (this.tunnelVehicle ?? this.defaultVehicle).root,
+      }),
       executeWorldSwap: (fromId, toId, onProgress) =>
         this.executeAsyncWorldSwap(fromId, toId, onProgress),
       onCommitTargetWorld: (fromId, toId) => this.commitStagedWorld(fromId, toId),
@@ -140,7 +170,11 @@ export class GuanglvEngine {
   }
 
   public async start(initialWorldId: string): Promise<void> {
-    await PhysicsWorld.ensureInitialized();
+    await Promise.all([
+      PhysicsWorld.ensureInitialized(),
+      this.player.loadModel(this.assetKit),
+      this.defaultVehicle.loadModel(this.assetKit),
+    ]);
     if (this.disposed) return;
 
     const entry = this.findPlayableEntry(initialWorldId);
@@ -164,7 +198,8 @@ export class GuanglvEngine {
     }
 
     const portals: WorldPortalConfig[] = [];
-    const ctx = this.createWorldContext(scene, physics, portals);
+    const vehicles: VehicleActor[] = [];
+    const ctx = this.createWorldContext(scene, physics, portals, vehicles);
 
     await mod.mount(ctx);
     if (this.disposed) {
@@ -187,17 +222,102 @@ export class GuanglvEngine {
     this.currentWorld = mod;
     this.currentWorldCtx = ctx;
     this.activePortals = portals;
+    this.worldVehicles = vehicles;
 
+    // Start ON FOOT just like GTA / 网上南宁!
     const spawn = mod.getSpawnPoint ? mod.getSpawnPoint() : mod.meta.spawnPoint;
-    this.worldScene.add(this.vehicle.root);
-    this.vehicle.attachToPhysics(this.worldPhysics, spawn.position, spawn.yaw);
-    this.vehicle.setHeadlights(false);
+    this.controlMode = 'on-foot';
+    this.activeVehicle = null;
+    this.worldScene.add(this.player.root);
+    this.player.attachToPhysics(this.worldPhysics, spawn.position, spawn.yaw);
 
     this.callbacks.onWorldChanged?.(mod.meta);
     this.callbacks.onTransitionChange?.({ ...IDLE_TRANSITION_STATE });
 
     this.lastFrameTime = performance.now();
     this.rafId = requestAnimationFrame(this.loop);
+  }
+
+  /**
+   * Toggle enter/exit vehicle (F / E / Mobile button).
+   */
+  public toggleVehicleInteract(): boolean {
+    if (this.transitions.isBusy() || !this.worldScene || !this.worldPhysics) return false;
+
+    if (this.controlMode === 'driving' && this.activeVehicle) {
+      this.exitCurrentVehicle();
+      return true;
+    }
+
+    if (this.controlMode === 'on-foot') {
+      const nearest = this.findNearestVehicle(this.player.getPosition(), 4.6);
+      if (nearest) {
+        const target = this.worldVehicles.find((v) => v.id === nearest.vehicleId);
+        if (target) {
+          this.enterVehicle(target);
+          return true;
+        }
+      }
+    }
+
+    return false;
+  }
+
+  public enterVehicle(target: VehicleActor): void {
+    if (!this.worldScene || !this.worldPhysics) return;
+
+    const pos = target.getPosition();
+    const yaw = target.getYaw();
+
+    // Detach character from on-foot capsule physics
+    this.player.detachFromPhysics();
+    this.worldScene.remove(this.player.root);
+
+    if (target.spec.openRider) {
+      // Visually seat the avatar on open vehicles like Nanning E-Scooter!
+      this.player.root.position.set(0, 0, 0);
+      this.player.root.rotation.set(0, 0, 0);
+      target.riderMount.add(this.player.root);
+      this.player.setSeatedOnVehicle(true);
+    } else {
+      this.player.setSeatedOnVehicle(false);
+      this.player.root.visible = false;
+    }
+
+    // Activate dynamic driving physics on chosen vehicle
+    target.attachToPhysics(this.worldPhysics, pos, yaw);
+    target.snapCameraNextFrame();
+
+    this.activeVehicle = target;
+    this.controlMode = 'driving';
+    this.input.resetCameraOrbit();
+  }
+
+  public exitCurrentVehicle(): void {
+    if (!this.worldScene || !this.worldPhysics || !this.activeVehicle) return;
+
+    const veh = this.activeVehicle;
+    const exitPos = veh.getExitPosition();
+    const vehPos = veh.getPosition();
+    const vehYaw = veh.getYaw();
+
+    // Unseat character if riding open vehicle
+    if (this.player.root.parent === veh.riderMount) {
+      veh.riderMount.remove(this.player.root);
+    }
+    this.player.setSeatedOnVehicle(false);
+
+    // Park the vehicle right where you stopped it!
+    veh.parkInWorld(this.worldPhysics, vehPos, vehYaw);
+
+    // Restore on-foot character beside the driver's door
+    this.worldScene.add(this.player.root);
+    this.player.attachToPhysics(this.worldPhysics, exitPos, vehYaw);
+    this.player.snapCameraNextFrame();
+
+    this.activeVehicle = null;
+    this.controlMode = 'on-foot';
+    this.input.resetCameraOrbit();
   }
 
   /**
@@ -212,12 +332,25 @@ export class GuanglvEngine {
 
     const fromWorldId = this.currentWorld.meta.id;
 
-    // Detach vehicle from current world scene & physics before entering tunnel
-    this.worldScene?.remove(this.vehicle.root);
-    this.vehicle.detachFromPhysics();
-    this.vehicle.setHeadlights(true, 26);
+    // Keep whichever vehicle the player is driving, OR dispatch the Guanglv Express SUV if traveling from on-foot!
+    let carrier = this.activeVehicle;
+    if (!carrier) {
+      carrier = this.defaultVehicle;
+      this.player.detachFromPhysics();
+      this.worldScene?.remove(this.player.root);
+      this.player.root.visible = false;
+    } else {
+      // Remove carrier from current world vehicle list so disposeActiveWorld won't destroy it!
+      this.worldVehicles = this.worldVehicles.filter((v) => v !== carrier);
+      this.worldScene?.remove(carrier.root);
+      carrier.detachFromPhysics();
+    }
 
-    // Engage tunnel autopilot with gentle player steering & horn enabled
+    this.tunnelVehicle = carrier;
+    this.activeVehicle = carrier;
+    this.controlMode = 'tunnel';
+    carrier.setHeadlights(true, 26);
+
     this.input.setAutopilotOverride({
       throttle: 1,
       allowPlayerSteerFactor: 0.45,
@@ -236,13 +369,22 @@ export class GuanglvEngine {
     });
   }
 
-  public resetVehicle(): void {
+  public resetPlayerOrVehicle(): void {
     if (!this.currentWorld || this.transitions.isInTunnel()) return;
     const spawn = this.currentWorld.getSpawnPoint
       ? this.currentWorld.getSpawnPoint()
       : this.currentWorld.meta.spawnPoint;
-    this.vehicle.teleport(spawn.position, spawn.yaw, 0);
+    if (this.controlMode === 'driving' && this.activeVehicle) {
+      this.activeVehicle.teleport(spawn.position, spawn.yaw, 0);
+    } else {
+      this.player.teleport(spawn.position, spawn.yaw);
+    }
     this.input.resetCameraOrbit();
+  }
+
+  /** Legacy alias kept for App / HUD compatibility */
+  public resetVehicle(): void {
+    this.resetPlayerOrVehicle();
   }
 
   public setTouchStick(x: number, y: number): void {
@@ -254,11 +396,19 @@ export class GuanglvEngine {
   }
 
   public honk(): void {
-    this.vehicle.triggerHorn();
+    this.activeVehicle?.triggerHorn();
   }
 
   public getCurrentWorldMeta(): WorldMeta | null {
     return this.currentWorld?.meta ?? null;
+  }
+
+  public getControlMode(): ControlMode {
+    return this.controlMode;
+  }
+
+  public getWorldVehicles(): readonly VehicleActor[] {
+    return this.worldVehicles;
   }
 
   private async executeAsyncWorldSwap(
@@ -271,26 +421,24 @@ export class GuanglvEngine {
       throw new Error(`Target world "${toWorldId}" cannot be loaded.`);
     }
 
-    // Step 1: Completely unmount old world & free GPU/Rapier memory
     onProgress(0.18, '正在释放上一世界显存与物理实例…');
     await nextAnimationFrame();
     await this.disposeActiveWorld();
 
-    // Step 2: Dynamically load next world bundle & preload assets
-    onProgress(0.45, `正在加载 ${entry.meta.name} 场景资产…`);
+    onProgress(0.45, `正在加载 ${entry.meta.name} 场景与资产…`);
     await nextAnimationFrame();
     const nextModule = await entry.load();
     if (nextModule.preload) {
       await nextModule.preload();
     }
 
-    // Step 3: Create brand-new isolated Rapier physics world & mount scene
     onProgress(0.75, `正在装配 ${entry.meta.name} 地形与物理世界…`);
     await nextAnimationFrame();
     const nextScene = new THREE.Scene();
     const nextPhysics = await PhysicsWorld.create();
     const nextPortals: WorldPortalConfig[] = [];
-    const nextCtx = this.createWorldContext(nextScene, nextPhysics, nextPortals);
+    const nextVehicles: VehicleActor[] = [];
+    const nextCtx = this.createWorldContext(nextScene, nextPhysics, nextPortals, nextVehicles);
 
     await nextModule.mount(nextCtx);
     if (nextModule.getPortals) {
@@ -301,7 +449,6 @@ export class GuanglvEngine {
       }
     }
 
-    // Pre-compile shaders for the newly mounted scene off-screen to avoid first-frame stutter
     onProgress(0.95, `隧道出口准备就绪，即将驶入 ${entry.meta.name}…`);
     await nextAnimationFrame();
     this.renderer.compile(nextScene, this.camera);
@@ -311,6 +458,7 @@ export class GuanglvEngine {
     this.stagedWorld = nextModule;
     this.stagedCtx = nextCtx;
     this.stagedPortals = nextPortals;
+    this.stagedVehicles = nextVehicles;
     onProgress(1, `即将驶出隧道抵达 ${entry.meta.name}`);
   }
 
@@ -324,31 +472,54 @@ export class GuanglvEngine {
     this.currentWorld = this.stagedWorld;
     this.currentWorldCtx = this.stagedCtx;
     this.activePortals = this.stagedPortals;
+    this.worldVehicles = this.stagedVehicles;
 
     this.stagedScene = null;
     this.stagedPhysics = null;
     this.stagedWorld = null;
     this.stagedCtx = null;
     this.stagedPortals = [];
+    this.stagedVehicles = [];
 
-    // Restore vehicle into the newly arrived world's welcome boulevard with momentum!
     const spawn = this.currentWorld.getSpawnPoint
       ? this.currentWorld.getSpawnPoint(fromWorldId)
       : this.currentWorld.meta.spawnPoint;
 
-    this.worldScene.add(this.vehicle.root);
-    this.vehicle.attachToPhysics(this.worldPhysics, spawn.position, spawn.yaw);
-    this.vehicle.teleport(spawn.position, spawn.yaw, spawn.entrySpeed ?? 15);
-    this.vehicle.setHeadlights(false);
+    const carrier = this.tunnelVehicle ?? this.defaultVehicle;
+    this.tunnelVehicle = null;
 
-    // Return full driving control to the player & set portal re-trigger grace period
+    // Ensure carrier is registered inside the arrived world so player can exit & re-enter it!
+    if (!this.worldVehicles.includes(carrier)) {
+      this.worldVehicles.push(carrier);
+    }
+
+    this.worldScene.add(carrier.root);
+    carrier.attachToPhysics(this.worldPhysics, spawn.position, spawn.yaw);
+    carrier.teleport(spawn.position, spawn.yaw, spawn.entrySpeed ?? 16);
+    carrier.setHeadlights(false);
+
+    this.activeVehicle = carrier;
+    this.controlMode = 'driving';
+
     this.input.setAutopilotOverride(null);
-    this.portalCooldownSec = 2.0;
+    this.portalCooldownSec = 2.2;
 
     this.callbacks.onWorldChanged?.(this.currentWorld.meta);
   }
 
   private async disposeActiveWorld(): Promise<void> {
+    // Detach parked vehicles that are NOT the active tunnel carrier
+    for (const v of this.worldVehicles) {
+      if (v === this.tunnelVehicle || v === this.defaultVehicle) continue;
+      v.dispose();
+    }
+    this.worldVehicles = [];
+
+    if (this.player.root.parent === this.worldScene) {
+      this.worldScene?.remove(this.player.root);
+    }
+    this.player.detachFromPhysics();
+
     if (this.currentWorld && this.currentWorldCtx) {
       try {
         await this.currentWorld.unmount(this.currentWorldCtx);
@@ -373,18 +544,35 @@ export class GuanglvEngine {
   private createWorldContext(
     scene: THREE.Scene,
     physics: PhysicsWorld,
-    portals: WorldPortalConfig[]
+    portals: WorldPortalConfig[],
+    vehicles: VehicleActor[]
   ): WorldRuntimeContext {
     return {
       scene,
       physics,
       styleUnifier: this.styleUnifier,
+      assetKit: this.assetKit,
+      player: this.player,
       vehicle: this.vehicle,
       allWorlds: this.registry.map((r) => r.meta),
       registerPortal: (portal) => {
         if (!portals.some((p) => p.id === portal.id)) {
           portals.push(portal);
         }
+      },
+      spawnVehicle: async (config: WorldVehicleSpawnConfig) => {
+        const actor = new VehicleActor(this.styleUnifier, {
+          id: config.id,
+          kind: config.kind,
+          name: config.name,
+          bodyColor: config.bodyColor,
+          accentColor: config.accentColor,
+        });
+        await actor.loadModel(this.assetKit);
+        scene.add(actor.root);
+        actor.parkInWorld(physics, config.position, config.yaw);
+        vehicles.push(actor);
+        return actor;
       },
       requestTravel: (targetId) => {
         this.travelTo(targetId);
@@ -403,7 +591,6 @@ export class GuanglvEngine {
     const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrameTime) / 1000));
     this.lastFrameTime = now;
 
-    // Update FPS tracker
     this.fpsFrames++;
     this.fpsAccum += dt;
     if (this.fpsAccum >= 0.5) {
@@ -422,39 +609,65 @@ export class GuanglvEngine {
     const inTunnel = this.transitions.isInTunnel();
 
     if (inputState.cameraReset && !this.resetWasDown && !inTunnel) {
-      this.resetVehicle();
+      this.resetPlayerOrVehicle();
     }
     this.resetWasDown = inputState.cameraReset;
+
+    if (inputState.interact && !this.interactWasDown && !inTunnel) {
+      this.toggleVehicleInteract();
+    }
+    this.interactWasDown = inputState.interact;
 
     if (this.transitions.isBusy()) {
       this.transitions.update(dt);
     }
 
     let nearestPortal: NearestPortalHint | null = null;
+    let nearbyVehicle: NearbyVehicleHint | null = null;
 
     if (this.transitions.isInTunnel()) {
-      // Smooth kinematic cruise inside the lightweight infinite tunnel micro-scene
-      this.vehicle.updateInTunnel(dt, inputState);
-      this.vehicle.updateChaseCamera(this.camera, dt, { yaw: 0, pitch: 0 }, true);
+      const carrier = this.tunnelVehicle ?? this.defaultVehicle;
+      carrier.updateInTunnel(dt, inputState);
+      if (carrier.spec.openRider) {
+        this.player.updateSeated(dt);
+      }
+      carrier.updateChaseCamera(this.camera, dt, { yaw: 0, pitch: 0 }, true);
       this.renderer.render(this.transitions.highwayTunnelDriver.scene, this.camera);
     } else if (this.worldScene && this.worldPhysics && this.currentWorld && this.currentWorldCtx) {
       this.portalCooldownSec = Math.max(0, this.portalCooldownSec - dt);
 
-      this.vehicle.updateInWorld(dt, inputState);
-      this.worldPhysics.step(dt);
-      this.currentWorld.update(dt, this.currentWorldCtx);
-
-      // Orbit camera decay & chase update
-      this.input.decayCameraOrbit(dt, Math.abs(inputState.throttle) > 0.1);
       const orbit = this.input.getCameraOrbitOffset();
-      this.vehicle.updateChaseCamera(this.camera, dt, orbit, false);
+      let actorPos: Vec3Tuple;
 
-      // Compute nearest portal hint & check trigger volume
-      const pos = this.vehicle.getPosition();
-      nearestPortal = this.findNearestPortal(pos);
+      if (this.controlMode === 'driving' && this.activeVehicle) {
+        this.activeVehicle.updateInWorld(dt, inputState);
+        if (this.activeVehicle.spec.openRider) {
+          this.player.updateSeated(dt);
+        }
+        this.worldPhysics.step(dt);
+        this.currentWorld.update(dt, this.currentWorldCtx);
+
+        this.input.decayCameraOrbit(dt, Math.abs(inputState.throttle) > 0.1);
+        this.activeVehicle.updateChaseCamera(this.camera, dt, orbit, false);
+        actorPos = this.activeVehicle.getPosition();
+      } else {
+        this.player.updateOnFoot(dt, inputState, orbit);
+        this.worldPhysics.step(dt);
+        this.currentWorld.update(dt, this.currentWorldCtx);
+
+        this.input.decayCameraOrbit(
+          dt,
+          Math.abs(inputState.throttle) > 0.1 || Math.abs(inputState.steer) > 0.1
+        );
+        this.player.updateFollowCamera(this.camera, dt, orbit);
+        actorPos = this.player.getPosition();
+        nearbyVehicle = this.findNearestVehicle(actorPos, 4.6);
+      }
+
+      nearestPortal = this.findNearestPortal(actorPos);
 
       if (this.portalCooldownSec <= 0) {
-        const hits = this.worldPhysics.queryTriggersAt(pos);
+        const hits = this.worldPhysics.queryTriggersAt(actorPos);
         for (const hit of hits) {
           if (hit.metadata?.kind === 'world-portal') {
             const portal = hit.metadata.portal as WorldPortalConfig | undefined;
@@ -468,17 +681,59 @@ export class GuanglvEngine {
       this.renderer.render(this.worldScene, this.camera);
     }
 
-    // Throttle telemetry emissions (~20Hz) so React HUD stays silky smooth
+    // Throttle HUD telemetry (~20Hz)
     this.telemetryAccum += dt;
     if (this.telemetryAccum >= 0.05) {
       this.telemetryAccum = 0;
-      const telemetry = this.vehicle.getTelemetry(inputState, nearestPortal);
+      let telemetry: VehicleTelemetry;
+      if (this.transitions.isInTunnel()) {
+        const carrier = this.tunnelVehicle ?? this.defaultVehicle;
+        telemetry = carrier.getTelemetry(inputState, nearestPortal, true);
+      } else if (this.controlMode === 'driving' && this.activeVehicle) {
+        telemetry = this.activeVehicle.getTelemetry(inputState, nearestPortal, false);
+      } else {
+        const speedKmh = Math.round(this.player.getSpeedKmh());
+        const headingDeg = (((-this.player.getYaw() * 180) / Math.PI) % 360 + 360) % 360;
+        telemetry = {
+          mode: 'on-foot',
+          activeVehicleId: null,
+          activeVehicleName: null,
+          activeVehicleKind: null,
+          nearbyVehicle,
+          speedKmh,
+          gear: 'W',
+          rpmNormalized: Math.min(1, speedKmh / 42),
+          headingDeg: Math.round(headingDeg),
+          position: this.player.getPosition(),
+          isBoosting: inputState.boost && speedKmh > 10,
+          isHonking: false,
+          isAutopilot: false,
+          nearestPortal,
+        };
+      }
       this.callbacks.onTelemetry?.(telemetry);
       this.callbacks.onPortalApproach?.(nearestPortal);
     }
   };
 
-  private findNearestPortal(pos: [number, number, number]): NearestPortalHint | null {
+  private findNearestVehicle(pos: Vec3Tuple, maxRangeM: number): NearbyVehicleHint | null {
+    let best: NearbyVehicleHint | null = null;
+    for (const v of this.worldVehicles) {
+      const vp = v.getPosition();
+      const dist = Math.hypot(vp[0] - pos[0], vp[2] - pos[2]);
+      if (dist <= maxRangeM && (!best || dist < best.distanceM)) {
+        best = {
+          vehicleId: v.id,
+          name: v.displayName,
+          kind: v.kind,
+          distanceM: Number(dist.toFixed(1)),
+        };
+      }
+    }
+    return best;
+  }
+
+  private findNearestPortal(pos: Vec3Tuple): NearestPortalHint | null {
     let best: NearestPortalHint | null = null;
     for (const portal of this.activePortals) {
       const dx = portal.position[0] - pos[0];
@@ -519,7 +774,8 @@ export class GuanglvEngine {
 
     void this.disposeActiveWorld();
     this.transitions.dispose();
-    this.vehicle.dispose();
+    this.player.dispose();
+    this.defaultVehicle.dispose();
     this.styleUnifier.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {

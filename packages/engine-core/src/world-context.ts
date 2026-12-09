@@ -3,8 +3,11 @@ import type {
   WorldMeta,
   WorldPortalConfig,
   WorldRegistryEntry,
+  WorldVehicleSpawnConfig,
 } from '@guanglv/shared-protocol';
+import type { AssetKit } from './asset-kit';
 import type { PhysicsWorld } from './physics';
+import type { PlayerAvatarActor } from './player-avatar';
 import type { StyleUnifier } from './style-unifier';
 import type { VehicleActor } from './vehicle';
 
@@ -12,11 +15,16 @@ export interface WorldRuntimeContext {
   readonly scene: THREE.Scene;
   readonly physics: PhysicsWorld;
   readonly styleUnifier: StyleUnifier;
+  readonly assetKit: AssetKit;
+  readonly player: PlayerAvatarActor;
+  /** Default/active vehicle reference for legacy compatibility. */
   readonly vehicle: VehicleActor;
   /** All registered worlds so each world can auto-generate highway signs / gantries. */
   readonly allWorlds: readonly WorldMeta[];
   /** Register an outbound highway gantry / portal for HUD distance hints & trigger handling. */
   registerPortal(portal: WorldPortalConfig): void;
+  /** Spawn a drivable, freely enterable/exitable GTA-style vehicle into this world. */
+  spawnVehicle(config: WorldVehicleSpawnConfig): Promise<VehicleActor>;
   /** Programmatically request traveling to another world via the tunnel engine. */
   requestTravel(targetWorldId: string): void;
 }

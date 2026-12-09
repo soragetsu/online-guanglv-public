@@ -26,8 +26,13 @@ export interface HudStoreState {
 }
 
 const DEFAULT_TELEMETRY: VehicleTelemetry = {
+  mode: 'on-foot',
+  activeVehicleId: null,
+  activeVehicleName: null,
+  activeVehicleKind: null,
+  nearbyVehicle: null,
   speedKmh: 0,
-  gear: 'P',
+  gear: 'W',
   rpmNormalized: 0,
   headingDeg: 0,
   position: [0, 0, 0],

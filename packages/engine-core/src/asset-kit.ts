@@ -1,0 +1,197 @@
+import * as THREE from 'three';
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import type { StyleUnifier } from './style-unifier';
+
+export interface AssetInstantiateOptions {
+  /** Normalize the model's bounding box height to target meters (1 unit = 1 meter). */
+  targetHeightMeters?: number;
+  /** Normalize the model's longest horizontal dimension (max of X, Z) to target meters. */
+  targetLengthMeters?: number;
+  /** Uniform scale multiplier (applied if targetHeightMeters/targetLengthMeters not set). */
+  scale?: number;
+  /** Align bottom of bounding box cleanly to y = 0. Defaults to true. */
+  groundToZero?: boolean;
+  /** Center horizontally on X and Z. Defaults to true. */
+  centerXZ?: boolean;
+  /** Optional Y-axis rotation applied inside the wrapper (radians). */
+  yawOffset?: number;
+  /** Convert materials to cel-shaded toon via StyleUnifier. Defaults to true. */
+  unifyToon?: boolean;
+  /** Palette blend strength (0 keeps crisp Kenney colormap colors). Defaults to 0. */
+  paletteBlend?: number;
+  castShadow?: boolean;
+  receiveShadow?: boolean;
+}
+
+export interface InstantiatedAsset {
+  root: THREE.Group;
+  animations: THREE.AnimationClip[];
+  size: THREE.Vector3;
+}
+
+/**
+ * AssetKit:
+ * Centralized CC0 .glb loader with in-memory template caching, SkeletonUtils cloning
+ * for rigged characters, bounding-box metric calibration, and StyleUnifier integration.
+ */
+export class AssetKit {
+  private readonly loader = new GLTFLoader();
+  private readonly cache = new Map<string, Promise<GLTF | null>>();
+
+  public loadRaw(url: string): Promise<GLTF | null> {
+    const existing = this.cache.get(url);
+    if (existing) return existing;
+
+    const promise = new Promise<GLTF | null>((resolve) => {
+      this.loader.load(
+        url,
+        (gltf) => resolve(gltf),
+        undefined,
+        (err) => {
+          console.warn(`[AssetKit] Failed to load "${url}":`, err);
+          resolve(null);
+        }
+      );
+    });
+
+    this.cache.set(url, promise);
+    return promise;
+  }
+
+  public async preloadMany(urls: readonly string[]): Promise<void> {
+    await Promise.all(urls.map((u) => this.loadRaw(u)));
+  }
+
+  public async instantiate(
+    url: string,
+    styleUnifier: StyleUnifier,
+    options: AssetInstantiateOptions = {}
+  ): Promise<InstantiatedAsset | null> {
+    const gltf = await this.loadRaw(url);
+    if (!gltf) return null;
+
+    const {
+      targetHeightMeters,
+      targetLengthMeters,
+      scale,
+      groundToZero = true,
+      centerXZ = true,
+      yawOffset = 0,
+      unifyToon = true,
+      paletteBlend = 0,
+      castShadow = true,
+      receiveShadow = true,
+    } = options;
+
+    const cloned = SkeletonUtils.clone(gltf.scene);
+    cloned.updateMatrixWorld(true);
+
+    if (unifyToon) {
+      styleUnifier.unify(cloned, {
+        paletteBlend,
+        addOutline: false,
+        castShadow,
+        receiveShadow,
+      });
+    } else {
+      cloned.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          obj.castShadow = castShadow;
+          obj.receiveShadow = receiveShadow;
+        }
+      });
+    }
+
+    const wrapper = new THREE.Group();
+    const pivot = new THREE.Group();
+    pivot.add(cloned);
+    if (yawOffset !== 0) {
+      pivot.rotation.y = yawOffset;
+    }
+    wrapper.add(pivot);
+    wrapper.updateMatrixWorld(true);
+
+    // Measure and calibrate to metric world scale (1 unit = 1 meter)
+    const rawBox = new THREE.Box3().setFromObject(wrapper);
+    const rawSize = new THREE.Vector3();
+    rawBox.getSize(rawSize);
+
+    let factor = scale ?? 1;
+    if (targetHeightMeters && rawSize.y > 0.001) {
+      factor = targetHeightMeters / rawSize.y;
+    } else if (targetLengthMeters) {
+      const horizMax = Math.max(rawSize.x, rawSize.z);
+      if (horizMax > 0.001) {
+        factor = targetLengthMeters / horizMax;
+      }
+    }
+    pivot.scale.multiplyScalar(factor);
+    wrapper.updateMatrixWorld(true);
+
+    const calBox = new THREE.Box3().setFromObject(wrapper);
+    const calCenter = new THREE.Vector3();
+    const calSize = new THREE.Vector3();
+    calBox.getCenter(calCenter);
+    calBox.getSize(calSize);
+
+    if (centerXZ) {
+      pivot.position.x -= calCenter.x;
+      pivot.position.z -= calCenter.z;
+    }
+    if (groundToZero) {
+      pivot.position.y -= calBox.min.y;
+    }
+    wrapper.updateMatrixWorld(true);
+
+    return {
+      root: wrapper,
+      animations: gltf.animations ?? [],
+      size: calSize,
+    };
+  }
+}
+
+export const CC0_ASSETS = {
+  characters: {
+    maleA: '/assets/models/characters/character-male-a.glb',
+    femaleA: '/assets/models/characters/character-female-a.glb',
+  },
+  cars: {
+    suvLuxury: '/assets/models/cars/suv-luxury.glb',
+    sedanSports: '/assets/models/cars/sedan-sports.glb',
+    hatchbackSports: '/assets/models/cars/hatchback-sports.glb',
+    taxi: '/assets/models/cars/taxi.glb',
+    delivery: '/assets/models/cars/delivery.glb',
+    race: '/assets/models/cars/race.glb',
+  },
+  buildings: {
+    a: '/assets/models/buildings/building-a.glb',
+    b: '/assets/models/buildings/building-b.glb',
+    c: '/assets/models/buildings/building-c.glb',
+    d: '/assets/models/buildings/building-d.glb',
+    e: '/assets/models/buildings/building-e.glb',
+    f: '/assets/models/buildings/building-f.glb',
+    g: '/assets/models/buildings/building-g.glb',
+    h: '/assets/models/buildings/building-h.glb',
+    skyscraperA: '/assets/models/buildings/building-skyscraper-a.glb',
+    skyscraperB: '/assets/models/buildings/building-skyscraper-b.glb',
+    skyscraperC: '/assets/models/buildings/building-skyscraper-c.glb',
+    skyscraperD: '/assets/models/buildings/building-skyscraper-d.glb',
+  },
+  props: {
+    parasolA: '/assets/models/buildings/detail-parasol-a.glb',
+    parasolB: '/assets/models/buildings/detail-parasol-b.glb',
+    lightCurved: '/assets/models/roads/light-curved.glb',
+    lightCurvedDouble: '/assets/models/roads/light-curved-double.glb',
+    treeLarge: '/assets/models/suburban/tree-large.glb',
+    planter: '/assets/models/suburban/planter.glb',
+    bushLarge: '/assets/models/nature/plant_bushLarge.glb',
+    flowerYellow: '/assets/models/nature/flower_yellowA.glb',
+    flowerRed: '/assets/models/nature/flower_redA.glb',
+  },
+  media: {
+    guanglvHqAerialImg: '/assets/media/guanglv-hq-aerial.jpg',
+    guanglvHqAerialClip: '/assets/media/guanglv-hq-aerial-clip.mp4',
+  },
+} as const;

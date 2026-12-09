@@ -1,3 +1,5 @@
+import type { VehicleKind } from './input';
+
 export type Vec3Tuple = [number, number, number];
 
 export type WorldCategory =
@@ -20,6 +22,16 @@ export interface WorldSpawnPoint {
   yaw: number;
   /** Optional forward velocity (m/s) when exiting a tunnel into the world. */
   entrySpeed?: number;
+}
+
+export interface WorldVehicleSpawnConfig {
+  id: string;
+  kind: VehicleKind;
+  name: string;
+  position: Vec3Tuple;
+  yaw: number;
+  bodyColor?: number;
+  accentColor?: number;
 }
 
 export interface WorldPortalConfig {

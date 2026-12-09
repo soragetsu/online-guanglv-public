@@ -1,11 +1,20 @@
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
-import type { InputState, Vec3Tuple, VehicleTelemetry } from '@guanglv/shared-protocol';
+import type {
+  InputState,
+  Vec3Tuple,
+  VehicleKind,
+  VehicleTelemetry,
+} from '@guanglv/shared-protocol';
+import { AssetKit, CC0_ASSETS } from './asset-kit';
 import { GUANGLV_PALETTE } from './palette';
 import { PhysicsWorld } from './physics';
 import { StyleUnifier } from './style-unifier';
 
 export interface VehicleConfig {
+  id?: string;
+  kind?: VehicleKind;
+  name?: string;
   bodyColor?: number;
   accentColor?: number;
   maxForwardSpeed?: number; // m/s
@@ -15,24 +24,179 @@ export interface VehicleConfig {
   turnRate?: number;
 }
 
+interface VehiclePresetSpec {
+  defaultName: string;
+  modelUrl?: string;
+  targetLengthMeters: number;
+  halfExtents: Vec3Tuple;
+  maxForwardSpeed: number;
+  boostSpeed: number;
+  maxReverseSpeed: number;
+  acceleration: number;
+  turnRate: number;
+  cameraDist: number;
+  cameraHeight: number;
+  headlightZ: number;
+  headlightY: number;
+  headlightSpreadX: number;
+  hornFreqs: number[];
+  openRider: boolean;
+  riderOffset: Vec3Tuple;
+  exitSideOffset: number;
+}
+
+const VEHICLE_PRESETS: Record<VehicleKind, VehiclePresetSpec> = {
+  escooter: {
+    defaultName: '南宁灵魂小电驴',
+    targetLengthMeters: 2.05,
+    halfExtents: [0.46, 0.45, 1.02],
+    maxForwardSpeed: 15.5, // ~56 km/h
+    boostSpeed: 21.5, // ~77 km/h
+    maxReverseSpeed: 4.5,
+    acceleration: 20,
+    turnRate: 3.1,
+    cameraDist: 6.4,
+    cameraHeight: 3.0,
+    headlightZ: -0.96,
+    headlightY: 0.96,
+    headlightSpreadX: 0,
+    hornFreqs: [659.25, 880.0], // Crisp e-scooter "滴滴"
+    openRider: true,
+    riderOffset: [0, 0.36, 0.12],
+    exitSideOffset: 1.45,
+  },
+  convertible: {
+    defaultName: '广旅敞篷观光跑车',
+    modelUrl: CC0_ASSETS.cars.sedanSports,
+    targetLengthMeters: 4.45,
+    halfExtents: [1.02, 0.52, 2.22],
+    maxForwardSpeed: 34, // ~122 km/h
+    boostSpeed: 46, // ~165 km/h
+    maxReverseSpeed: 12,
+    acceleration: 30,
+    turnRate: 2.6,
+    cameraDist: 9.8,
+    cameraHeight: 4.3,
+    headlightZ: -2.18,
+    headlightY: 0.68,
+    headlightSpreadX: 0.64,
+    hornFreqs: [415.3, 523.25],
+    openRider: false,
+    riderOffset: [0, 0.45, 0.1],
+    exitSideOffset: 2.2,
+  },
+  suv: {
+    defaultName: '广旅越野 SUV',
+    modelUrl: CC0_ASSETS.cars.suvLuxury,
+    targetLengthMeters: 4.65,
+    halfExtents: [1.08, 0.58, 2.32],
+    maxForwardSpeed: 29, // ~104 km/h
+    boostSpeed: 41, // ~148 km/h
+    maxReverseSpeed: 11,
+    acceleration: 25,
+    turnRate: 2.35,
+    cameraDist: 10.6,
+    cameraHeight: 4.8,
+    headlightZ: -2.26,
+    headlightY: 0.82,
+    headlightSpreadX: 0.68,
+    hornFreqs: [349.23, 440.0],
+    openRider: false,
+    riderOffset: [0, 0.55, 0.1],
+    exitSideOffset: 2.3,
+  },
+  taxi: {
+    defaultName: '南宁街头出租车',
+    modelUrl: CC0_ASSETS.cars.taxi,
+    targetLengthMeters: 4.35,
+    halfExtents: [1.0, 0.55, 2.16],
+    maxForwardSpeed: 28,
+    boostSpeed: 38,
+    maxReverseSpeed: 10,
+    acceleration: 24,
+    turnRate: 2.5,
+    cameraDist: 10.0,
+    cameraHeight: 4.5,
+    headlightZ: -2.14,
+    headlightY: 0.72,
+    headlightSpreadX: 0.62,
+    hornFreqs: [392.0, 493.88],
+    openRider: false,
+    riderOffset: [0, 0.48, 0.1],
+    exitSideOffset: 2.2,
+  },
+  bus: {
+    defaultName: '广旅文旅接驳车',
+    modelUrl: CC0_ASSETS.cars.delivery,
+    targetLengthMeters: 5.4,
+    halfExtents: [1.18, 0.72, 2.68],
+    maxForwardSpeed: 24,
+    boostSpeed: 33,
+    maxReverseSpeed: 9,
+    acceleration: 19,
+    turnRate: 2.0,
+    cameraDist: 12.2,
+    cameraHeight: 5.5,
+    headlightZ: -2.62,
+    headlightY: 0.88,
+    headlightSpreadX: 0.78,
+    hornFreqs: [261.63, 329.63],
+    openRider: false,
+    riderOffset: [0, 0.65, -0.5],
+    exitSideOffset: 2.5,
+  },
+};
+
+function createNanningPlateTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#16a34a';
+    ctx.fillRect(0, 0, 256, 128);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(8, 8, 240, 112);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 44px "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('桂A·绿城', 128, 66);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 /**
- * Low-Poly Guanglv Sightseeing SUV Actor.
- * Combines arcade-crisp driving physics on Rapier3D with headlights, brake lights,
- * spinning wheels, body roll/pitch animation, synthesized horn audio, and chase camera.
+ * GTA-style Drivable Vehicle Actor supporting multiple vehicle classes (Nanning E-Scooter,
+ * Sports Convertible, Guanglv SUV, Nanning Taxi, Shuttle Van/Bus).
+ * Uses real CC0 Kenney GLB models for cars and a bespoke multi-part Nanning E-Scooter
+ * with visible rider seating. Supports parked static collision ↔ active dynamic driving.
  */
 export class VehicleActor {
+  public readonly id: string;
+  public readonly kind: VehicleKind;
+  public readonly displayName: string;
+  public readonly spec: VehiclePresetSpec;
   public readonly root = new THREE.Group();
+  public readonly riderMount = new THREE.Group();
+
   private readonly chassisGroup = new THREE.Group();
+  private readonly visualHolder = new THREE.Group();
   private readonly wheels: THREE.Object3D[] = [];
   private readonly frontWheelPivots: THREE.Object3D[] = [];
-  private readonly headlightMeshes: THREE.Mesh[] = [];
-  private readonly taillightMeshes: THREE.Mesh[] = [];
   private readonly headlightCones: THREE.Mesh[] = [];
   private readonly headlightSpotLeft: THREE.SpotLight;
   private readonly headlightSpotRight: THREE.SpotLight;
   private readonly hornWaveRing: THREE.Mesh;
 
+  private physics: PhysicsWorld | null = null;
   private body: RAPIER.RigidBody | null = null;
+  private parkedBody: RAPIER.RigidBody | null = null;
+
   private yaw = 0;
   private forwardSpeed = 0;
   private steerAngle = 0;
@@ -52,149 +216,65 @@ export class VehicleActor {
   private readonly camCurrentLook = new THREE.Vector3(0, 1.5, 0);
   private cameraSnapped = false;
 
-  constructor(unifier: StyleUnifier, config: VehicleConfig = {}) {
-    this.maxForwardSpeed = config.maxForwardSpeed ?? 27; // ~97 km/h
-    this.boostSpeed = config.boostSpeed ?? 39; // ~140 km/h
-    this.maxReverseSpeed = config.maxReverseSpeed ?? 11;
-    this.acceleration = config.acceleration ?? 24;
-    this.turnRate = config.turnRate ?? 2.35;
+  constructor(private readonly unifier: StyleUnifier, config: VehicleConfig = {}) {
+    this.kind = config.kind ?? 'suv';
+    this.spec = VEHICLE_PRESETS[this.kind];
+    this.id = config.id ?? `veh-${this.kind}-${Math.random().toString(36).slice(2, 7)}`;
+    this.displayName = config.name ?? this.spec.defaultName;
 
-    this.root.name = 'guanglv-player-vehicle';
+    this.maxForwardSpeed = config.maxForwardSpeed ?? this.spec.maxForwardSpeed;
+    this.boostSpeed = config.boostSpeed ?? this.spec.boostSpeed;
+    this.maxReverseSpeed = config.maxReverseSpeed ?? this.spec.maxReverseSpeed;
+    this.acceleration = config.acceleration ?? this.spec.acceleration;
+    this.turnRate = config.turnRate ?? this.spec.turnRate;
+
+    this.root.name = `vehicle-${this.id}`;
     this.root.add(this.chassisGroup);
+    this.chassisGroup.add(this.visualHolder);
 
-    const bodyColor = config.bodyColor ?? GUANGLV_PALETTE.brandTeal;
-    const accentColor = config.accentColor ?? GUANGLV_PALETTE.brandGold;
+    this.riderMount.position.set(...this.spec.riderOffset);
+    this.chassisGroup.add(this.riderMount);
 
-    const bodyMat = unifier.getToonMaterial(bodyColor);
-    const roofMat = unifier.getToonMaterial(GUANGLV_PALETTE.plazaIvory);
-    const accentMat = unifier.getToonMaterial(accentColor);
-    const glassMat = unifier.getToonMaterial(0x38bdf8, {
-      emissive: 0x0ea5e9,
-      emissiveIntensity: 0.12,
-    });
-    const bumperMat = unifier.getToonMaterial(GUANGLV_PALETTE.asphaltDark);
-    const tireMat = unifier.getToonMaterial(0x1f2937);
-    const rimMat = unifier.getToonMaterial(0xe2e8f0);
+    // Build immediate visual (bespoke Nanning e-scooter OR fallback car until GLB loads)
+    if (this.kind === 'escooter') {
+      this.buildNanningEscooter(
+        config.bodyColor ?? GUANGLV_PALETTE.brandTeal,
+        config.accentColor ?? GUANGLV_PALETTE.brandGold
+      );
+    } else {
+      this.buildFallbackCar(
+        config.bodyColor ?? GUANGLV_PALETTE.brandTeal,
+        config.accentColor ?? GUANGLV_PALETTE.brandGold
+      );
+    }
 
-    // Lower body
-    const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.72, 4.2), bodyMat);
-    lowerBody.position.set(0, 0.72, 0);
-    lowerBody.castShadow = true;
-    lowerBody.receiveShadow = true;
-    unifier.attachOutline(lowerBody, 1.03);
-    this.chassisGroup.add(lowerBody);
-
-    // Gold Guanglv side stripe
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.14, 3.85), accentMat);
-    stripe.position.set(0, 0.62, 0);
-    this.chassisGroup.add(stripe);
-
-    // Cabin / Greenhouse
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.68, 2.25), roofMat);
-    cabin.position.set(0, 1.38, 0.15);
-    cabin.castShadow = true;
-    unifier.attachOutline(cabin, 1.03);
-    this.chassisGroup.add(cabin);
-
-    // Windshield & side windows
-    const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.46, 2.3), glassMat);
-    windshield.position.set(0, 1.36, 0.15);
-    this.chassisGroup.add(windshield);
-
-    const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(1.83, 0.42, 1.95), glassMat);
-    sideGlass.position.set(0, 1.36, 0.15);
-    this.chassisGroup.add(sideGlass);
-
-    // Roof luggage rack + Guanglv badge bar
-    const rack = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.08, 1.55), bumperMat);
-    rack.position.set(0, 1.78, 0.25);
-    this.chassisGroup.add(rack);
-
-    const roofSign = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.16, 0.24), accentMat);
-    roofSign.position.set(0, 1.88, -0.25);
-    this.chassisGroup.add(roofSign);
-
-    // Front & rear bumpers
-    const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.28, 0.25), bumperMat);
-    frontBumper.position.set(0, 0.44, -2.14);
-    this.chassisGroup.add(frontBumper);
-
-    const rearBumper = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.28, 0.25), bumperMat);
-    rearBumper.position.set(0, 0.44, 2.14);
-    this.chassisGroup.add(rearBumper);
-
-    // Spare wheel mounted on rear tailgate (iconic SUV vibe!)
-    const spareTire = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.22, 12), tireMat);
-    spareTire.rotation.x = Math.PI / 2;
-    spareTire.position.set(0, 0.92, 2.2);
-    this.chassisGroup.add(spareTire);
-
-    // Headlights & Taillights
-    const headlightMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb });
-    const taillightMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+    // Tunnel headlight cones & real SpotLights
     const coneMat = new THREE.MeshBasicMaterial({
       color: 0xfff8dc,
       transparent: true,
-      opacity: 0.06,
+      opacity: 0.065,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
     });
-
-    for (const side of [-0.68, 0.68]) {
-      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.2, 0.08), headlightMat);
-      hl.position.set(side, 0.82, -2.12);
-      this.chassisGroup.add(hl);
-      this.headlightMeshes.push(hl);
-
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(1.15, 9, 10, 1, true), coneMat);
+    const sides =
+      this.spec.headlightSpreadX > 0
+        ? [-this.spec.headlightSpreadX, this.spec.headlightSpreadX]
+        : [0];
+    for (const side of sides) {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(1.05, 9, 10, 1, true), coneMat);
       cone.rotation.x = Math.PI / 2;
-      cone.position.set(side, 0.62, -6.7);
+      cone.position.set(side, this.spec.headlightY - 0.12, this.spec.headlightZ - 4.6);
       cone.visible = false;
       this.chassisGroup.add(cone);
       this.headlightCones.push(cone);
-
-      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.18, 0.08), taillightMat);
-      tl.position.set(side, 0.82, 2.12);
-      this.chassisGroup.add(tl);
-      this.taillightMeshes.push(tl);
     }
 
-    // Real spotlights for illuminating the dark tunnel walls
-    this.headlightSpotLeft = this.createHeadlightSpot(-0.68);
-    this.headlightSpotRight = this.createHeadlightSpot(0.68);
-
-    // 4 wheels
-    const wheelOffsets: Array<[number, number, number, boolean]> = [
-      [-1.08, 0.38, -1.32, true],
-      [1.08, 0.38, -1.32, true],
-      [-1.08, 0.38, 1.32, false],
-      [1.08, 0.38, 1.32, false],
-    ];
-    for (const [wx, wy, wz, isFront] of wheelOffsets) {
-      const pivot = new THREE.Group();
-      pivot.position.set(wx, wy, wz);
-
-      const wheelGroup = new THREE.Group();
-      const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.3, 14), tireMat);
-      tire.rotation.z = Math.PI / 2;
-      tire.castShadow = true;
-      wheelGroup.add(tire);
-
-      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.32, 8), rimMat);
-      rim.rotation.z = Math.PI / 2;
-      wheelGroup.add(rim);
-
-      pivot.add(wheelGroup);
-      this.root.add(pivot);
-      this.wheels.push(wheelGroup);
-      if (isFront) {
-        this.frontWheelPivots.push(pivot);
-      }
-    }
+    this.headlightSpotLeft = this.createHeadlightSpot(-this.spec.headlightSpreadX);
+    this.headlightSpotRight = this.createHeadlightSpot(this.spec.headlightSpreadX);
 
     // Expanding visual horn ring
-    const ringGeo = new THREE.RingGeometry(0.8, 1.05, 24);
+    const ringGeo = new THREE.RingGeometry(0.7, 0.95, 24);
     const ringMat = new THREE.MeshBasicMaterial({
       color: 0xfef08a,
       transparent: true,
@@ -204,13 +284,194 @@ export class VehicleActor {
     });
     this.hornWaveRing = new THREE.Mesh(ringGeo, ringMat);
     this.hornWaveRing.rotation.x = -Math.PI / 2;
-    this.hornWaveRing.position.set(0, 0.35, -1.5);
+    this.hornWaveRing.position.set(0, 0.35, this.spec.headlightZ * 0.7);
     this.root.add(this.hornWaveRing);
   }
 
+  public async loadModel(assetKit: AssetKit): Promise<void> {
+    if (!this.spec.modelUrl) return;
+    const inst = await assetKit.instantiate(this.spec.modelUrl, this.unifier, {
+      targetLengthMeters: this.spec.targetLengthMeters,
+      yawOffset: Math.PI, // Kenney cars face +Z; flip to engine forward -Z
+      unifyToon: true,
+      paletteBlend: 0,
+      castShadow: true,
+      receiveShadow: true,
+    });
+    if (!inst) return;
+
+    this.visualHolder.clear();
+    this.wheels.length = 0;
+    this.frontWheelPivots.length = 0;
+    this.visualHolder.add(inst.root);
+
+    // Hook into Kenney GLB wheel nodes for real spinning animation!
+    inst.root.traverse((obj) => {
+      const n = obj.name.toLowerCase();
+      if (n.includes('wheel')) {
+        this.wheels.push(obj);
+      }
+    });
+  }
+
+  private buildNanningEscooter(bodyColor: number, accentColor: number): void {
+    const bodyMat = this.unifier.getToonMaterial(bodyColor);
+    const creamMat = this.unifier.getToonMaterial(GUANGLV_PALETTE.plazaIvory);
+    const accentMat = this.unifier.getToonMaterial(accentColor);
+    const darkMat = this.unifier.getToonMaterial(0x1f2937);
+    const chromeMat = this.unifier.getToonMaterial(0xe2e8f0);
+    const seatMat = this.unifier.getToonMaterial(0x78350f);
+
+    // Step-through footboard deck
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.92), darkMat);
+    deck.position.set(0, 0.34, 0.02);
+    deck.castShadow = true;
+    this.visualHolder.add(deck);
+
+    // Rear curved body housing
+    const rearShell = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.44, 0.82), bodyMat);
+    rearShell.position.set(0, 0.56, 0.44);
+    rearShell.castShadow = true;
+    this.unifier.attachOutline(rearShell, 1.035);
+    this.visualHolder.add(rearShell);
+
+    // Plush brown leather seat
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.68), seatMat);
+    seat.position.set(0, 0.84, 0.38);
+    seat.castShadow = true;
+    this.visualHolder.add(seat);
+
+    // Cute rear storage box (外卖/买菜尾箱)
+    const trunk = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.34, 0.38), creamMat);
+    trunk.position.set(0, 0.94, 0.88);
+    trunk.castShadow = true;
+    this.visualHolder.add(trunk);
+
+    // Iconic Nanning Green E-Bike Plate (桂A·绿城)
+    const plateTex = createNanningPlateTexture();
+    const plate = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.28, 0.14),
+      new THREE.MeshBasicMaterial({ map: plateTex, side: THREE.DoubleSide })
+    );
+    plate.position.set(0, 0.56, 0.88);
+    this.visualHolder.add(plate);
+
+    // Front leg shield fairing
+    const frontShield = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.72, 0.24), bodyMat);
+    frontShield.position.set(0, 0.72, -0.56);
+    frontShield.rotation.x = 0.16;
+    frontShield.castShadow = true;
+    this.unifier.attachOutline(frontShield, 1.035);
+    this.visualHolder.add(frontShield);
+
+    // Steering column + handlebars + basket
+    const steerPivot = new THREE.Group();
+    steerPivot.position.set(0, 0.98, -0.58);
+
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.32, 8), chromeMat);
+    stem.position.set(0, 0.14, 0);
+    steerPivot.add(stem);
+
+    const handleBar = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.74, 8), darkMat);
+    handleBar.rotation.z = Math.PI / 2;
+    handleBar.position.set(0, 0.28, 0);
+    steerPivot.add(handleBar);
+
+    // Round retro LED headlight
+    const headlamp = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.11, 0.12, 0.14, 12),
+      new THREE.MeshBasicMaterial({ color: 0xfffbeb })
+    );
+    headlamp.rotation.x = Math.PI / 2;
+    headlamp.position.set(0, 0.22, -0.14);
+    steerPivot.add(headlamp);
+
+    // Front wire shopping basket
+    const basket = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.24, 0.26), accentMat);
+    basket.position.set(0, 0.02, -0.24);
+    basket.castShadow = true;
+    steerPivot.add(basket);
+
+    // Side mirrors
+    for (const sx of [-0.28, 0.28]) {
+      const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.18, 6), chromeMat);
+      stalk.position.set(sx, 0.37, 0);
+      steerPivot.add(stalk);
+      const mirror = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 10), chromeMat);
+      mirror.rotation.x = Math.PI / 2;
+      mirror.position.set(sx, 0.45, 0);
+      steerPivot.add(mirror);
+    }
+
+    this.visualHolder.add(steerPivot);
+    this.frontWheelPivots.push(steerPivot);
+
+    // Front & Rear scooter wheels
+    for (const wz of [-0.66, 0.56]) {
+      const wheelGroup = new THREE.Group();
+      wheelGroup.position.set(0, 0.26, wz);
+      const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.14, 14), darkMat);
+      tire.rotation.z = Math.PI / 2;
+      tire.castShadow = true;
+      wheelGroup.add(tire);
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.16, 8), chromeMat);
+      rim.rotation.z = Math.PI / 2;
+      wheelGroup.add(rim);
+      this.visualHolder.add(wheelGroup);
+      this.wheels.push(wheelGroup);
+    }
+
+    // Taillight
+    const tail = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 0.1, 0.06),
+      new THREE.MeshBasicMaterial({ color: 0xef4444 })
+    );
+    tail.position.set(0, 0.72, 0.87);
+    this.visualHolder.add(tail);
+  }
+
+  private buildFallbackCar(bodyColor: number, accentColor: number): void {
+    const bodyMat = this.unifier.getToonMaterial(bodyColor);
+    const roofMat = this.unifier.getToonMaterial(GUANGLV_PALETTE.plazaIvory);
+    const accentMat = this.unifier.getToonMaterial(accentColor);
+    const glassMat = this.unifier.getToonMaterial(0x38bdf8);
+    const tireMat = this.unifier.getToonMaterial(0x1f2937);
+
+    const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.7, 4.2), bodyMat);
+    lowerBody.position.set(0, 0.7, 0);
+    lowerBody.castShadow = true;
+    this.visualHolder.add(lowerBody);
+
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.14, 3.85), accentMat);
+    stripe.position.set(0, 0.62, 0);
+    this.visualHolder.add(stripe);
+
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.65, 2.2), roofMat);
+    cabin.position.set(0, 1.32, 0.12);
+    cabin.castShadow = true;
+    this.visualHolder.add(cabin);
+
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.42, 1.9), glassMat);
+    glass.position.set(0, 1.32, 0.12);
+    this.visualHolder.add(glass);
+
+    for (const [wx, wz] of [
+      [-1.02, -1.3],
+      [1.02, -1.3],
+      [-1.02, 1.3],
+      [1.02, 1.3],
+    ]) {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.28, 12), tireMat);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(wx, 0.36, wz);
+      this.visualHolder.add(wheel);
+      this.wheels.push(wheel);
+    }
+  }
+
   private createHeadlightSpot(xOffset: number): THREE.SpotLight {
-    const spot = new THREE.SpotLight(0xfff5d6, 0, 55, Math.PI * 0.28, 0.6, 1.1);
-    spot.position.set(xOffset, 0.85, -2.05);
+    const spot = new THREE.SpotLight(0xfff5d6, 0, 58, Math.PI * 0.28, 0.6, 1.1);
+    spot.position.set(xOffset, this.spec.headlightY, this.spec.headlightZ + 0.08);
     const target = new THREE.Object3D();
     target.position.set(xOffset * 1.3, 0.3, -18);
     this.chassisGroup.add(target);
@@ -219,27 +480,63 @@ export class VehicleActor {
     return spot;
   }
 
-  public attachToPhysics(physics: PhysicsWorld, position: Vec3Tuple, yaw: number): void {
-    this.body = physics.createVehicleBody(
-      [position[0], Math.max(position[1], 0.8), position[2]],
+  /**
+   * Place vehicle as a parked physical object in the world (players can walk around it and press F to enter).
+   */
+  public parkInWorld(physics: PhysicsWorld, position: Vec3Tuple, yaw: number): void {
+    this.detachFromPhysics();
+    this.physics = physics;
+    this.yaw = yaw;
+    this.forwardSpeed = 0;
+    this.steerAngle = 0;
+    this.chassisGroup.rotation.set(0, 0, 0);
+
+    const he = this.spec.halfExtents;
+    this.parkedBody = physics.addStaticBoxBody(
+      [position[0], Math.max(position[1], 0) + he[1], position[2]],
+      he,
       yaw
+    );
+    this.root.position.set(position[0], Math.max(0, position[1]), position[2]);
+    this.root.rotation.set(0, yaw, 0);
+    this.setHeadlights(false);
+  }
+
+  /**
+   * Switch vehicle into active dynamic driving physics.
+   */
+  public attachToPhysics(physics: PhysicsWorld, position: Vec3Tuple, yaw: number): void {
+    this.detachFromPhysics();
+    this.physics = physics;
+    const he = this.spec.halfExtents;
+    this.body = physics.createVehicleBody(
+      [position[0], Math.max(position[1], 0) + he[1] + 0.12, position[2]],
+      yaw,
+      he
     );
     this.yaw = yaw;
     this.forwardSpeed = 0;
-    this.root.position.set(position[0], position[1], position[2]);
+    this.root.position.set(position[0], Math.max(0, position[1]), position[2]);
     this.root.rotation.set(0, yaw, 0);
     this.cameraSnapped = false;
   }
 
   public detachFromPhysics(): void {
+    if (this.physics) {
+      if (this.body) this.physics.removeBody(this.body);
+      if (this.parkedBody) this.physics.removeBody(this.parkedBody);
+    }
     this.body = null;
+    this.parkedBody = null;
+    this.physics = null;
   }
 
   public teleport(position: Vec3Tuple, yaw: number, entrySpeed = 0): void {
     this.yaw = yaw;
     this.forwardSpeed = entrySpeed;
     this.steerAngle = 0;
-    const spawnY = Math.max(position[1], 0.65);
+    const he = this.spec.halfExtents;
+    const spawnY = Math.max(position[1], 0) + he[1] + 0.1;
 
     if (this.body) {
       const half = yaw * 0.5;
@@ -257,6 +554,18 @@ export class VehicleActor {
     this.root.position.set(position[0], Math.max(0, position[1]), position[2]);
     this.root.rotation.set(0, yaw, 0);
     this.cameraSnapped = false;
+  }
+
+  public getExitPosition(): Vec3Tuple {
+    const rightX = Math.cos(this.yaw);
+    const rightZ = -Math.sin(this.yaw);
+    // Step out on driver's left side (-right)
+    const offset = this.spec.exitSideOffset;
+    return [
+      this.root.position.x - rightX * offset,
+      Math.max(0, this.root.position.y),
+      this.root.position.z - rightZ * offset,
+    ];
   }
 
   public setHeadlights(enabled: boolean, intensity = 22): void {
@@ -279,9 +588,6 @@ export class VehicleActor {
     return Math.abs(this.forwardSpeed) * 3.6;
   }
 
-  /**
-   * Physics-backed free driving update in a world.
-   */
   public updateInWorld(dt: number, input: InputState): void {
     const clampedDt = Math.min(dt, 0.05);
 
@@ -312,15 +618,13 @@ export class VehicleActor {
           );
         }
       } else {
-        // Gentle coasting drag
-        nextSpeed *= Math.exp(-1.7 * clampedDt);
+        nextSpeed *= Math.exp(-1.8 * clampedDt);
         if (Math.abs(nextSpeed) < 0.08) nextSpeed = 0;
       }
 
-      // Smooth steering scaled by speed
-      const speedRatio = Math.min(1, Math.abs(nextSpeed) / 6.5);
+      const speedRatio = Math.min(1, Math.abs(nextSpeed) / 5.5);
       const reverseSign = nextSpeed >= -0.2 ? 1 : -1;
-      const highSpeedSteerDamp = 1 - Math.min(0.38, Math.abs(nextSpeed) / 65);
+      const highSpeedSteerDamp = 1 - Math.min(0.4, Math.abs(nextSpeed) / 68);
       const yawDelta =
         -input.steer *
         this.turnRate *
@@ -334,7 +638,7 @@ export class VehicleActor {
 
       const newFwdX = -Math.sin(this.yaw);
       const newFwdZ = -Math.cos(this.yaw);
-      const lateralGrip = input.handbrake ? 0.92 : 0.72;
+      const lateralGrip = input.handbrake ? 0.9 : 0.72;
       const rightX = Math.cos(this.yaw);
       const rightZ = -Math.sin(this.yaw);
       const currentLateral = (linvel.x * rightX + linvel.z * rightZ) * lateralGrip;
@@ -352,17 +656,13 @@ export class VehicleActor {
       this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
 
       const pos = this.body.translation();
-      // Sync mesh (body center is ~0.55 above wheel contact)
-      this.root.position.set(pos.x, Math.max(0, pos.y - 0.55), pos.z);
+      this.root.position.set(pos.x, Math.max(0, pos.y - this.spec.halfExtents[1]), pos.z);
       this.root.rotation.set(0, this.yaw, 0);
     }
 
     this.updateVisualAnimations(clampedDt, input);
   }
 
-  /**
-   * Lightweight kinematic cruise update inside the infinite highway tunnel micro-scene.
-   */
   public updateInTunnel(
     dt: number,
     input: InputState,
@@ -376,7 +676,6 @@ export class VehicleActor {
       Math.min(lateralLimit, this.root.position.x + input.steer * 6.5 * clampedDt)
     );
     this.root.position.set(nextX, 0, 0);
-    // Subtle visual yaw lean when nudging lane inside tunnel
     this.yaw = -input.steer * 0.08;
     this.root.rotation.set(0, this.yaw, 0);
 
@@ -384,33 +683,29 @@ export class VehicleActor {
   }
 
   private updateVisualAnimations(dt: number, input: InputState): void {
-    // Wheel spin & front wheel steering angle
-    this.wheelSpin -= (this.forwardSpeed * dt) / 0.38;
+    const wheelRadius = this.kind === 'escooter' ? 0.26 : 0.36;
+    this.wheelSpin -= (this.forwardSpeed * dt) / wheelRadius;
     for (const w of this.wheels) {
       w.rotation.x = this.wheelSpin;
     }
 
-    const targetSteerAngle = -input.steer * 0.45;
+    const targetSteerAngle = -input.steer * 0.42;
     this.steerAngle += (targetSteerAngle - this.steerAngle) * Math.min(1, dt * 12);
     for (const pivot of this.frontWheelPivots) {
       pivot.rotation.y = this.steerAngle;
     }
 
-    // Playful Low-Poly suspension body roll & pitch
-    const targetRoll = input.steer * Math.min(1, Math.abs(this.forwardSpeed) / 18) * 0.075;
+    // E-scooter leans playfully into corners, cars roll outward gently
+    const leanFactor = this.kind === 'escooter' ? -0.18 : 0.075;
+    const targetRoll = input.steer * Math.min(1, Math.abs(this.forwardSpeed) / 14) * leanFactor;
     const targetPitch =
-      (input.handbrake || input.brake ? 0.045 : -input.throttle * 0.025) *
-      (input.boost ? 1.5 : 1);
-    this.chassisGroup.rotation.z += (targetRoll - this.chassisGroup.rotation.z) * Math.min(1, dt * 10);
-    this.chassisGroup.rotation.x += (targetPitch - this.chassisGroup.rotation.x) * Math.min(1, dt * 10);
+      (input.handbrake || input.brake ? 0.04 : -input.throttle * 0.025) *
+      (input.boost ? 1.45 : 1);
+    this.chassisGroup.rotation.z +=
+      (targetRoll - this.chassisGroup.rotation.z) * Math.min(1, dt * 10);
+    this.chassisGroup.rotation.x +=
+      (targetPitch - this.chassisGroup.rotation.x) * Math.min(1, dt * 10);
 
-    // Brighten taillights when braking or reversing
-    const braking = input.handbrake || input.brake || input.throttle < -0.1;
-    for (const tl of this.taillightMeshes) {
-      (tl.material as THREE.MeshBasicMaterial).color.setHex(braking ? 0xff2222 : 0x991b1b);
-    }
-
-    // Horn sound & expanding pulse ring
     if (input.horn && !this.hornWasDown) {
       this.triggerHorn();
     }
@@ -419,7 +714,7 @@ export class VehicleActor {
     if (this.hornWaveTimer > 0) {
       this.hornWaveTimer = Math.max(0, this.hornWaveTimer - dt);
       const t = 1 - this.hornWaveTimer / 0.55;
-      const scale = 1 + t * 5.2;
+      const scale = 1 + t * 5.0;
       this.hornWaveRing.scale.setScalar(scale);
       (this.hornWaveRing.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.85;
     } else {
@@ -442,22 +737,21 @@ export class VehicleActor {
         void this.audioCtx.resume();
       }
       const now = this.audioCtx.currentTime;
-      // Friendly dual-tone highway SUV horn (F4 + A4)
-      for (const freq of [349.23, 440.0]) {
+      for (const freq of this.spec.hornFreqs) {
         const osc = this.audioCtx.createOscillator();
         const gain = this.audioCtx.createGain();
-        osc.type = 'triangle';
+        osc.type = this.kind === 'escooter' ? 'sine' : 'triangle';
         osc.frequency.setValueAtTime(freq, now);
         gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.linearRampToValueAtTime(0.08, now + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+        gain.gain.linearRampToValueAtTime(0.075, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.25);
         osc.connect(gain);
         gain.connect(this.audioCtx.destination);
         osc.start(now);
-        osc.stop(now + 0.3);
+        osc.stop(now + 0.28);
       }
     } catch {
-      // Ignore audio autoplay failures gracefully
+      // Ignore audio autoplay blocks gracefully
     }
   }
 
@@ -467,10 +761,10 @@ export class VehicleActor {
     orbit: { yaw: number; pitch: number },
     inTunnel: boolean
   ): void {
-    const baseDist = inTunnel ? 8.2 : 10.6;
-    const baseHeight = inTunnel ? 3.2 : 4.9;
+    const baseDist = inTunnel ? Math.min(8.2, this.spec.cameraDist) : this.spec.cameraDist;
+    const baseHeight = inTunnel ? 3.2 : this.spec.cameraHeight;
     const speedRatio = Math.min(1, Math.abs(this.forwardSpeed) / this.boostSpeed);
-    const dynamicDist = baseDist + speedRatio * (inTunnel ? 0.6 : 2.1);
+    const dynamicDist = baseDist + speedRatio * (inTunnel ? 0.6 : 2.2);
 
     const totalYaw = this.yaw + orbit.yaw;
     const backX = Math.sin(totalYaw);
@@ -482,10 +776,10 @@ export class VehicleActor {
       this.root.position.z + backZ * dynamicDist
     );
 
-    const lookAhead = inTunnel ? 16 : 6.5;
+    const lookAhead = inTunnel ? 16 : 6.0;
     const desiredLook = new THREE.Vector3(
       this.root.position.x - Math.sin(this.yaw) * lookAhead,
-      this.root.position.y + (inTunnel ? 1.5 : 1.7),
+      this.root.position.y + (inTunnel ? 1.5 : 1.65),
       this.root.position.z - Math.cos(this.yaw) * lookAhead
     );
 
@@ -503,16 +797,21 @@ export class VehicleActor {
     camera.position.copy(this.camCurrentPos);
     camera.lookAt(this.camCurrentLook);
 
-    const targetFov = inTunnel ? 64 : 56 + speedRatio * 12;
+    const targetFov = inTunnel ? 64 : 56 + speedRatio * 13;
     if (Math.abs(camera.fov - targetFov) > 0.05) {
       camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6);
       camera.updateProjectionMatrix();
     }
   }
 
+  public snapCameraNextFrame(): void {
+    this.cameraSnapped = false;
+  }
+
   public getTelemetry(
     input: InputState,
-    nearestPortal: VehicleTelemetry['nearestPortal']
+    nearestPortal: VehicleTelemetry['nearestPortal'],
+    inTunnel: boolean
   ): VehicleTelemetry {
     const speedKmh = Math.round(Math.abs(this.forwardSpeed) * 3.6);
     const gear: VehicleTelemetry['gear'] =
@@ -524,6 +823,11 @@ export class VehicleActor {
     const headingDeg = (((-this.yaw * 180) / Math.PI) % 360 + 360) % 360;
 
     return {
+      mode: inTunnel ? 'tunnel' : 'driving',
+      activeVehicleId: this.id,
+      activeVehicleName: this.displayName,
+      activeVehicleKind: this.kind,
+      nearbyVehicle: null,
       speedKmh,
       gear,
       rpmNormalized: Math.min(1, Math.abs(this.forwardSpeed) / this.boostSpeed),
@@ -537,6 +841,7 @@ export class VehicleActor {
   }
 
   public dispose(): void {
+    this.detachFromPhysics();
     if (this.audioCtx) {
       void this.audioCtx.close();
       this.audioCtx = null;

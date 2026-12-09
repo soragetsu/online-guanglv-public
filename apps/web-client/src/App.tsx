@@ -98,8 +98,12 @@ export const App: React.FC = () => {
     []
   );
 
+  const handleToggleInteract = useCallback(() => {
+    engineRef.current?.toggleVehicleInteract();
+  }, []);
+
   const handleResetVehicle = useCallback(() => {
-    engineRef.current?.resetVehicle();
+    engineRef.current?.resetPlayerOrVehicle();
   }, []);
 
   return (
@@ -109,6 +113,7 @@ export const App: React.FC = () => {
         onSelectWorld={handleSelectWorld}
         onStickChange={handleStickChange}
         onActionChange={handleActionChange}
+        onToggleInteract={handleToggleInteract}
         onResetVehicle={handleResetVehicle}
       />
     </div>

@@ -4,21 +4,27 @@ import { useHudStore } from '../store';
 export interface VirtualJoystickProps {
   onStickChange: (x: number, y: number) => void;
   onActionChange: (action: 'boost' | 'handbrake' | 'horn', pressed: boolean) => void;
+  onToggleInteract: () => void;
   onReset: () => void;
 }
 
 /**
- * Dual-hand Mobile / Touch Overlay (虚拟摇杆 + 右手加速/刹车/鸣笛按键).
+ * Dual-hand Mobile / Touch Overlay (adapts automatically between On-Foot & Driving modes).
  */
 export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
   onStickChange,
   onActionChange,
+  onToggleInteract,
   onReset,
 }) => {
   const visible = useHudStore((s) => s.touchControlsVisible);
+  const telemetry = useHudStore((s) => s.telemetry);
   const inTunnel = useHudStore(
     (s) => s.transition.active && s.transition.phase !== 'bloom-fade'
   );
+
+  const isOnFoot = telemetry.mode === 'on-foot';
+  const canInteract = !inTunnel && (telemetry.mode === 'driving' || Boolean(telemetry.nearbyVehicle));
 
   const baseRef = useRef<HTMLDivElement | null>(null);
   const activePointerId = useRef<number | null>(null);
@@ -44,7 +50,6 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
     }
 
     setKnobOffset({ x: dx, y: dy });
-    // Normalize: x right = +1, y up = +1 (forward throttle)
     onStickChange(dx / maxRadius, -dy / maxRadius);
   };
 
@@ -85,7 +90,7 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
 
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 flex items-end justify-between px-4 sm:px-6">
-      {/* Left-hand Virtual Steering / Throttle Joystick */}
+      {/* Left-hand Virtual Joystick */}
       <div
         ref={baseRef}
         onPointerDown={handlePointerDown}
@@ -101,28 +106,40 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
             transform: `translate3d(${knobOffset.x}px, ${knobOffset.y}px, 0)`,
           }}
         >
-          {inTunnel ? '微调' : '驾驶'}
+          {inTunnel ? '微调' : isOnFoot ? '行走' : '驾驶'}
         </div>
       </div>
 
       {/* Right-hand Action Buttons */}
-      <div className="pointer-events-auto flex select-none items-end gap-2.5">
-        <button
-          type="button"
-          {...bindButton('horn')}
-          className="flex h-12 w-12 touch-none items-center justify-center rounded-full border border-amber-300/50 bg-amber-500/75 text-xs font-extrabold text-slate-950 shadow-lg backdrop-blur-sm active:scale-95"
-        >
-          鸣笛
-        </button>
+      <div className="pointer-events-auto flex select-none items-end gap-2">
+        {canInteract && (
+          <button
+            type="button"
+            onClick={onToggleInteract}
+            className="flex h-13 w-13 touch-none items-center justify-center rounded-full border-2 border-amber-200 bg-amber-400 text-xs font-black text-slate-950 shadow-lg active:scale-95"
+          >
+            {isOnFoot ? '上车' : '下车'}
+          </button>
+        )}
+
+        {!isOnFoot && (
+          <button
+            type="button"
+            {...bindButton('horn')}
+            className="flex h-12 w-12 touch-none items-center justify-center rounded-full border border-amber-300/50 bg-amber-500/75 text-xs font-extrabold text-slate-950 shadow-lg backdrop-blur-sm active:scale-95"
+          >
+            鸣笛
+          </button>
+        )}
 
         {!inTunnel && (
           <>
             <button
               type="button"
               {...bindButton('handbrake')}
-              className="flex h-14 w-14 touch-none items-center justify-center rounded-full border border-rose-300/50 bg-rose-600/80 text-xs font-extrabold text-white shadow-lg backdrop-blur-sm active:scale-95"
+              className="flex h-14 w-14 touch-none items-center justify-center rounded-full border border-sky-300/50 bg-sky-600/80 text-xs font-extrabold text-white shadow-lg backdrop-blur-sm active:scale-95"
             >
-              刹车
+              {isOnFoot ? '跳跃' : '刹车'}
             </button>
 
             <button
@@ -130,7 +147,7 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
               {...bindButton('boost')}
               className="flex h-16 w-16 touch-none items-center justify-center rounded-full border-2 border-emerald-200/70 bg-emerald-500/85 text-xs font-black text-white shadow-lg backdrop-blur-sm active:scale-95"
             >
-              加速
+              {isOnFoot ? '疾跑' : '加速'}
             </button>
 
             <button

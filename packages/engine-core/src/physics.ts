@@ -64,6 +64,24 @@ export class PhysicsWorld {
     return this.raw.createCollider(colDesc, body);
   }
 
+  public addStaticBoxBody(
+    position: Vec3Tuple,
+    halfExtents: Vec3Tuple,
+    yaw = 0
+  ): RAPIER.RigidBody {
+    const rbDesc = RAPIER.RigidBodyDesc.fixed()
+      .setTranslation(position[0], position[1], position[2])
+      .setRotation(this.yawToQuat(yaw));
+    const body = this.raw.createRigidBody(rbDesc);
+    const colDesc = RAPIER.ColliderDesc.cuboid(
+      halfExtents[0],
+      halfExtents[1],
+      halfExtents[2]
+    ).setFriction(0.6);
+    this.raw.createCollider(colDesc, body);
+    return body;
+  }
+
   public addStaticCylinder(
     position: Vec3Tuple,
     halfHeight: number,
@@ -77,6 +95,27 @@ export class PhysicsWorld {
     const body = this.raw.createRigidBody(rbDesc);
     const colDesc = RAPIER.ColliderDesc.cylinder(halfHeight, radius).setFriction(0.5);
     return this.raw.createCollider(colDesc, body);
+  }
+
+  public createCharacterBody(
+    position: Vec3Tuple,
+    radius = 0.38,
+    halfHeight = 0.52
+  ): RAPIER.RigidBody {
+    const rbDesc = RAPIER.RigidBodyDesc.dynamic()
+      .setTranslation(position[0], position[1], position[2])
+      .lockRotations()
+      .setLinearDamping(0.2)
+      .setCcdEnabled(true);
+
+    const body = this.raw.createRigidBody(rbDesc);
+    const colDesc = RAPIER.ColliderDesc.capsule(halfHeight, radius)
+      .setFriction(0.02)
+      .setRestitution(0.0)
+      .setDensity(1.2);
+
+    this.raw.createCollider(colDesc, body);
+    return body;
   }
 
   public createVehicleBody(
@@ -104,6 +143,15 @@ export class PhysicsWorld {
 
     this.raw.createCollider(colDesc, body);
     return body;
+  }
+
+  public removeBody(body: RAPIER.RigidBody | null): void {
+    if (!body || this.disposed || !this.world) return;
+    try {
+      this.world.removeRigidBody(body);
+    } catch {
+      // Ignore if already removed
+    }
   }
 
   public addTriggerZone(zone: TriggerZone): void {
