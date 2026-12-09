@@ -1,0 +1,275 @@
+{
+  "capturedAt": "2026-12-10 02:42:42",
+  "targetUrl": "http://127.0.0.1:5202/?skipOnboarding=1",
+  "fpsBenchmark": {
+    "frames": 180,
+    "avgFps": 60.2,
+    "low1PctFps": 59.5,
+    "p50Ms": 16.7,
+    "p99Ms": 16.8
+  },
+  "standardCameras": [
+    {
+      "id": "cam01-hero-hq-plaza",
+      "label": "Hero 1: Guanglv HQ Plaza + Balloons (Day)",
+      "drawCalls": 111,
+      "triangles": 224301,
+      "geometries": 174,
+      "textures": 56
+    },
+    {
+      "id": "cam02-hero-qilou-street",
+      "label": "Hero 2: East Qilou Street + Vendors & NPCs (Golden)",
+      "drawCalls": 88,
+      "triangles": 217334,
+      "geometries": 185,
+      "textures": 79
+    },
+    {
+      "id": "cam03-hero-yongjiang-sunset",
+      "label": "Hero 3: Yongjiang Sunset Pier & Anglers (Sunset)",
+      "drawCalls": 67,
+      "triangles": 167576,
+      "geometries": 205,
+      "textures": 88
+    },
+    {
+      "id": "cam04-overview-westbank-void",
+      "label": "Diag 4: West Bank Camp & Off-Road Track Overview (Day)",
+      "drawCalls": 59,
+      "triangles": 167151,
+      "geometries": 210,
+      "textures": 91
+    },
+    {
+      "id": "cam05-overview-hq-west-green",
+      "label": "Diag 5: HQ West Cultural Park & Basketball Overview (Day)",
+      "drawCalls": 113,
+      "triangles": 222222,
+      "geometries": 213,
+      "textures": 101
+    },
+    {
+      "id": "cam06-road-showroom-closeup",
+      "label": "Diag 6: Showroom & E-Scooter Canopy Closeup (Day)",
+      "drawCalls": 111,
+      "triangles": 221049,
+      "geometries": 214,
+      "textures": 102
+    }
+  ],
+  "spotlightCameras": [
+    {
+      "id": "m2-spot01-westbank-camp",
+      "label": "M2 Spotlight 1: West Bank Wellness Camping Park & Windmills",
+      "drawCalls": 44,
+      "triangles": 159659,
+      "geometries": 214,
+      "textures": 106
+    },
+    {
+      "id": "m2-spot02-westbank-track",
+      "label": "M2 Spotlight 2: Off-Road Hills, Speed Bumps & Drift Skidpad",
+      "drawCalls": 30,
+      "triangles": 156328,
+      "geometries": 214,
+      "textures": 108
+    },
+    {
+      "id": "m2-spot03-hq-west-park",
+      "label": "M2 Spotlight 3: Bagui Wind-Rain Bridge, Basketball & Market",
+      "drawCalls": 64,
+      "triangles": 201483,
+      "geometries": 214,
+      "textures": 110
+    },
+    {
+      "id": "m2-spot04-plaza-midground",
+      "label": "M2 Spotlight 4: Plaza Flower Islands, Coffee Truck & Balloons",
+      "drawCalls": 116,
+      "triangles": 223523,
+      "geometries": 215,
+      "textures": 111
+    }
+  ],
+  "spatialAudit": {
+    "totalRecords": 394,
+    "hardBlockerCount": 370,
+    "hardBlockerWithColliderCount": 370,
+    "colliderCoveragePct": 100,
+    "violations": [],
+    "passed": true
+  },
+  "m2Meta": {
+    "interactableIds": [
+      "hq-exhibition-pillar",
+      "nanning-hotel-pillar",
+      "yongjiang-bridge-pillar",
+      "qilou-stall-laoyoufen",
+      "qilou-stall-suanye",
+      "qilou-stall-liubao-tea",
+      "yongjiang-pier-north",
+      "yongjiang-pier-south",
+      "plaza-creative-kiosk",
+      "westbank-camping-hub",
+      "hq-west-cultural-park"
+    ],
+    "miniGameSlotMap": {
+      "qilou-stall-laoyoufen": "bagui-match3",
+      "qilou-stall-suanye": "fruit-merge",
+      "qilou-stall-liubao-tea": "tea-tasting",
+      "yongjiang-pier-north": "yongjiang-fishing",
+      "yongjiang-pier-south": "yongjiang-fishing",
+      "plaza-creative-kiosk": "drum-tower-stack",
+      "westbank-camping-hub": "camping-checkin",
+      "hq-west-cultural-park": "cultural-park-checkin"
+    },
+    "balloonsCount": 3,
+    "parkedCarsCount": 18,
+    "npcTelemetryBeforeHorn": {
+      "totalCount": 25,
+      "byDistrict": {
+        "plaza": 6,
+        "qilou": 6,
+        "waterfront": 4,
+        "west-park": 4,
+        "westbank": 5
+      },
+      "hornEventsTriggered": 0,
+      "hornReactionsCount": 0,
+      "activeBubblesCount": 1,
+      "lastHornReactionNpcIds": []
+    }
+  },
+  "hornTestPlaza": {
+    "totalCount": 25,
+    "byDistrict": {
+      "plaza": 6,
+      "qilou": 6,
+      "waterfront": 4,
+      "west-park": 4,
+      "westbank": 5
+    },
+    "hornEventsTriggered": 1,
+    "hornReactionsCount": 4,
+    "activeBubblesCount": 4,
+    "lastHornReactionNpcIds": [
+      "npc-plaza-photo-1",
+      "npc-plaza-host-2",
+      "npc-plaza-stroll-3",
+      "npc-plaza-fountain-6"
+    ]
+  },
+  "hornTestQilou": {
+    "totalCount": 25,
+    "byDistrict": {
+      "plaza": 6,
+      "qilou": 6,
+      "waterfront": 4,
+      "west-park": 4,
+      "westbank": 5
+    },
+    "hornEventsTriggered": 2,
+    "hornReactionsCount": 7,
+    "activeBubblesCount": 3,
+    "lastHornReactionNpcIds": [
+      "npc-qilou-laoyoufen-vendor",
+      "npc-qilou-diner-1",
+      "npc-qilou-stroll-west"
+    ]
+  },
+  "interactableChecks": [
+    {
+      "id": "hq-exhibition-pillar",
+      "kind": "exhibition-pillar",
+      "label": "参观广旅数字展厅 · 航拍风采与护照盖章",
+      "miniGameSlot": null,
+      "detectedNearestId": "hq-exhibition-pillar",
+      "detectedOk": true
+    },
+    {
+      "id": "nanning-hotel-pillar",
+      "kind": "landmark",
+      "label": "打卡 · 中华老字号南宁饭店",
+      "miniGameSlot": null,
+      "detectedNearestId": "nanning-hotel-pillar",
+      "detectedOk": true
+    },
+    {
+      "id": "yongjiang-bridge-pillar",
+      "kind": "landmark",
+      "label": "打卡 · 邕江观景桥滨水风光",
+      "miniGameSlot": null,
+      "detectedNearestId": "yongjiang-bridge-pillar",
+      "detectedOk": true
+    },
+    {
+      "id": "qilou-stall-laoyoufen",
+      "kind": "activity",
+      "label": "品尝南宁老友粉 · 玩《八桂风物叠层三消》",
+      "miniGameSlot": "bagui-match3",
+      "detectedNearestId": "qilou-stall-laoyoufen",
+      "detectedOk": true
+    },
+    {
+      "id": "qilou-stall-suanye",
+      "kind": "activity",
+      "label": "品尝广西新鲜酸嘢 · 玩《合成广西大水果》",
+      "miniGameSlot": "fruit-merge",
+      "detectedNearestId": "qilou-stall-suanye",
+      "detectedOk": true
+    },
+    {
+      "id": "qilou-stall-liubao-tea",
+      "kind": "landmark",
+      "label": "打卡 · 八桂非遗六堡茗茶品鉴",
+      "miniGameSlot": "tea-tasting",
+      "detectedNearestId": "qilou-stall-liubao-tea",
+      "detectedOk": true
+    },
+    {
+      "id": "yongjiang-pier-north",
+      "kind": "activity",
+      "label": "邕江北木码头 · 3D 实景垂钓位",
+      "miniGameSlot": "yongjiang-fishing",
+      "detectedNearestId": "yongjiang-pier-north",
+      "detectedOk": true
+    },
+    {
+      "id": "yongjiang-pier-south",
+      "kind": "activity",
+      "label": "邕江南木码头 · 3D 实景垂钓位",
+      "miniGameSlot": "yongjiang-fishing",
+      "detectedNearestId": "yongjiang-pier-south",
+      "detectedOk": true
+    },
+    {
+      "id": "plaza-creative-kiosk",
+      "kind": "activity",
+      "label": "广旅咖啡文创餐车 · 玩《建造广旅大厦/鼓楼叠叠乐》",
+      "miniGameSlot": "drum-tower-stack",
+      "detectedNearestId": "plaza-creative-kiosk",
+      "detectedOk": true
+    },
+    {
+      "id": "westbank-camping-hub",
+      "kind": "landmark",
+      "label": "打卡 · 广旅康养露营公园天幕营地",
+      "miniGameSlot": "camping-checkin",
+      "detectedNearestId": "westbank-camping-hub",
+      "detectedOk": true
+    },
+    {
+      "id": "hq-west-cultural-park",
+      "kind": "landmark",
+      "label": "打卡 · 八桂微缩文旅园迷你风雨桥",
+      "miniGameSlot": "cultural-park-checkin",
+      "detectedNearestId": "hq-west-cultural-park",
+      "detectedOk": true
+    }
+  ],
+  "pageErrors": [],
+  "asset404s": [],
+  "allInteractablesDetected": true,
+  "maxStandardDrawCalls": 113
+}

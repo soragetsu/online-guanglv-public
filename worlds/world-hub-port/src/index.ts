@@ -34,8 +34,22 @@ import {
   updateAiTrafficFleet,
   type AiCruiserAgent,
 } from './ai-traffic';
+import { buildHqWestCulturalPark } from './hq-west-park';
 import { HUB_PORT_META } from './meta';
+import {
+  spawnHubNpcCrowd,
+  type NpcCrowdController,
+  type NpcCrowdTelemetry,
+} from './npc-crowd';
+import {
+  buildPlazaSkyAndCorridors,
+  type PlazaSkyEnrichmentResult,
+} from './plaza-sky-enrichment';
 import { buildEastQilouDistrict, type QilouDistrictResult } from './qilou-district';
+import {
+  buildWestbankCampAndTrack,
+  type WestbankBuildResult,
+} from './westbank-camp-track';
 import {
   buildYongjiangWaterfront,
   type WaterfrontBuildResult,
@@ -43,25 +57,20 @@ import {
 
 export { HUB_PORT_META };
 
+export interface HubM2Diagnostics {
+  interactableIds: string[];
+  miniGameSlotMap: Record<string, string>;
+  balloonsCount: number;
+  parkedCarsCount: number;
+  getNpcTelemetry: () => NpcCrowdTelemetry;
+  triggerHornTest: (origin?: [number, number, number]) => number;
+}
+
 declare global {
   interface Window {
     __guanglvSpatialAudit?: SpatialAuditReport;
+    __guanglvHubM2?: HubM2Diagnostics;
   }
-}
-
-interface AnimatedNpc {
-  root: THREE.Object3D;
-  mixer: THREE.AnimationMixer | null;
-  patrol?: {
-    ax: number;
-    az: number;
-    bx: number;
-    bz: number;
-    speed: number;
-    phase: number;
-  };
-  baseYaw: number;
-  wavePhase: number;
 }
 
 interface FountainParticle {
@@ -165,7 +174,10 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
   private fountainRing: THREE.Object3D | null = null;
   private checkinBeacon: THREE.Object3D | null = null;
   private extraBeacons: Array<{ obj: THREE.Object3D; baseY: number; phase: number }> = [];
-  private npcs: AnimatedNpc[] = [];
+  private instancedBeacons: THREE.InstancedMesh | null = null;
+  private instancedBeaconMeta: Array<{ x: number; baseY: number; z: number; phase: number }> = [];
+  private readonly beaconDummy = new THREE.Object3D();
+  private npcCrowd: NpcCrowdController | null = null;
   private aiCruisers: AiCruiserAgent[] = [];
   private cloudsMesh: THREE.Object3D | null = null;
   private updateFlagsFn: ((elapsedSec: number) => void) | null = null;
@@ -173,6 +185,8 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
   private fountainState: FountainParticle[] = [];
   private waterfront: WaterfrontBuildResult | null = null;
   private qilou: QilouDistrictResult | null = null;
+  private westbank: WestbankBuildResult | null = null;
+  private plazaSky: PlazaSkyEnrichmentResult | null = null;
   private ewRedActive = false;
   private nsRedActive = true;
   private elapsed = 0;
@@ -193,12 +207,17 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
   public async mount(ctx: WorldRuntimeContext): Promise<void> {
     const { scene, physics, styleUnifier, assetKit } = ctx;
     this.portals = [];
-    this.npcs = [];
+    this.npcCrowd?.dispose();
+    this.npcCrowd = null;
     this.aiCruisers = [];
     this.extraBeacons = [];
+    this.instancedBeacons = null;
+    this.instancedBeaconMeta = [];
     this.fountainState = [];
     this.waterfront = null;
     this.qilou = null;
+    this.westbank = null;
+    this.plazaSky = null;
     this.elapsed = 0;
 
     // Single-Source-of-Truth Spatial & Collision Registry for automated layout QA!
@@ -230,6 +249,11 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
       CC0_ASSETS.props.planter,
       CC0_ASSETS.characters.femaleA,
       CC0_ASSETS.characters.maleA,
+      CC0_ASSETS.cars.sedanSports,
+      CC0_ASSETS.cars.hatchbackSports,
+      CC0_ASSETS.cars.suvLuxury,
+      CC0_ASSETS.cars.taxi,
+      CC0_ASSETS.cars.delivery,
     ]);
 
     const meadowEastMat = new THREE.MeshLambertMaterial({
@@ -919,6 +943,99 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
     );
 
     // =========================================================================
+    // 5B. Districts 5–7 (M2 World Density Enrichment):
+    //     - West Bank: Guanglv Wellness Camping Park + Open Off-Road / Drift Test Track
+    //     - HQ West Greenfield: Bagui Miniature Cultural Park & Street Basketball / Market Corner
+    //     - HQ Forecourt Mid-ground, 3 Floating Hot Air Balloons, South Blvd, Qilou Backstreet & North Expressway
+    // =========================================================================
+    const addTextFramedSign = (
+      id: string,
+      x: number,
+      y: number,
+      z: number,
+      w: number,
+      h: number,
+      yaw: number,
+      title: string,
+      subtitle: string,
+      bgHex: string,
+      withPoles = true,
+      poleHeight = 3.2,
+      registerAsLightbox = false
+    ) => {
+      addFramedSign(
+        id,
+        x,
+        y,
+        z,
+        w,
+        h,
+        yaw,
+        createCleanSignTexture(title, subtitle, bgHex, '#fef08a'),
+        withPoles,
+        poleHeight,
+        registerAsLightbox
+      );
+    };
+
+    this.westbank = buildWestbankCampAndTrack(
+      scene,
+      urbanBatcher,
+      physics,
+      styleUnifier,
+      spatial,
+      addTextFramedSign,
+      {
+        plazaWarmMat,
+        curbMat,
+        woodMat,
+        darkMetalMat,
+        tealMat,
+        goldMat,
+        yellowLineMat,
+        whiteLineMat,
+      }
+    );
+
+    const hqWestPark = buildHqWestCulturalPark(
+      scene,
+      urbanBatcher,
+      physics,
+      styleUnifier,
+      spatial,
+      addTextFramedSign,
+      {
+        plazaWarmMat,
+        curbMat,
+        woodMat,
+        darkMetalMat,
+        tealMat,
+        goldMat,
+        qilouEaveMat,
+        whiteLineMat,
+      }
+    );
+
+    this.plazaSky = buildPlazaSkyAndCorridors(
+      scene,
+      urbanBatcher,
+      physics,
+      styleUnifier,
+      spatial,
+      addTextFramedSign,
+      {
+        plazaWarmMat,
+        curbMat,
+        woodMat,
+        darkMetalMat,
+        tealMat,
+        goldMat,
+        qilouEaveMat,
+        whiteLineMat,
+      }
+    );
+
+    // =========================================================================
     // 6. Street Furniture (Traffic Lights, Benches+Bins, Lamps, Parasols) — ALL WITH COLLIDERS!
     // =========================================================================
     const signalBatcher = new GeometryBatcher();
@@ -1068,9 +1185,15 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
       });
     });
 
-    const [batchedBuildings, batchedProps] = await Promise.all([
+    const [batchedBuildings, batchedProps, batchedParkedCars] = await Promise.all([
       buildBatchedCC0Group(assetKit, styleUnifier, cc0BuildingPlacements, 'batched-cc0-buildings'),
       buildBatchedCC0Group(assetKit, styleUnifier, cc0PropPlacements, 'batched-cc0-street-props'),
+      buildBatchedCC0Group(
+        assetKit,
+        styleUnifier,
+        this.plazaSky.parkedCarPlacements,
+        'batched-cc0-parked-cars'
+      ),
     ]);
     const buildingGeos: THREE.BufferGeometry[] = [];
     let sharedBuildingMat: THREE.MeshToonMaterial | null = null;
@@ -1102,80 +1225,42 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
         batchedBuildings.add(m);
       }
     }
-    scene.add(batchedBuildings, batchedProps);
-
-    // =========================================================================
-    // 7. Lively Animated NPCs (East Qilou NPCs stroll strictly on the 2.8m clear sidewalk!)
-    // =========================================================================
-    const npcConfigs: Array<{
-      url: string;
-      x: number;
-      z: number;
-      yaw: number;
-      patrol?: { ax: number; az: number; bx: number; bz: number; speed: number };
-    }> = [
-      { url: CC0_ASSETS.characters.femaleA, x: -9.5, z: 22, yaw: 0.45 },
-      { url: CC0_ASSETS.characters.maleA, x: 9.5, z: 21, yaw: -0.55 },
-      {
-        url: CC0_ASSETS.characters.femaleA,
-        x: -10,
-        z: 30,
-        yaw: 0,
-        patrol: { ax: -10, az: 26, bx: -10, bz: 4, speed: 1.5 },
-      },
-      {
-        url: CC0_ASSETS.characters.maleA,
-        x: 144.4,
-        z: 30,
-        yaw: 0,
-        patrol: { ax: 144.4, az: 36, bx: 144.4, bz: -16, speed: 1.7 },
-      },
-      {
-        url: CC0_ASSETS.characters.femaleA,
-        x: 167.6,
-        z: 10,
-        yaw: Math.PI,
-        patrol: { ax: 167.6, az: -18, bx: 167.6, bz: 34, speed: 1.6 },
-      },
-      { url: CC0_ASSETS.characters.femaleA, x: -138, z: 6, yaw: 1.55 },
-    ];
-
-    await Promise.all(
-      npcConfigs.map(async (cfg, idx) => {
-        const npc = await assetKit.instantiate(cfg.url, styleUnifier, {
-          targetHeightMeters: 1.72,
-          yawOffset: Math.PI,
-          unifyToon: true,
-        });
-        if (!npc) return;
-        npc.root.position.set(cfg.x, 0.18, cfg.z);
-        npc.root.rotation.y = cfg.yaw;
-        scene.add(npc.root);
-
-        let mixer: THREE.AnimationMixer | null = null;
-        if (npc.animations.length > 0) {
-          mixer = new THREE.AnimationMixer(npc.root);
-          const wanted = cfg.patrol ? ['walk', 'idle'] : ['idle', 'interact-right', 'static'];
-          let clip: THREE.AnimationClip | undefined;
-          for (const w of wanted) {
-            clip = npc.animations.find((c) => c.name.toLowerCase() === w);
-            if (clip) break;
-          }
-          if (!clip) clip = npc.animations[0];
-          const action = mixer.clipAction(clip);
-          action.time = idx * 0.43;
-          action.play();
+    // Merge all 18 static parked cars into 1 shared-material Draw Call (all Kenney cars share colormap layout!)
+    const carGeos: THREE.BufferGeometry[] = [];
+    let sharedCarMat: THREE.MeshToonMaterial | null = null;
+    batchedParkedCars.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshToonMaterial) {
+        if (!sharedCarMat) {
+          sharedCarMat = obj.material;
         }
+        const g = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
+        if (!g.attributes.normal) g.computeVertexNormals();
+        if (!g.attributes.uv) {
+          g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+        }
+        for (const k of Object.keys(g.attributes)) {
+          if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
+        }
+        carGeos.push(g);
+      }
+    });
+    if (sharedCarMat && carGeos.length > 0) {
+      const mergedCars = mergeGeometries(carGeos, false);
+      for (const g of carGeos) g.dispose();
+      if (mergedCars) {
+        batchedParkedCars.clear();
+        const m = new THREE.Mesh(mergedCars, sharedCarMat);
+        m.castShadow = true;
+        m.receiveShadow = true;
+        batchedParkedCars.add(m);
+      }
+    }
+    scene.add(batchedBuildings, batchedProps, batchedParkedCars);
 
-        this.npcs.push({
-          root: npc.root,
-          mixer,
-          baseYaw: cfg.yaw,
-          wavePhase: idx * 1.1,
-          patrol: cfg.patrol ? { ...cfg.patrol, phase: idx * 0.7 } : undefined,
-        });
-      })
-    );
+    // =========================================================================
+    // 7. Lively Animated NPC Crowd (25 Scene-Specific NPCs + Local Speech Bubbles + Horn Micro-Reaction!)
+    // =========================================================================
+    this.npcCrowd = await spawnHubNpcCrowd(scene, assetKit, styleUnifier);
 
     // =========================================================================
     // 8. GTA-Style Freely Drivable Fleet
@@ -1251,6 +1336,22 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
         name: '滨江观光跑车',
         position: [-122, 0.15, 48],
         yaw: Math.PI * 0.5,
+      },
+      {
+        id: 'westbank-suv-track',
+        kind: 'suv',
+        name: '西岸试驾越野 SUV',
+        position: [-276, 0.16, 86],
+        yaw: Math.PI,
+      },
+      {
+        id: 'westbank-escooter-camp',
+        kind: 'escooter',
+        name: '西岸露营共享电驴',
+        position: [-282, 0.18, 22],
+        yaw: -Math.PI * 0.25,
+        bodyColor: GUANGLV_PALETTE.brandTeal,
+        accentColor: GUANGLV_PALETTE.brandCoral,
       },
     ];
 
@@ -1340,14 +1441,25 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
     }
 
     // Riverfront Park palms (strictly outside both bridge zones z=66 & z=-148!)
+    // West Bank trees are curated in westbank.perimeterTrees so ZERO trees clip camping tents or test tracks!
     let rfIdx = 0;
     for (let z = -220; z <= 260; z += 26) {
       if (Math.abs(z - 66) < 22 || Math.abs(z + 148) < 22 || Math.abs(z - 265) < 18) continue;
       addCorePalm(`river-palm-${rfIdx}`, -128, 0, z);
-      treePositions.push([-256, 0, z], [-282, 0, z + 10]);
       if (rfIdx % 2 === 0) flowerPositions.push([-131, 0.16, z + 6]);
       rfIdx++;
     }
+
+    treePositions.push(
+      ...this.westbank.perimeterTrees,
+      ...hqWestPark.parkTrees,
+      ...this.plazaSky.corridorTrees
+    );
+    flowerPositions.push(
+      ...this.westbank.meadowFlowers,
+      ...hqWestPark.parkFlowers,
+      ...this.plazaSky.corridorFlowers
+    );
 
     for (const [fx, fy, fz] of [
       [-10, 0.16, 48],
@@ -1485,6 +1597,169 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
       CC0_ASSETS.logos.guanglvChengyangCobrand
     );
 
+    // =========================================================================
+    // 11B. Full-City Landmark & Activity [F] Interactables (with M5 Mini-Game & Fishing Mount Slots!)
+    // =========================================================================
+    const sharedBeaconGeo = new THREE.OctahedronGeometry(0.34, 0);
+    const sharedActivityBeaconMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+
+    const m2Interactables: Array<{
+      id: string;
+      kind: 'activity' | 'landmark';
+      label: string;
+      sublabel: string;
+      position: [number, number, number];
+      radiusM: number;
+      rewardCoins: number;
+      beaconY: number;
+      miniGameSlot: string;
+      extraPayload?: Record<string, unknown>;
+    }> = [
+      {
+        id: 'qilou-stall-laoyoufen',
+        kind: 'activity',
+        label: '品尝南宁老友粉 · 玩《八桂风物叠层三消》',
+        sublabel: '骑楼老友粉摊位',
+        position: [141.6, 0.22, 8],
+        radiusM: 4.8,
+        rewardCoins: 60,
+        beaconY: 3.45,
+        miniGameSlot: 'bagui-match3',
+      },
+      {
+        id: 'qilou-stall-suanye',
+        kind: 'activity',
+        label: '品尝广西新鲜酸嘢 · 玩《合成广西大水果》',
+        sublabel: '骑楼酸嘢水果摊位',
+        position: [170.4, 0.22, 0],
+        radiusM: 4.8,
+        rewardCoins: 60,
+        beaconY: 3.45,
+        miniGameSlot: 'fruit-merge',
+      },
+      {
+        id: 'qilou-stall-liubao-tea',
+        kind: 'landmark',
+        label: '打卡 · 八桂非遗六堡茗茶品鉴',
+        sublabel: '骑楼六堡茶摊位',
+        position: [141.6, 0.22, -32],
+        radiusM: 4.8,
+        rewardCoins: 60,
+        beaconY: 3.45,
+        miniGameSlot: 'tea-tasting',
+      },
+      {
+        id: 'yongjiang-pier-north',
+        kind: 'activity',
+        label: '邕江北木码头 · 3D 实景垂钓位',
+        sublabel: '邕江北木码头（预留 M5 钓鱼入口）',
+        position: [-156.8, 0.14, 34],
+        radiusM: 5.2,
+        rewardCoins: 80,
+        beaconY: 2.15,
+        miniGameSlot: 'yongjiang-fishing',
+        extraPayload: { pierId: 'north', waterY: -0.58, castDirX: -1 },
+      },
+      {
+        id: 'yongjiang-pier-south',
+        kind: 'activity',
+        label: '邕江南木码头 · 3D 实景垂钓位',
+        sublabel: '邕江南木码头（预留 M5 钓鱼入口）',
+        position: [-156.8, 0.14, 102],
+        radiusM: 5.2,
+        rewardCoins: 80,
+        beaconY: 2.15,
+        miniGameSlot: 'yongjiang-fishing',
+        extraPayload: { pierId: 'south', waterY: -0.58, castDirX: -1 },
+      },
+      {
+        id: 'plaza-creative-kiosk',
+        kind: 'activity',
+        label: '广旅咖啡文创餐车 · 玩《建造广旅大厦/鼓楼叠叠乐》',
+        sublabel: '总部广场文创快闪亭',
+        position: [39.2, 0.2, 18],
+        radiusM: 5.2,
+        rewardCoins: 60,
+        beaconY: 3.95,
+        miniGameSlot: 'drum-tower-stack',
+      },
+      {
+        id: 'westbank-camping-hub',
+        kind: 'landmark',
+        label: '打卡 · 广旅康养露营公园天幕营地',
+        sublabel: '邕江西岸露营公园打卡点',
+        position: [-271, 0.16, 11],
+        radiusM: 5.8,
+        rewardCoins: 100,
+        beaconY: 2.65,
+        miniGameSlot: 'camping-checkin',
+      },
+      {
+        id: 'hq-west-cultural-park',
+        kind: 'landmark',
+        label: '打卡 · 八桂微缩文旅园迷你风雨桥',
+        sublabel: '总部西侧文旅园打卡点',
+        position: [-105, 0.36, -80],
+        radiusM: 5.5,
+        rewardCoins: 80,
+        beaconY: 4.85,
+        miniGameSlot: 'cultural-park-checkin',
+      },
+    ];
+
+    const registeredInteractableIds: string[] = [
+      'hq-exhibition-pillar',
+      'nanning-hotel-pillar',
+      'yongjiang-bridge-pillar',
+    ];
+    const miniGameSlotMap: Record<string, string> = {};
+
+    // Render all 8 M2 floating beacons in ONE InstancedMesh (1 Draw Call total!)
+    this.instancedBeacons = new THREE.InstancedMesh(
+      sharedBeaconGeo,
+      sharedActivityBeaconMat,
+      m2Interactables.length
+    );
+    const beaconCol = new THREE.Color();
+
+    m2Interactables.forEach((item, idx) => {
+      ctx.registerInteractable({
+        id: item.id,
+        kind: item.kind,
+        label: item.label,
+        sublabel: item.sublabel,
+        position: item.position,
+        radiusM: item.radiusM,
+        stampId: item.kind === 'landmark' ? item.id : undefined,
+        rewardKey: `hub-m2:${item.id}`,
+        rewardCoins: item.rewardCoins,
+        payload: {
+          miniGameSlot: item.miniGameSlot,
+          ...(item.extraPayload ?? {}),
+        },
+      });
+      registeredInteractableIds.push(item.id);
+      miniGameSlotMap[item.id] = item.miniGameSlot;
+
+      this.instancedBeaconMeta.push({
+        x: item.position[0],
+        baseY: item.beaconY,
+        z: item.position[2],
+        phase: item.position[0] * 0.08 + item.position[2] * 0.05,
+      });
+      this.beaconDummy.position.set(item.position[0], item.beaconY, item.position[2]);
+      this.beaconDummy.rotation.set(0, 0, 0);
+      this.beaconDummy.updateMatrix();
+      this.instancedBeacons?.setMatrixAt(idx, this.beaconDummy.matrix);
+      beaconCol.setHex(item.kind === 'activity' ? 0xfde047 : 0x2dd4bf);
+      this.instancedBeacons?.setColorAt(idx, beaconCol);
+    });
+    this.instancedBeacons.instanceMatrix.needsUpdate = true;
+    if (this.instancedBeacons.instanceColor) {
+      this.instancedBeacons.instanceColor.needsUpdate = true;
+    }
+    scene.add(this.instancedBeacons);
+
     // Spawn smooth AI Traffic Fleet with full detailed Nanning E-Scooters + riders!
     this.aiCruisers = await spawnAiTrafficFleet(scene, assetKit, styleUnifier);
 
@@ -1504,6 +1779,27 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
     const auditReport = spatial.runAudit();
     if (typeof window !== 'undefined') {
       window.__guanglvSpatialAudit = auditReport;
+      window.__guanglvHubM2 = {
+        interactableIds: registeredInteractableIds,
+        miniGameSlotMap,
+        balloonsCount: this.plazaSky.balloons.length,
+        parkedCarsCount: this.plazaSky.parkedCarPlacements.length,
+        getNpcTelemetry: () =>
+          this.npcCrowd?.getTelemetry() ?? {
+            totalCount: 0,
+            byDistrict: {},
+            hornEventsTriggered: 0,
+            hornReactionsCount: 0,
+            activeBubblesCount: 0,
+            lastHornReactionNpcIds: [],
+          },
+        triggerHornTest: (origin) => {
+          const pos =
+            origin ??
+            (ctx.getActiveActorPosition ? ctx.getActiveActorPosition() : ctx.player.getPosition());
+          return this.npcCrowd?.triggerHornAt(pos) ?? 0;
+        },
+      };
     }
     if (!auditReport.passed) {
       console.warn('[HubPortWorld SpatialAudit] Violations found:', auditReport.violations);
@@ -1549,6 +1845,16 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
       b.obj.rotation.y += dt * 1.4;
       b.obj.position.y = b.baseY + Math.sin(this.elapsed * 2.5 + b.phase) * 0.16;
     }
+    if (this.instancedBeacons && this.instancedBeaconMeta.length > 0) {
+      for (let i = 0; i < this.instancedBeaconMeta.length; i++) {
+        const m = this.instancedBeaconMeta[i];
+        this.beaconDummy.position.set(m.x, m.baseY + Math.sin(this.elapsed * 2.5 + m.phase) * 0.16, m.z);
+        this.beaconDummy.rotation.set(0, this.elapsed * 1.4 + m.phase, 0);
+        this.beaconDummy.updateMatrix();
+        this.instancedBeacons.setMatrixAt(i, this.beaconDummy.matrix);
+      }
+      this.instancedBeacons.instanceMatrix.needsUpdate = true;
+    }
 
     if (this.fountainPoints) {
       const posAttr = this.fountainPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -1565,28 +1871,12 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
     const sunsetFactor = TIME_OF_DAY_CONFIGS[ctx.styleUnifier.getTimeOfDay()].warmGlowFactor;
     this.waterfront?.update(dt, this.elapsed, sunsetFactor);
     this.qilou?.update(dt, this.elapsed);
+    this.westbank?.update(dt, this.elapsed);
+    this.plazaSky?.update(dt, this.elapsed);
 
     const activePos = ctx.getActiveActorPosition ? ctx.getActiveActorPosition() : ctx.player.getPosition();
     updateAiTrafficFleet(this.aiCruisers, dt, activePos, this.ewRedActive, this.nsRedActive);
-
-    for (const npc of this.npcs) {
-      npc.mixer?.update(dt);
-      if (npc.patrol) {
-        const p = npc.patrol;
-        const dist = Math.hypot(p.bx - p.ax, p.bz - p.az) || 1;
-        p.phase += (dt * p.speed) / dist;
-        const cycle = p.phase % 2;
-        const t = cycle <= 1 ? cycle : 2 - cycle;
-        const forward = cycle <= 1;
-        npc.root.position.x = p.ax + (p.bx - p.ax) * t;
-        npc.root.position.z = p.az + (p.bz - p.az) * t;
-        const dx = forward ? p.bx - p.ax : p.ax - p.bx;
-        const dz = forward ? p.bz - p.az : p.az - p.bz;
-        npc.root.rotation.y = Math.atan2(-dx, -dz);
-      } else {
-        npc.root.rotation.y = npc.baseYaw + Math.sin(this.elapsed * 0.9 + npc.wavePhase) * 0.22;
-      }
-    }
+    this.npcCrowd?.update(dt, this.elapsed, activePos);
   }
 
   public unmount(): void {
@@ -1596,18 +1886,23 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
       this.videoElement.load();
       this.videoElement = null;
     }
-    for (const npc of this.npcs) {
-      npc.mixer?.stopAllAction();
+    this.npcCrowd?.dispose();
+    this.npcCrowd = null;
+    if (typeof window !== 'undefined') {
+      delete window.__guanglvHubM2;
     }
-    this.npcs = [];
     this.aiCruisers = [];
     this.extraBeacons = [];
+    this.instancedBeacons = null;
+    this.instancedBeaconMeta = [];
     this.fountainRing = null;
     this.checkinBeacon = null;
     this.fountainPoints = null;
     this.fountainState = [];
     this.waterfront = null;
     this.qilou = null;
+    this.westbank = null;
+    this.plazaSky = null;
     this.cloudsMesh = null;
     this.updateFlagsFn = null;
     this.signalMats = null;

@@ -331,10 +331,20 @@ export function buildYongjiangWaterfront(
   scene.add(riverMesh);
 
   // 3. Stepped Concrete Embankments — cleanly split around ALL THREE cross-river bridges (z = -148, 66, 265)!
+  //    On the East Bank (x = -152), parapet curbs also open cleanly at both wooden fishing piers (z = 34 & z = 102)
+  //    so players can walk directly onto the piers for M2 check-in & M5 3D Yongjiang fishing!
   const embankmentSegments: Array<[number, number]> = [
     [-320, -161],
     [-135, 53],
     [79, 252],
+    [278, 360],
+  ];
+  const eastCurbSegments: Array<[number, number]> = [
+    [-320, -161],
+    [-135, 31.4],
+    [36.6, 53],
+    [79, 99.4],
+    [104.6, 252],
     [278, 360],
   ];
   for (const bankX of [-152, -238]) {
@@ -345,12 +355,6 @@ export function buildYongjiangWaterfront(
       urbanBatcher.addBox(6.5, 1.85, len, mats.plazaWarmMat, [bankX, -0.64, zMid], {
         castShadow: true,
       });
-      // Safety riverside stone parapet curb (y = 0.28..0.82) keeping players/cars out of water
-      const curbX = bankX === -152 ? -150.2 : -239.8;
-      urbanBatcher.addBox(0.7, 0.58, len, mats.curbMat, [curbX, 0.55, zMid], {
-        castShadow: true,
-      });
-      physics.addStaticBox([curbX, 0.75, zMid], [0.45, 0.75, len * 0.5]);
       spatial.registerBox(
         `riverbank-${bankX}-${z0}`,
         'riverbank',
@@ -358,6 +362,18 @@ export function buildYongjiangWaterfront(
         [6.5, 1.1, len],
         { hasCollider: true, hardBlocker: true }
       );
+    }
+
+    const curbSegs = bankX === -152 ? eastCurbSegments : embankmentSegments;
+    const curbX = bankX === -152 ? -150.2 : -239.8;
+    for (const [z0, z1] of curbSegs) {
+      const len = z1 - z0;
+      const zMid = (z0 + z1) * 0.5;
+      // Safety riverside stone parapet curb (y = 0.28..0.82) keeping players/cars out of water
+      urbanBatcher.addBox(0.7, 0.58, len, mats.curbMat, [curbX, 0.55, zMid], {
+        castShadow: true,
+      });
+      physics.addStaticBox([curbX, 0.75, zMid], [0.45, 0.75, len * 0.5]);
     }
   }
 
@@ -379,13 +395,38 @@ export function buildYongjiangWaterfront(
     );
   }
 
-  // Two cute wooden tourist boat piers jutting slightly into the water (for north & south boat reaches!)
+  // Two walkable wooden tourist & fishing piers jutting cleanly over the river (z = 34 & z = 102)
+  // Flush with y = 0.08 deck, ringed with low timber safety guardrails + tackle boxes + mooring bollards!
   for (const pierZ of [34, 102]) {
-    urbanBatcher.addBox(8.5, 0.24, 5.2, mats.woodMat, [-154.5, -0.18, pierZ], { castShadow: true });
-    urbanBatcher.addBox(1.2, 0.35, 5.2, mats.tealMat, [-158.6, -0.1, pierZ]);
-    for (const pz of [-2.2, 2.2]) {
-      urbanBatcher.addCylinder(0.16, 0.18, 1.8, 6, mats.darkMetalMat, [-158.4, -0.85, pierZ + pz]);
+    // Walkable timber pier deck seamlessly bridging east embankment to x = -159.2
+    urbanBatcher.addBox(9.8, 0.24, 5.4, mats.woodMat, [-154.6, 0.02, pierZ], { castShadow: true });
+    urbanBatcher.addBox(1.2, 0.3, 5.4, mats.tealMat, [-159.2, 0.06, pierZ]);
+    // Support pilings descending into riverbed
+    for (const px of [-156.2, -159.0]) {
+      for (const pz of [-2.3, 2.3]) {
+        urbanBatcher.addCylinder(0.16, 0.18, 2.1, 6, mats.darkMetalMat, [px, -0.95, pierZ + pz]);
+      }
     }
+    // Mooring bollards, tackle crate & riverside safety railings (west end + north/south edges)
+    urbanBatcher.addBox(0.95, 0.55, 0.62, mats.tealMat, [-157.8, 0.42, pierZ + 1.85], { castShadow: true });
+    urbanBatcher.addBox(0.98, 0.1, 0.65, mats.goldMat, [-157.8, 0.72, pierZ + 1.85]);
+    for (const side of [-1, 1]) {
+      const rz = pierZ + side * 2.58;
+      urbanBatcher.addBox(9.2, 0.12, 0.12, mats.woodMat, [-154.9, 0.92, rz]);
+      for (const px of [-151.4, -155.2, -159.0]) {
+        urbanBatcher.addCylinder(0.08, 0.09, 0.95, 6, mats.woodMat, [px, 0.52, rz]);
+      }
+      physics.addStaticBox([-154.9, 0.65, rz], [4.6, 0.65, 0.16]);
+    }
+    // West fishing rail (low enough for fishing rod overhang, solid collider prevents falling into river)
+    urbanBatcher.addBox(0.14, 0.12, 5.2, mats.woodMat, [-159.4, 0.88, pierZ]);
+    urbanBatcher.addCylinder(0.1, 0.12, 1.35, 6, mats.goldMat, [-159.4, 0.72, pierZ - 2.4]);
+    urbanBatcher.addCylinder(0.1, 0.12, 1.35, 6, mats.goldMat, [-159.4, 0.72, pierZ + 2.4]);
+    physics.addStaticBox([-159.5, 0.65, pierZ], [0.22, 0.65, 2.7]);
+    spatial.registerBox(`yongjiang-pier-rail-${pierZ}`, 'pavilion', [-159.5, 0.65, pierZ], [0.5, 1.3, 5.4], {
+      hasCollider: true,
+      hardBlocker: true,
+    });
   }
 
   // 5. Two Grand White-Arch Cross-River Bridges at z = 66 & z = -148

@@ -332,6 +332,24 @@ export function buildEastQilouDistrict(
       ]);
     }
 
+    // Lively tabletop props per specialty stall (batched -> 0 extra Draw Calls!)
+    if (id === 'laoyoufen') {
+      // Steaming wok/soup cauldron + stacked ceramic noodle bowls
+      urbanBatcher.addCylinder(0.38, 0.32, 0.26, 10, mats.darkMetalMat, [sx + 0.18, 1.3, bayMidZ - 0.3]);
+      urbanBatcher.addCylinder(0.14, 0.1, 0.14, 8, qilouCreamMat, [sx + 0.15, 1.24, bayMidZ + 0.55]);
+      urbanBatcher.addCylinder(0.14, 0.1, 0.14, 8, qilouCreamMat, [sx + 0.15, 1.24, bayMidZ + 0.92]);
+    } else if (id === 'suanye') {
+      // Colorful Guangxi pickled fruit trays (green mango, papaya, red plum)
+      urbanBatcher.addBox(0.45, 0.16, 0.55, stallGreenMat, [sx - 0.12, 1.26, bayMidZ - 0.75]);
+      urbanBatcher.addBox(0.45, 0.16, 0.55, stallRedMat, [sx - 0.12, 1.26, bayMidZ]);
+      urbanBatcher.addBox(0.45, 0.16, 0.55, qilouOchreMat, [sx - 0.12, 1.26, bayMidZ + 0.75]);
+    } else if (id === 'liubao-tea') {
+      // Liubao tea tray + clay teapot + ceramic tea canisters
+      urbanBatcher.addBox(0.55, 0.08, 0.95, qilouTimberMat, [sx + 0.15, 1.22, bayMidZ]);
+      urbanBatcher.addCylinder(0.16, 0.18, 0.22, 8, stallRedMat, [sx + 0.15, 1.36, bayMidZ - 0.2]);
+      urbanBatcher.addCylinder(0.12, 0.12, 0.28, 8, mats.tealMat, [sx + 0.15, 1.38, bayMidZ + 0.45]);
+    }
+
     // Stall sign mounted flush on the awning + single flagship shopfront fascia sign centered on the 1F/2F frieze beam!
     addFramedSign(sx + sin * 0.42, 3.12, bayMidZ + cos * 0.42, 2.7, 0.72, yaw, title, sub, bgHex, false);
     const fasciaX = side === -1 ? 142.75 : 169.25;
