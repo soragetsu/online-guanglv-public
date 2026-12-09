@@ -4,14 +4,22 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import type {
   InputState,
   Vec3Tuple,
+  VehicleGearLabel,
   VehicleKind,
+  VehicleSurfaceKind,
   VehicleTelemetry,
 } from '@guanglv/shared-protocol';
 import { AssetKit, CC0_ASSETS } from './asset-kit';
+import {
+  cloneHandlingProfile,
+  resolveRoadSurface,
+  type VehicleHandlingProfile,
+} from './handling-profiles';
 import type { CameraOrbitState } from './input-manager';
 import { GUANGLV_PALETTE } from './palette';
 import { PhysicsWorld } from './physics';
 import { StyleUnifier } from './style-unifier';
+import type { VehicleEffectsLayer } from './vehicle-effects';
 
 export interface VehicleConfig {
   id?: string;
@@ -41,6 +49,9 @@ interface VehiclePresetSpec {
   headlightZ: number;
   headlightY: number;
   headlightSpreadX: number;
+  taillightZ: number;
+  taillightY: number;
+  taillightSpreadX: number;
   hornFreqs: number[];
   openRider: boolean;
   riderOffset: Vec3Tuple;
@@ -52,8 +63,8 @@ const VEHICLE_PRESETS: Record<VehicleKind, VehiclePresetSpec> = {
     defaultName: '南宁灵魂小电驴',
     targetLengthMeters: 2.05,
     halfExtents: [0.46, 0.45, 1.02],
-    maxForwardSpeed: 15.5, // ~56 km/h
-    boostSpeed: 21.5, // ~77 km/h
+    maxForwardSpeed: 15.6, // ~56 km/h
+    boostSpeed: 21.0, // ~76 km/h
     maxReverseSpeed: 4.5,
     acceleration: 20,
     turnRate: 3.1,
@@ -62,6 +73,9 @@ const VEHICLE_PRESETS: Record<VehicleKind, VehiclePresetSpec> = {
     headlightZ: -0.96,
     headlightY: 0.96,
     headlightSpreadX: 0,
+    taillightZ: 0.89,
+    taillightY: 0.72,
+    taillightSpreadX: 0,
     hornFreqs: [659.25, 880.0], // Crisp e-scooter "滴滴"
     openRider: true,
     riderOffset: [0, 0.36, 0.12],
@@ -72,16 +86,19 @@ const VEHICLE_PRESETS: Record<VehicleKind, VehiclePresetSpec> = {
     modelUrl: CC0_ASSETS.cars.sedanSports,
     targetLengthMeters: 4.45,
     halfExtents: [1.02, 0.52, 2.22],
-    maxForwardSpeed: 34, // ~122 km/h
-    boostSpeed: 46, // ~165 km/h
-    maxReverseSpeed: 12,
+    maxForwardSpeed: 37.0, // ~133 km/h
+    boostSpeed: 47.0, // ~169 km/h
+    maxReverseSpeed: 12.5,
     acceleration: 30,
     turnRate: 2.6,
-    cameraDist: 9.8,
-    cameraHeight: 4.3,
+    cameraDist: 9.6,
+    cameraHeight: 4.2,
     headlightZ: -2.18,
     headlightY: 0.68,
     headlightSpreadX: 0.64,
+    taillightZ: 2.16,
+    taillightY: 0.72,
+    taillightSpreadX: 0.64,
     hornFreqs: [415.3, 523.25],
     openRider: false,
     riderOffset: [0, 0.45, 0.1],
@@ -92,9 +109,9 @@ const VEHICLE_PRESETS: Record<VehicleKind, VehiclePresetSpec> = {
     modelUrl: CC0_ASSETS.cars.suvLuxury,
     targetLengthMeters: 4.65,
     halfExtents: [1.08, 0.58, 2.32],
-    maxForwardSpeed: 29, // ~104 km/h
-    boostSpeed: 41, // ~148 km/h
-    maxReverseSpeed: 11,
+    maxForwardSpeed: 30.2, // ~109 km/h
+    boostSpeed: 40.0, // ~144 km/h
+    maxReverseSpeed: 11.0,
     acceleration: 25,
     turnRate: 2.35,
     cameraDist: 10.6,
@@ -102,6 +119,9 @@ const VEHICLE_PRESETS: Record<VehicleKind, VehiclePresetSpec> = {
     headlightZ: -2.26,
     headlightY: 0.82,
     headlightSpreadX: 0.68,
+    taillightZ: 2.24,
+    taillightY: 0.88,
+    taillightSpreadX: 0.72,
     hornFreqs: [349.23, 440.0],
     openRider: false,
     riderOffset: [0, 0.55, 0.1],
@@ -112,9 +132,9 @@ const VEHICLE_PRESETS: Record<VehicleKind, VehiclePresetSpec> = {
     modelUrl: CC0_ASSETS.cars.taxi,
     targetLengthMeters: 4.35,
     halfExtents: [1.0, 0.55, 2.16],
-    maxForwardSpeed: 28,
-    boostSpeed: 38,
-    maxReverseSpeed: 10,
+    maxForwardSpeed: 28.0, // ~101 km/h
+    boostSpeed: 36.2, // ~130 km/h
+    maxReverseSpeed: 10.5,
     acceleration: 24,
     turnRate: 2.5,
     cameraDist: 10.0,
@@ -122,6 +142,9 @@ const VEHICLE_PRESETS: Record<VehicleKind, VehiclePresetSpec> = {
     headlightZ: -2.14,
     headlightY: 0.72,
     headlightSpreadX: 0.62,
+    taillightZ: 2.12,
+    taillightY: 0.76,
+    taillightSpreadX: 0.64,
     hornFreqs: [392.0, 493.88],
     openRider: false,
     riderOffset: [0, 0.48, 0.1],
@@ -132,9 +155,9 @@ const VEHICLE_PRESETS: Record<VehicleKind, VehiclePresetSpec> = {
     modelUrl: CC0_ASSETS.cars.delivery,
     targetLengthMeters: 5.4,
     halfExtents: [1.18, 0.72, 2.68],
-    maxForwardSpeed: 24,
-    boostSpeed: 33,
-    maxReverseSpeed: 9,
+    maxForwardSpeed: 23.6, // ~85 km/h
+    boostSpeed: 29.2, // ~105 km/h
+    maxReverseSpeed: 8.5,
     acceleration: 19,
     turnRate: 2.0,
     cameraDist: 12.2,
@@ -142,12 +165,19 @@ const VEHICLE_PRESETS: Record<VehicleKind, VehiclePresetSpec> = {
     headlightZ: -2.62,
     headlightY: 0.88,
     headlightSpreadX: 0.78,
+    taillightZ: 2.62,
+    taillightY: 0.86,
+    taillightSpreadX: 0.84,
     hornFreqs: [261.63, 329.63],
     openRider: false,
     riderOffset: [0, 0.65, -0.5],
     exitSideOffset: 2.5,
   },
 };
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
 
 let sharedPlateTex: THREE.CanvasTexture | null = null;
 function getNanningPlateTexture(): THREE.CanvasTexture {
@@ -218,10 +248,14 @@ function addMergedParts(
 }
 
 /**
- * GTA-style Drivable Vehicle Actor supporting multiple vehicle classes (Nanning E-Scooter,
- * Sports Convertible, Guanglv SUV, Nanning Taxi, Shuttle Van/Bus).
- * Uses real CC0 Kenney GLB models for cars and a bespoke multi-part Nanning E-Scooter
- * with visible rider seating. Supports parked static collision ↔ active dynamic driving.
+ * M3 Differentiated Driving Dynamics VehicleActor:
+ * - Independent VehicleHandlingProfile per vehicle class (escooter / convertible / suv / taxi / bus)
+ * - Multi-speed simulated gearbox (1–6 / E / R / P) with realistic RPM climbs, redline drops & shift kicks
+ * - Ackermann bicycle steering with speed-adaptive non-twitch input smoothing
+ * - 2nd-order spring-damper independent suspension (pitch squat/dive, roll/lean, heave bumps)
+ * - Controllable RWD drift with anti-spin counter-steer assist + rear tire smoke & skidmarks
+ * - Surface-aware physics (asphalt / granite / gravel / grass / speedbump / offroad-ramp)
+ * - Per-vehicle Camera Juice (follow lag, launch pullback, shift micro-shake, elastic Boost FOV)
  */
 export class VehicleActor {
   public readonly id: string;
@@ -230,6 +264,7 @@ export class VehicleActor {
   public readonly spec: VehiclePresetSpec;
   public readonly root = new THREE.Group();
   public readonly riderMount = new THREE.Group();
+  public handling: VehicleHandlingProfile;
 
   private readonly chassisGroup = new THREE.Group();
   private readonly visualHolder = new THREE.Group();
@@ -239,20 +274,56 @@ export class VehicleActor {
   private readonly headlightCones: THREE.Mesh[] = [];
   private readonly headlightSpotLeft: THREE.SpotLight;
   private readonly headlightSpotRight: THREE.SpotLight;
+  private readonly brakeLightMat: THREE.MeshBasicMaterial;
+  private readonly brakeGlowMesh: THREE.Mesh;
   private readonly hornWaveRing: THREE.Mesh;
 
   private physics: PhysicsWorld | null = null;
   private body: RAPIER.RigidBody | null = null;
   private parkedBody: RAPIER.RigidBody | null = null;
+  private effectsLayer: VehicleEffectsLayer | null = null;
 
+  // Core kinematic & powertrain states
   private yaw = 0;
   private forwardSpeed = 0;
-  private steerAngle = 0;
+  private lateralSpeed = 0;
+  private prevForwardSpeed = 0;
+  private longAccel = 0;
+  private smoothedSteer = 0;
+  private visualSteerAngle = 0;
   private wheelSpin = 0;
+  private distanceTraveled = 0;
   private hornWaveTimer = 0;
   private hornWasDown = false;
   private audioCtx: AudioContext | null = null;
   private movementFrozen = false;
+
+  // Multi-speed Gearbox & RPM states
+  private gearIndex = 1; // 1..gearCount (0 when stationary or EV)
+  private gearLabel: VehicleGearLabel = 'P';
+  private currentRpm = 0;
+  private rpmNormalized = 0;
+  private shiftTimer = 0;
+  private shiftKickPulse = 0;
+  private throttleLoad = 0;
+  private isBrakingState = false;
+
+  // Drift & Tire Slip states
+  private driftActive = false;
+  private driftAngleDeg = 0;
+  private slipIntensity = 0;
+
+  // Surface & 2nd-Order Spring-Damper Suspension states
+  private currentSurface: VehicleSurfaceKind = 'asphalt';
+  private lastGroundHeight = 0;
+  private groundSlopeRad = 0;
+  private rollPos = 0;
+  private rollVel = 0;
+  private pitchPos = 0;
+  private pitchVel = 0;
+  private heavePos = 0;
+  private heaveVel = 0;
+  private lastBumpSurface: VehicleSurfaceKind = 'asphalt';
 
   // Fixed-timestep pose interpolation state
   private readonly prevPhysPos = new THREE.Vector3(0, 0.55, 0);
@@ -260,31 +331,37 @@ export class VehicleActor {
   private prevPhysYaw = 0;
   private currPhysYaw = 0;
 
-  private readonly maxForwardSpeed: number;
-  private readonly boostSpeed: number;
-  private readonly maxReverseSpeed: number;
-  private readonly acceleration: number;
-  private readonly turnRate: number;
-
-  // Chase camera smoothing vectors
+  // Chase camera smoothing & Camera Juice states
   private readonly camCurrentPos = new THREE.Vector3(0, 6, 12);
   private readonly camCurrentLook = new THREE.Vector3(0, 1.5, 0);
   private camCurrentDist = 9.0;
+  private camBoostFovPos = 0;
+  private camBoostFovVel = 0;
+  private camLaunchPullback = 0;
+  private camShiftShakeTimer = 0;
+  private camDriftLookX = 0;
   private cameraSnapped = false;
   private hornHandler: ((kind: VehicleKind, freqs: number[]) => void) | null = null;
 
   constructor(private readonly unifier: StyleUnifier, config: VehicleConfig = {}) {
     this.kind = config.kind ?? 'suv';
     this.spec = VEHICLE_PRESETS[this.kind];
+    this.handling = cloneHandlingProfile(this.kind);
+
+    if (config.maxForwardSpeed !== undefined) {
+      this.handling.maxForwardSpeed = config.maxForwardSpeed;
+    }
+    if (config.boostSpeed !== undefined) {
+      this.handling.boostSpeed = config.boostSpeed;
+    }
+    if (config.maxReverseSpeed !== undefined) {
+      this.handling.maxReverseSpeed = config.maxReverseSpeed;
+    }
+
     this.id = config.id ?? `veh-${this.kind}-${Math.random().toString(36).slice(2, 7)}`;
     this.displayName = config.name ?? this.spec.defaultName;
-
-    this.maxForwardSpeed = config.maxForwardSpeed ?? this.spec.maxForwardSpeed;
-    this.boostSpeed = config.boostSpeed ?? this.spec.boostSpeed;
-    this.maxReverseSpeed = config.maxReverseSpeed ?? this.spec.maxReverseSpeed;
-    this.acceleration = config.acceleration ?? this.spec.acceleration;
-    this.turnRate = config.turnRate ?? this.spec.turnRate;
     this.camCurrentDist = this.spec.cameraDist;
+    this.currentRpm = this.handling.idleRpm;
 
     this.root.name = `vehicle-${this.id}`;
     this.root.add(this.chassisGroup);
@@ -319,6 +396,39 @@ export class VehicleActor {
         config.accentColor ?? GUANGLV_PALETTE.brandGold
       );
     }
+
+    // Brake Taillight Lenses + Additive Braking Glow Strip (1 merged mesh + 1 glow mesh)
+    this.brakeLightMat = new THREE.MeshBasicMaterial({ color: 0x5c1116 });
+    const tailParts: THREE.BufferGeometry[] = [];
+    const tailSides =
+      this.spec.taillightSpreadX > 0
+        ? [-this.spec.taillightSpreadX, this.spec.taillightSpreadX]
+        : [0];
+    const lampW = this.kind === 'escooter' ? 0.22 : this.kind === 'bus' ? 0.34 : 0.32;
+    const lampH = this.kind === 'escooter' ? 0.09 : 0.13;
+    for (const sx of tailSides) {
+      const geo = new THREE.BoxGeometry(lampW, lampH, 0.06);
+      geo.translate(sx, this.spec.taillightY, this.spec.taillightZ);
+      tailParts.push(geo);
+    }
+    addMergedParts(this.chassisGroup, this.brakeLightMat, tailParts, false);
+
+    const glowGeo = new THREE.PlaneGeometry(
+      this.spec.taillightSpreadX > 0 ? this.spec.taillightSpreadX * 2 + 0.55 : 0.45,
+      0.34
+    );
+    const glowMat = new THREE.MeshBasicMaterial({
+      color: 0xff2233,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+    this.brakeGlowMesh = new THREE.Mesh(glowGeo, glowMat);
+    this.brakeGlowMesh.position.set(0, this.spec.taillightY, this.spec.taillightZ + 0.08);
+    this.brakeGlowMesh.visible = false;
+    this.chassisGroup.add(this.brakeGlowMesh);
 
     // Tunnel headlight cones & real SpotLights
     const coneMat = new THREE.MeshBasicMaterial({
@@ -359,6 +469,15 @@ export class VehicleActor {
     this.hornWaveRing.position.set(0, 0.35, this.spec.headlightZ * 0.7);
     this.hornWaveRing.visible = false;
     this.root.add(this.hornWaveRing);
+  }
+
+  public setEffectsLayer(layer: VehicleEffectsLayer | null): void {
+    this.effectsLayer = layer;
+  }
+
+  public resetHandlingProfile(): VehicleHandlingProfile {
+    this.handling = cloneHandlingProfile(this.kind);
+    return this.handling;
   }
 
   public async loadModel(assetKit: AssetKit): Promise<void> {
@@ -407,7 +526,10 @@ export class VehicleActor {
       geo.applyMatrix4(obj.matrixWorld);
       if (!geo.attributes.normal) geo.computeVertexNormals();
       if (!geo.attributes.uv) {
-        geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
+        geo.setAttribute(
+          'uv',
+          new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2)
+        );
       }
       for (const k of Object.keys(geo.attributes)) {
         if (k !== 'position' && k !== 'normal' && k !== 'uv') geo.deleteAttribute(k);
@@ -418,7 +540,6 @@ export class VehicleActor {
       staticMeshesToRemove.push(obj);
     });
 
-    // Replace individual body sub-meshes with 1 merged body mesh per material while keeping spinning wheels!
     if (staticMeshesToRemove.length > 1) {
       for (const m of staticMeshesToRemove) {
         m.parent?.remove(m);
@@ -452,7 +573,10 @@ export class VehicleActor {
         g.applyMatrix4(sub.matrixWorld);
         if (!g.attributes.normal) g.computeVertexNormals();
         if (!g.attributes.uv) {
-          g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+          g.setAttribute(
+            'uv',
+            new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)
+          );
         }
         for (const k of Object.keys(g.attributes)) {
           if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
@@ -486,9 +610,7 @@ export class VehicleActor {
     const accentMat = this.unifier.getToonMaterial(accentColor);
     const darkMat = this.unifier.getToonMaterial(0x1f2937);
     const chromeMat = this.unifier.getToonMaterial(0xe2e8f0);
-    const seatMat = this.unifier.getToonMaterial(0x78350f);
 
-    // 1. Merged painted body shell (rear fairing + slanted front shield + basket accent) -> 1 DC!
     const rearShellGeo = new THREE.BoxGeometry(0.5, 0.44, 0.82);
     rearShellGeo.translate(0, 0.56, 0.44);
     const frontShieldGeo = new THREE.BoxGeometry(0.48, 0.72, 0.24);
@@ -496,7 +618,6 @@ export class VehicleActor {
     frontShieldGeo.translate(0, 0.72, -0.56);
     addMergedParts(this.visualHolder, bodyMat, [rearShellGeo, frontShieldGeo], true);
 
-    // 2. Merged dark chassis (footboard deck + both tires + seat) -> 1 DC!
     const deckGeo = new THREE.BoxGeometry(0.46, 0.14, 0.92);
     deckGeo.translate(0, 0.34, 0.02);
     const seatGeo = new THREE.BoxGeometry(0.42, 0.14, 0.68);
@@ -515,7 +636,6 @@ export class VehicleActor {
     }
     addMergedParts(this.visualHolder, darkMat, darkGeos, true);
 
-    // 3. Cute rear trunk + headlamp + wheel rims merged into 1 crisp light-ivory mesh -> 1 DC!
     const trunkGeo = new THREE.BoxGeometry(0.44, 0.34, 0.38);
     trunkGeo.translate(0, 0.94, 0.88);
     const headlampGeo = new THREE.CylinderGeometry(0.11, 0.12, 0.14, 10);
@@ -524,7 +644,6 @@ export class VehicleActor {
     creamGeos.push(trunkGeo, headlampGeo);
     addMergedParts(this.visualHolder, creamMat, creamGeos, false);
 
-    // 4. Steering column + handlebars + basket + mirrors (only 2 DCs inside steerPivot!)
     const steerPivot = new THREE.Group();
     steerPivot.position.set(0, 0.98, -0.58);
 
@@ -552,7 +671,6 @@ export class VehicleActor {
     this.visualHolder.add(steerPivot);
     this.frontWheelPivots.push(steerPivot);
 
-    // 5. Iconic Nanning Green E-Bike Plate (桂A·绿城) sharing one cached texture
     const plateTex = getNanningPlateTexture();
     const plate = new THREE.Mesh(
       new THREE.PlaneGeometry(0.28, 0.14),
@@ -560,7 +678,6 @@ export class VehicleActor {
     );
     plate.position.set(0, 0.56, 0.88);
     this.visualHolder.add(plate);
-    void seatMat;
   }
 
   private buildFallbackCar(bodyColor: number, accentColor: number): void {
@@ -613,31 +730,79 @@ export class VehicleActor {
     return spot;
   }
 
-  /**
-   * Place vehicle as a parked physical object in the world (players can walk around it and press F to enter).
-   */
+  private resetDynamicStates(initialSpeed = 0): void {
+    this.forwardSpeed = initialSpeed;
+    this.prevForwardSpeed = initialSpeed;
+    this.lateralSpeed = 0;
+    this.longAccel = 0;
+    this.smoothedSteer = 0;
+    this.visualSteerAngle = 0;
+    this.shiftTimer = 0;
+    this.shiftKickPulse = 0;
+    this.driftActive = false;
+    this.driftAngleDeg = 0;
+    this.slipIntensity = 0;
+    this.isBrakingState = false;
+    this.throttleLoad = 0;
+    this.rollPos = 0;
+    this.rollVel = 0;
+    this.pitchPos = 0;
+    this.pitchVel = 0;
+    this.heavePos = 0;
+    this.heaveVel = 0;
+    this.groundSlopeRad = 0;
+    this.camBoostFovPos = 0;
+    this.camBoostFovVel = 0;
+    this.camLaunchPullback = 0;
+    this.camShiftShakeTimer = 0;
+    this.camDriftLookX = 0;
+    this.chassisGroup.rotation.set(0, 0, 0);
+    this.chassisGroup.position.set(0, 0, 0);
+
+    // Choose matching initial gear for entrySpeed
+    if (this.handling.gearCount === 0) {
+      this.gearIndex = 0;
+      this.gearLabel = Math.abs(initialSpeed) < 0.25 ? 'P' : 'E';
+      this.currentRpm =
+        (Math.abs(initialSpeed) / Math.max(1, this.handling.maxForwardSpeed)) *
+        this.handling.redlineRpm;
+    } else {
+      let g = 1;
+      for (let i = 0; i < this.handling.gearCount; i++) {
+        if (Math.abs(initialSpeed) > this.handling.gearSpeedTops[i] * 0.92 && i + 1 < this.handling.gearCount) {
+          g = i + 2;
+        }
+      }
+      this.gearIndex = g;
+      this.gearLabel = Math.abs(initialSpeed) < 0.25 ? 'P' : (String(g) as VehicleGearLabel);
+      this.currentRpm = this.handling.idleRpm;
+    }
+    this.rpmNormalized = clamp(
+      this.currentRpm / Math.max(1, this.handling.redlineRpm),
+      0,
+      1
+    );
+    this.updateBrakeLightVisual(false);
+    this.effectsLayer?.breakSkidRibbon();
+  }
+
   public parkInWorld(physics: PhysicsWorld, position: Vec3Tuple, yaw: number): void {
     this.detachFromPhysics();
     this.physics = physics;
     this.yaw = yaw;
     this.prevPhysYaw = yaw;
     this.currPhysYaw = yaw;
-    this.forwardSpeed = 0;
-    this.steerAngle = 0;
     this.movementFrozen = false;
-    this.chassisGroup.rotation.set(0, 0, 0);
+    this.resetDynamicStates(0);
 
     const he = this.spec.halfExtents;
     const bodyY = Math.max(position[1], 0) + he[1];
-    this.parkedBody = physics.addStaticBoxBody(
-      [position[0], bodyY, position[2]],
-      he,
-      yaw
-    );
+    this.parkedBody = physics.addStaticBoxBody([position[0], bodyY, position[2]], he, yaw);
     this.prevPhysPos.set(position[0], bodyY, position[2]);
     this.currPhysPos.set(position[0], bodyY, position[2]);
     this.root.position.set(position[0], Math.max(0, position[1]), position[2]);
     this.root.rotation.set(0, yaw, 0);
+    this.lastGroundHeight = Math.max(0, position[1]);
     this.setHeadlights(false);
     if (this.parkedWheelsMesh) {
       this.parkedWheelsMesh.visible = true;
@@ -645,9 +810,6 @@ export class VehicleActor {
     }
   }
 
-  /**
-   * Switch vehicle into active dynamic driving physics.
-   */
   public attachToPhysics(physics: PhysicsWorld, position: Vec3Tuple, yaw: number): void {
     this.detachFromPhysics();
     this.physics = physics;
@@ -657,20 +819,25 @@ export class VehicleActor {
     }
     const he = this.spec.halfExtents;
     const bodyY = Math.max(position[1], 0) + he[1] + 0.12;
-    this.body = physics.createVehicleBody(
-      [position[0], bodyY, position[2]],
-      yaw,
-      he
-    );
+    this.body = physics.createVehicleBody([position[0], bodyY, position[2]], yaw, he);
+    // Eliminate phantom flat-box Coulomb ground friction (0.325 * 24 = 7.8 m/s^2)
+    // so engineered VehicleHandlingProfile torque, braking, coasting & surface drag are exact.
+    this.body.setLinearDamping(0.02);
+    if (this.body.numColliders() > 0) {
+      const col = this.body.collider(0);
+      col.setFriction(0.0);
+      col.setFrictionCombineRule(1 as RAPIER.CoefficientCombineRule); // CoefficientCombineRule.Min
+    }
     this.yaw = yaw;
     this.prevPhysYaw = yaw;
     this.currPhysYaw = yaw;
-    this.forwardSpeed = 0;
     this.movementFrozen = false;
+    this.resetDynamicStates(0);
     this.prevPhysPos.set(position[0], bodyY, position[2]);
     this.currPhysPos.set(position[0], bodyY, position[2]);
     this.root.position.set(position[0], Math.max(0, position[1]), position[2]);
     this.root.rotation.set(0, yaw, 0);
+    this.lastGroundHeight = Math.max(0, position[1]);
     this.cameraSnapped = false;
   }
 
@@ -682,6 +849,7 @@ export class VehicleActor {
     this.body = null;
     this.parkedBody = null;
     this.physics = null;
+    this.effectsLayer?.breakSkidRibbon();
   }
 
   public setMovementFrozen(frozen: boolean): void {
@@ -697,6 +865,7 @@ export class VehicleActor {
         this.prevPhysYaw = this.yaw;
         this.currPhysYaw = this.yaw;
         this.forwardSpeed = 0;
+        this.lateralSpeed = 0;
       }
     }
   }
@@ -705,8 +874,7 @@ export class VehicleActor {
     this.yaw = yaw;
     this.prevPhysYaw = yaw;
     this.currPhysYaw = yaw;
-    this.forwardSpeed = entrySpeed;
-    this.steerAngle = 0;
+    this.resetDynamicStates(entrySpeed);
     const he = this.spec.halfExtents;
     const spawnY = Math.max(position[1], 0) + he[1] + 0.1;
 
@@ -716,10 +884,7 @@ export class VehicleActor {
       this.body.setRotation({ x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) }, true);
       const fwdX = -Math.sin(yaw);
       const fwdZ = -Math.cos(yaw);
-      this.body.setLinvel(
-        { x: fwdX * entrySpeed, y: 0, z: fwdZ * entrySpeed },
-        true
-      );
+      this.body.setLinvel({ x: fwdX * entrySpeed, y: 0, z: fwdZ * entrySpeed }, true);
       this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     }
 
@@ -727,13 +892,15 @@ export class VehicleActor {
     this.currPhysPos.set(position[0], spawnY, position[2]);
     this.root.position.set(position[0], Math.max(0, position[1]), position[2]);
     this.root.rotation.set(0, yaw, 0);
+    this.lastGroundHeight = Math.max(0, position[1]);
+    this.currentSurface = resolveRoadSurface(position, 0);
+    this.lastBumpSurface = this.currentSurface;
     this.cameraSnapped = false;
   }
 
   public getExitPosition(): Vec3Tuple {
     const rightX = Math.cos(this.yaw);
     const rightZ = -Math.sin(this.yaw);
-    // Step out on driver's left side (-right)
     const offset = this.spec.exitSideOffset;
     return [
       this.root.position.x - rightX * offset,
@@ -762,6 +929,42 @@ export class VehicleActor {
     return Math.abs(this.forwardSpeed) * 3.6;
   }
 
+  public getForwardSpeed(): number {
+    return this.forwardSpeed;
+  }
+
+  public getSurfaceKind(): VehicleSurfaceKind {
+    return this.currentSurface;
+  }
+
+  public getCurrentGearLabel(): VehicleGearLabel {
+    return this.gearLabel;
+  }
+
+  public getCurrentRpm(): number {
+    return this.currentRpm;
+  }
+
+  public isDrifting(): boolean {
+    return this.driftActive;
+  }
+
+  public getDriftAngleDeg(): number {
+    return this.driftAngleDeg;
+  }
+
+  public getSlipIntensity(): number {
+    return this.slipIntensity;
+  }
+
+  /**
+   * Fixed-timestep 60Hz vehicle dynamics step:
+   * 1. Surface detection & 2-point ground slope / bump probing
+   * 2. Speed-adaptive non-twitch steering smoothing
+   * 3. Multi-speed gearbox, RPM & torque curve
+   * 4. Ackermann bicycle steering + controllable drift + anti-spin stabilizer
+   * 5. 2nd-order spring-damper independent suspension (pitch, roll/lean, heave)
+   */
   public stepPhysicsControl(fixedDt: number, input: InputState): void {
     if (!this.body) return;
 
@@ -771,73 +974,495 @@ export class VehicleActor {
 
     if (this.movementFrozen) {
       this.forwardSpeed = 0;
+      this.lateralSpeed = 0;
       this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
       this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
       return;
     }
 
-    const linvel = this.body.linvel();
+    const h = this.handling;
+    const he = this.spec.halfExtents;
+    const groundY = Math.max(0, prePos.y - he[1]);
     const fwdX = -Math.sin(this.yaw);
     const fwdZ = -Math.cos(this.yaw);
-    const currentForward = linvel.x * fwdX + linvel.z * fwdZ;
+    const rightX = Math.cos(this.yaw);
+    const rightZ = -Math.sin(this.yaw);
 
-    const targetMax = input.boost ? this.boostSpeed : this.maxForwardSpeed;
-    const accel = input.boost ? this.acceleration * 1.45 : this.acceleration;
+    // -----------------------------------------------------------------------
+    // 1. Ground Slope Probe + Surface Material Resolution
+    // -----------------------------------------------------------------------
+    let measuredSlope = 0;
+    let verticalStepDelta = groundY - this.lastGroundHeight;
+    this.lastGroundHeight = groundY;
 
-    let nextSpeed = currentForward;
-    if (input.handbrake || input.brake) {
-      const brakeDecel = 38 * fixedDt;
-      if (Math.abs(nextSpeed) <= brakeDecel) {
-        nextSpeed = 0;
-      } else {
-        nextSpeed -= Math.sign(nextSpeed) * brakeDecel;
-      }
-    } else if (Math.abs(input.throttle) > 0.02) {
-      if (input.throttle > 0) {
-        nextSpeed = Math.min(targetMax, nextSpeed + input.throttle * accel * fixedDt);
-      } else {
-        nextSpeed = Math.max(
-          -this.maxReverseSpeed,
-          nextSpeed + input.throttle * accel * 0.85 * fixedDt
+    if (this.physics) {
+      const probeHalf = Math.min(2.0, h.wheelbaseM * 0.45);
+      const rayStartY = prePos.y + 0.65;
+      const maxRayDist = he[1] + 2.2;
+      const frontHit = this.physics.castGroundRay(
+        [prePos.x + fwdX * probeHalf, rayStartY, prePos.z + fwdZ * probeHalf],
+        maxRayDist,
+        this.body
+      );
+      const rearHit = this.physics.castGroundRay(
+        [prePos.x - fwdX * probeHalf, rayStartY, prePos.z - fwdZ * probeHalf],
+        maxRayDist,
+        this.body
+      );
+      if (frontHit !== null && rearHit !== null) {
+        const frontGroundY = rayStartY - frontHit;
+        const rearGroundY = rayStartY - rearHit;
+        measuredSlope = clamp(
+          Math.atan2(frontGroundY - rearGroundY, probeHalf * 2),
+          -0.36,
+          0.36
         );
       }
+    }
+    this.groundSlopeRad += (measuredSlope - this.groundSlopeRad) * Math.min(1, fixedDt * 14);
+    this.currentSurface = resolveRoadSurface([prePos.x, groundY, prePos.z], this.groundSlopeRad);
+    const surfaceMod = h.surfaces[this.currentSurface];
+
+    // -----------------------------------------------------------------------
+    // 2. Smooth Anti-Twitch Steering Input Filter
+    // -----------------------------------------------------------------------
+    const rawSteer = clamp(input.steer, -1, 1);
+    const isIncreasingSteer =
+      Math.abs(rawSteer) > Math.abs(this.smoothedSteer) &&
+      Math.sign(rawSteer) === (Math.sign(this.smoothedSteer) || Math.sign(rawSteer));
+    const steerRate = isIncreasingSteer ? h.steerAttackRate : h.steerReturnRate;
+    const maxSteerStep = steerRate * fixedDt;
+    const steerDelta = clamp(rawSteer - this.smoothedSteer, -maxSteerStep, maxSteerStep);
+    this.smoothedSteer = clamp(this.smoothedSteer + steerDelta, -1, 1);
+
+    // -----------------------------------------------------------------------
+    // 3. Project Current World Velocity into Vehicle Heading Frame
+    // -----------------------------------------------------------------------
+    const linvel = this.body.linvel();
+    const currentForward = linvel.x * fwdX + linvel.z * fwdZ;
+    const currentLateral = linvel.x * rightX + linvel.z * rightZ;
+    const speedAbs = Math.abs(currentForward);
+
+    // -----------------------------------------------------------------------
+    // 4. Multi-Speed Gearbox & Realistic RPM Simulation
+    // -----------------------------------------------------------------------
+    if (this.shiftTimer > 0) {
+      this.shiftTimer = Math.max(0, this.shiftTimer - fixedDt);
+    }
+    this.shiftKickPulse = Math.max(0, this.shiftKickPulse - fixedDt * 4.5);
+
+    const boostRatio = input.boost ? h.boostSpeed / Math.max(1, h.maxForwardSpeed) : 1.0;
+    const effTopSpeed =
+      (input.boost ? h.boostSpeed : h.maxForwardSpeed) * surfaceMod.topSpeedMult;
+    let torqueFactor = 1.0;
+
+    if (h.gearCount === 0) {
+      // Single-speed EV (Nanning E-Scooter)
+      this.gearIndex = 0;
+      this.gearLabel =
+        speedAbs < 0.25 && Math.abs(input.throttle) < 0.05
+          ? 'P'
+          : currentForward < -0.25
+            ? 'R'
+            : 'E';
+      const evRpmTarget = clamp(
+        (speedAbs / Math.max(1, h.boostSpeed)) * h.redlineRpm +
+          Math.max(0, input.throttle) * 950,
+        0,
+        h.redlineRpm
+      );
+      this.currentRpm += (evRpmTarget - this.currentRpm) * Math.min(1, fixedDt * 14);
+      const lowPunch =
+        1 + h.lowSpeedTorqueBoost * Math.max(0, 1 - speedAbs / h.lowSpeedTorqueCeiling);
+      torqueFactor = lowPunch;
     } else {
-      nextSpeed *= Math.exp(-1.8 * fixedDt);
+      // Multi-speed combustion gearbox (4 / 5 / 6 gears)
+      if (currentForward < -0.25) {
+        this.gearIndex = 0;
+        this.gearLabel = 'R';
+        const revRatio = clamp(speedAbs / Math.max(1, h.maxReverseSpeed), 0, 1);
+        const revRpm = h.idleRpm + revRatio * (h.redlineRpm - h.idleRpm) * 0.62;
+        this.currentRpm += (revRpm - this.currentRpm) * Math.min(1, fixedDt * 12);
+        torqueFactor = 0.85;
+      } else {
+        if (this.gearIndex < 1) this.gearIndex = 1;
+        const gearScale = 1 + (boostRatio - 1) * 0.55;
+        const curTop = h.gearSpeedTops[this.gearIndex - 1] * gearScale * surfaceMod.topSpeedMult;
+        const prevTop =
+          this.gearIndex > 1
+            ? h.gearSpeedTops[this.gearIndex - 2] * gearScale * surfaceMod.topSpeedMult
+            : 0;
+
+        // Upshift near redline when accelerating
+        if (
+          this.shiftTimer <= 0 &&
+          this.gearIndex < h.gearCount &&
+          currentForward >= curTop * 0.94 &&
+          input.throttle > 0.12
+        ) {
+          this.gearIndex += 1;
+          this.shiftTimer = h.shiftDurationSec;
+          this.shiftKickPulse = h.shiftKickStrength;
+          this.camShiftShakeTimer = 0.14;
+          // Crisp RPM drop & shift torque kick into suspension pitch!
+          this.currentRpm = Math.max(h.idleRpm + 900, this.currentRpm * 0.66);
+          this.pitchVel -= h.shiftKickStrength * 0.36;
+        } else if (
+          this.shiftTimer <= 0 &&
+          this.gearIndex > 1 &&
+          currentForward < prevTop * 0.72
+        ) {
+          // Smooth downshift with hysteresis
+          this.gearIndex -= 1;
+          this.currentRpm = Math.min(h.redlineRpm * 0.88, this.currentRpm * 1.24);
+        }
+
+        const nextGearTop =
+          h.gearSpeedTops[this.gearIndex - 1] * gearScale * surfaceMod.topSpeedMult;
+        const gearFloor = this.gearIndex > 1 ? h.gearSpeedTops[this.gearIndex - 2] * 0.48 : 0;
+        const gearSpan = Math.max(2.5, nextGearTop - gearFloor);
+        const inGearFrac = clamp((currentForward - gearFloor) / gearSpan, 0, 1.04);
+        const clutchLaunchSlip =
+          Math.max(0, 1 - speedAbs / 3.2) * Math.max(0, input.throttle) * 0.18;
+
+        const targetRpm =
+          this.shiftTimer > 0
+            ? h.idleRpm + (h.redlineRpm - h.idleRpm) * clamp(inGearFrac * 0.78, 0.22, 0.72)
+            : h.idleRpm +
+              (h.redlineRpm - h.idleRpm) *
+                clamp(
+                  inGearFrac * 0.99 + clutchLaunchSlip + (this.driftActive ? 0.1 : 0),
+                  0,
+                  1
+                );
+
+        const rpmLerp = this.shiftTimer > 0 ? 22 : 16;
+        this.currentRpm += (targetRpm - this.currentRpm) * Math.min(1, fixedDt * rpmLerp);
+
+        const rpmBand = clamp(
+          (this.currentRpm - h.idleRpm) / Math.max(1, h.redlineRpm - h.idleRpm),
+          0,
+          1
+        );
+        const gearMult = h.gearTorqueMults[this.gearIndex - 1] ?? 0.5;
+        const curveMult = 0.82 + 0.28 * Math.sin(rpmBand * Math.PI);
+        const lowPunch =
+          1 + h.lowSpeedTorqueBoost * Math.max(0, 1 - speedAbs / h.lowSpeedTorqueCeiling);
+        torqueFactor = gearMult * curveMult * lowPunch;
+
+        if (this.shiftTimer > 0) {
+          // Brief torque cut during gear change creates authentic manual/DCT cadence
+          torqueFactor *= 0.32;
+        }
+
+        this.gearLabel =
+          speedAbs < 0.25 && Math.abs(input.throttle) < 0.05
+            ? 'P'
+            : (String(this.gearIndex) as VehicleGearLabel);
+      }
+    }
+
+    this.rpmNormalized = clamp(this.currentRpm / Math.max(1, h.redlineRpm), 0, 1);
+
+    // -----------------------------------------------------------------------
+    // 5. Drift State Detection (RWD / AWD Controlled Slide vs Straight Brake)
+    // -----------------------------------------------------------------------
+    const footBraking =
+      input.brake || (input.throttle < -0.1 && currentForward > 0.65);
+    const wantsDriftEntry =
+      h.driftCapable &&
+      input.handbrake &&
+      !input.brake &&
+      currentForward >= h.driftMinSpeedMs &&
+      (Math.abs(this.smoothedSteer) > 0.15 || this.driftActive);
+
+    const prevSlipDeg =
+      speedAbs > 2.5
+        ? Math.abs((Math.atan2(currentLateral, Math.max(2.0, speedAbs)) * 180) / Math.PI)
+        : 0;
+
+    if (wantsDriftEntry) {
+      this.driftActive = true;
+    } else if (
+      this.driftActive &&
+      (!h.driftCapable ||
+        currentForward < h.driftMinSpeedMs * 0.58 ||
+        footBraking ||
+        (!input.handbrake && prevSlipDeg < 6.5))
+    ) {
+      this.driftActive = false;
+    }
+
+    // Emergency braking applies when foot brake is pressed OR straight-line handbrake without drifting
+    const emergencyBrake =
+      input.brake || (input.handbrake && !this.driftActive);
+    this.isBrakingState = emergencyBrake || footBraking;
+
+    // -----------------------------------------------------------------------
+    // 6. Longitudinal Dynamics (Accel / Brake / Coasting / Surface Drag)
+    // -----------------------------------------------------------------------
+    let nextSpeed = currentForward;
+    this.throttleLoad = 0;
+
+    if (emergencyBrake || footBraking) {
+      const decel = h.brakeDecel * surfaceMod.brakeMult * fixedDt;
+      if (Math.abs(nextSpeed) <= decel) {
+        nextSpeed = 0;
+      } else {
+        nextSpeed -= Math.sign(nextSpeed) * decel;
+      }
+    } else if (input.throttle > 0.02) {
+      this.throttleLoad = input.throttle;
+      const boostMult = input.boost ? h.boostAccelMult : 1.0;
+      const driveAcc =
+        input.throttle * h.driveAccel * torqueFactor * boostMult * surfaceMod.accelMult;
+      const aeroDecel = h.aeroDrag * nextSpeed * Math.abs(nextSpeed);
+      const driftScrub = this.driftActive ? 1.85 : 0;
+      const slopeForce = -Math.sin(this.groundSlopeRad) * 9.8;
+
+      if (nextSpeed > effTopSpeed) {
+        // Gently scrub excess speed when leaving Boost or entering grass/gravel
+        const excessDrag = (nextSpeed - effTopSpeed) * 2.4 + 2.2;
+        nextSpeed = Math.max(effTopSpeed, nextSpeed - excessDrag * fixedDt);
+      } else {
+        nextSpeed = Math.min(
+          effTopSpeed,
+          nextSpeed + (driveAcc - aeroDecel - driftScrub + slopeForce) * fixedDt
+        );
+      }
+    } else if (input.throttle < -0.02) {
+      this.throttleLoad = Math.abs(input.throttle) * 0.7;
+      const revAcc = input.throttle * h.driveAccel * 0.72 * surfaceMod.accelMult;
+      nextSpeed = Math.max(-h.maxReverseSpeed, nextSpeed + revAcc * fixedDt);
+    } else {
+      // Natural inertia-weighted coasting (Bus glides long, E-scooter slows smoothly)
+      const surfaceRollExtra = (1 - surfaceMod.topSpeedMult) * 1.9;
+      const coastDecay = Math.exp(-(h.coastDrag + surfaceRollExtra) * fixedDt);
+      nextSpeed *= coastDecay;
       if (Math.abs(nextSpeed) < 0.08) nextSpeed = 0;
     }
 
-    const speedRatio = Math.min(1, Math.abs(nextSpeed) / 5.5);
-    const reverseSign = nextSpeed >= -0.2 ? 1 : -1;
-    const highSpeedSteerDamp = 1 - Math.min(0.4, Math.abs(nextSpeed) / 68);
-    const yawDelta =
-      -input.steer *
-      this.turnRate *
-      speedRatio *
-      highSpeedSteerDamp *
-      reverseSign *
-      fixedDt;
+    // Smoothly cap top speed in drift so slide stays controllable
+    if (this.driftActive && input.handbrake && input.throttle <= 0.05) {
+      nextSpeed = Math.max(0, nextSpeed - h.brakeDecel * 0.28 * fixedDt);
+    }
 
-    this.yaw += yawDelta;
+    this.prevForwardSpeed = this.forwardSpeed;
     this.forwardSpeed = nextSpeed;
+    this.longAccel = clamp((nextSpeed - this.prevForwardSpeed) / fixedDt, -30, 22);
+    this.distanceTraveled += Math.abs(nextSpeed) * fixedDt;
 
+    // -----------------------------------------------------------------------
+    // 7. Ackermann Bicycle Steering + Controllable Drift + Anti-Spin Stabilizer
+    // -----------------------------------------------------------------------
+    const speedFrac = clamp(Math.abs(nextSpeed) / Math.max(1, h.maxForwardSpeed), 0, 1.15);
+    const speedSteerReduction = 1 - h.highSpeedSteerDamp * Math.min(1, speedFrac * speedFrac);
+    const maxSteerRad = (h.maxSteerDeg * Math.PI) / 180;
+    const frontSteerRad = this.smoothedSteer * maxSteerRad * speedSteerReduction;
+
+    // Surface understeer factor (convertible pushes slightly on grass, SUV stays planted)
+    const gripTurnFactor = 0.78 + 0.22 * surfaceMod.gripMult;
+    let yawRate =
+      Math.abs(nextSpeed) > 0.08
+        ? -(nextSpeed / h.wheelbaseM) * Math.tan(frontSteerRad) * gripTurnFactor
+        : 0;
+
+    // Limit extreme low-speed/high-speed yaw spikes
+    const maxYawRate = this.kind === 'escooter' ? 3.2 : this.kind === 'bus' ? 1.55 : 2.65;
+    yawRate = clamp(yawRate, -maxYawRate, maxYawRate);
+
+    if (this.driftActive) {
+      // Boost turn-in authority to kick rear end out cleanly
+      yawRate *= h.driftYawBoost;
+
+      // Anti-spin counter-steer stabilizer: keeps slip angle right inside the sweet spot!
+      const signedSlipRad = Math.atan2(currentLateral, Math.max(2.5, Math.abs(nextSpeed)));
+      const signedSlipDeg = (signedSlipRad * 180) / Math.PI;
+      const absSlipDeg = Math.abs(signedSlipDeg);
+      if (absSlipDeg > h.driftTargetSlipDeg) {
+        const excessRad = ((absSlipDeg - h.driftTargetSlipDeg) * Math.PI) / 180;
+        // Slip to the right (+lateral) happens during left turn (+yawRate) -> stabilize yawRate toward 0
+        yawRate -= Math.sign(signedSlipRad) * excessRad * h.driftStabilizer;
+      }
+      yawRate = clamp(yawRate, -maxYawRate * 1.25, maxYawRate * 1.25);
+    }
+
+    const yawDelta = yawRate * fixedDt;
+    this.yaw += yawDelta;
+
+    // Re-project world velocity into NEW heading frame (authentic lateral drift momentum!)
     const newFwdX = -Math.sin(this.yaw);
     const newFwdZ = -Math.cos(this.yaw);
-    const lateralGrip = input.handbrake ? 0.9 : 0.72;
-    const rightX = Math.cos(this.yaw);
-    const rightZ = -Math.sin(this.yaw);
-    const currentLateral = (linvel.x * rightX + linvel.z * rightZ) * lateralGrip;
+    const newRightX = Math.cos(this.yaw);
+    const newRightZ = -Math.sin(this.yaw);
 
+    const projectedLat = linvel.x * newRightX + linvel.z * newRightZ;
+    const baseLatGrip = this.driftActive ? h.driftLateralGrip : h.lateralGrip;
+    const effectiveLatGrip = baseLatGrip * surfaceMod.gripMult;
+    let nextLateral = projectedLat * Math.exp(-effectiveLatGrip * fixedDt);
+
+    // During active drift, feed subtle progressive rear-kick velocity so the slide looks & feels silky
+    if (this.driftActive && Math.abs(this.smoothedSteer) > 0.12 && nextSpeed > 4.0) {
+      const targetLat =
+        -Math.sign(this.smoothedSteer) *
+        Math.min(nextSpeed * 0.56, nextSpeed * Math.tan((h.driftTargetSlipDeg * Math.PI) / 180));
+      nextLateral += (targetLat - nextLateral) * Math.min(1, fixedDt * 2.8);
+    }
+
+    if (Math.abs(nextLateral) < 0.02) nextLateral = 0;
+    this.lateralSpeed = nextLateral;
+
+    // Drift angle & slip intensity (drives tire smoke, skidmarks, HUD & M4 tire screech)
+    const rawSlipRad =
+      Math.abs(nextSpeed) > 1.8
+        ? Math.atan2(nextLateral, Math.max(2.0, Math.abs(nextSpeed)))
+        : 0;
+    this.driftAngleDeg = Number(((Math.abs(rawSlipRad) * 180) / Math.PI).toFixed(1));
+
+    let slip = 0;
+    if (this.driftActive) {
+      slip = clamp(0.42 + (this.driftAngleDeg - 6) / 28, 0.35, 1.0);
+    } else if (emergencyBrake && Math.abs(nextSpeed) > 8.0 && this.kind !== 'escooter') {
+      // Heavy emergency brake lockup skid
+      slip = clamp((Math.abs(nextSpeed) - 8.0) / 16.0, 0.25, 0.85);
+    } else if (
+      (this.currentSurface === 'grass' || this.currentSurface === 'gravel') &&
+      Math.abs(nextSpeed) > 9.0 &&
+      (Math.abs(this.smoothedSteer) > 0.45 || input.boost)
+    ) {
+      // Off-road gravel/grass roost dust
+      slip = clamp(0.28 + Math.abs(this.smoothedSteer) * 0.35, 0.22, 0.65);
+    }
+    this.slipIntensity = slip;
+
+    // Write final linear velocity & locked upright heading to Rapier body
     this.body.setLinvel(
       {
-        x: newFwdX * nextSpeed + rightX * currentLateral,
-        y: Math.min(linvel.y, 1.5),
-        z: newFwdZ * nextSpeed + rightZ * currentLateral,
+        x: newFwdX * nextSpeed + newRightX * nextLateral,
+        y: Math.min(linvel.y, 1.6),
+        z: newFwdZ * nextSpeed + newRightZ * nextLateral,
       },
       true
     );
     const half = this.yaw * 0.5;
     this.body.setRotation({ x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) }, true);
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+
+    // -----------------------------------------------------------------------
+    // 8. 2nd-Order Spring-Damper Independent Suspension (Roll, Pitch, Heave)
+    // -----------------------------------------------------------------------
+    // Lateral acceleration: positive when steering RIGHT (pushes cars outward LEFT -> +rotation.z;
+    // e-scooter rollDirection=-1 leans INWARD RIGHT -> -rotation.z up to -24°!)
+    const latAccel = nextSpeed * -yawRate;
+    const maxRollRad = (h.maxRollDeg * Math.PI) / 180;
+    const targetRollRad = clamp(
+      ((h.rollDirection * latAccel * h.rollPerLatG) * Math.PI) / 180,
+      -maxRollRad,
+      maxRollRad
+    );
+
+    const maxPitchRad = (h.maxPitchDeg * Math.PI) / 180;
+    // Positive rotation.x lifts nose UP (launch squat); negative dives nose DOWN (brake dive)
+    const accelPitchRad = clamp(
+      ((this.longAccel * h.pitchPerLongG) * Math.PI) / 180,
+      -maxPitchRad,
+      maxPitchRad
+    );
+    const targetPitchRad = clamp(
+      accelPitchRad + this.groundSlopeRad * 0.82,
+      -maxPitchRad - 0.28,
+      maxPitchRad + 0.28
+    );
+
+    // Road micro-undulations & discrete speed-bump / ramp impulses
+    const speedFactor = clamp(Math.abs(nextSpeed) / 9.0, 0, 1.4);
+    let bumpImpulse = 0;
+
+    // Crossing onto a speedbump strip injects a crisp suspension thump!
+    if (this.currentSurface === 'speedbump' && this.lastBumpSurface !== 'speedbump') {
+      bumpImpulse += 1.65 * speedFactor * h.bumpCompliance;
+      this.pitchVel += 0.85 * speedFactor * h.bumpCompliance;
+    }
+    this.lastBumpSurface = this.currentSurface;
+
+    // Real physical ground elevation step changes (ramps / curbs / moguls)
+    if (Math.abs(verticalStepDelta) > 0.012 && Math.abs(verticalStepDelta) < 0.65) {
+      bumpImpulse += clamp(verticalStepDelta * 12.0, -1.8, 1.8) * h.bumpCompliance;
+    }
+
+    // Continuous procedural surface chatter (grass/gravel/granite/speedbump)
+    const waveA = Math.sin(this.distanceTraveled * surfaceMod.bumpFreq * Math.PI * 2);
+    const waveB = Math.sin(this.distanceTraveled * surfaceMod.bumpFreq * 2.37 * Math.PI * 2 + 1.3);
+    const targetHeave = clamp(
+      (waveA * 0.65 + waveB * 0.35) *
+        surfaceMod.bumpStrength *
+        0.11 *
+        h.bumpCompliance *
+        speedFactor,
+      -h.heaveMaxTravelM,
+      h.heaveMaxTravelM
+    );
+    const bumpRollRipple =
+      (waveB * 0.018) * surfaceMod.bumpStrength * h.bumpCompliance * speedFactor;
+
+    // Integrate 2nd-order spring-damper ODEs
+    const rollAcc =
+      h.rollStiffness * (targetRollRad + bumpRollRipple - this.rollPos) -
+      h.rollDamping * this.rollVel;
+    this.rollVel += rollAcc * fixedDt;
+    this.rollPos = clamp(this.rollPos + this.rollVel * fixedDt, -maxRollRad * 1.15, maxRollRad * 1.15);
+
+    const pitchAcc =
+      h.pitchStiffness * (targetPitchRad - this.pitchPos) -
+      h.pitchDamping * this.pitchVel;
+    this.pitchVel += pitchAcc * fixedDt;
+    this.pitchPos = clamp(
+      this.pitchPos + this.pitchVel * fixedDt,
+      -maxPitchRad - 0.32,
+      maxPitchRad + 0.32
+    );
+
+    const heaveAcc =
+      h.heaveStiffness * (targetHeave - this.heavePos) -
+      h.heaveDamping * this.heaveVel;
+    this.heaveVel += (heaveAcc + bumpImpulse * 14.0) * fixedDt;
+    this.heavePos = clamp(
+      this.heavePos + this.heaveVel * fixedDt,
+      -h.heaveMaxTravelM,
+      h.heaveMaxTravelM
+    );
+
+    // -----------------------------------------------------------------------
+    // 9. Emit Rear Tire Smoke & Ground Skidmarks into Shared FX Layer
+    // -----------------------------------------------------------------------
+    if (this.effectsLayer) {
+      if (this.slipIntensity >= 0.16 && Math.abs(nextSpeed) > 2.2) {
+        const rearAxleOffset = h.wheelbaseM * 0.48;
+        const halfTrack = this.kind === 'escooter' ? 0.05 : he[0] * 0.78;
+        const rearCenterX = prePos.x - newFwdX * rearAxleOffset;
+        const rearCenterZ = prePos.z - newFwdZ * rearAxleOffset;
+        const leftW: Vec3Tuple = [
+          rearCenterX - newRightX * halfTrack,
+          groundY,
+          rearCenterZ - newRightZ * halfTrack,
+        ];
+        const rightW: Vec3Tuple = [
+          rearCenterX + newRightX * halfTrack,
+          groundY,
+          rearCenterZ + newRightZ * halfTrack,
+        ];
+        this.effectsLayer.emitWheelSlip(
+          fixedDt,
+          leftW,
+          rightW,
+          this.slipIntensity,
+          this.currentSurface,
+          [newFwdX * nextSpeed + newRightX * nextLateral, 0, newFwdZ * nextSpeed + newRightZ * nextLateral]
+        );
+      } else {
+        this.effectsLayer.breakSkidRibbon();
+      }
+    }
   }
 
   public capturePostPhysicsStep(): void {
@@ -880,15 +1505,36 @@ export class VehicleActor {
   ): void {
     const clampedDt = Math.min(dt, 0.05);
     this.forwardSpeed = cruiseSpeedMs;
-    const nextX = Math.max(
+    this.currentSurface = 'asphalt';
+    this.driftActive = false;
+    this.slipIntensity = 0;
+    this.isBrakingState = false;
+    this.gearLabel =
+      this.handling.gearCount === 0
+        ? 'E'
+        : (String(Math.max(1, this.handling.gearCount - 1)) as VehicleGearLabel);
+    this.rpmNormalized = 0.72;
+    this.currentRpm = this.handling.redlineRpm * 0.72;
+
+    const nextX = clamp(
+      this.root.position.x + input.steer * 6.5 * clampedDt,
       -lateralLimit,
-      Math.min(lateralLimit, this.root.position.x + input.steer * 6.5 * clampedDt)
+      lateralLimit
     );
     this.root.position.set(nextX, 0, 0);
     this.yaw = -input.steer * 0.08;
     this.root.rotation.set(0, this.yaw, 0);
+    this.rollPos = input.steer * (this.kind === 'escooter' ? -0.18 : 0.05);
+    this.pitchPos = 0;
+    this.heavePos = Math.sin(performance.now() * 0.012) * 0.015;
 
     this.updateVisualAnimations(clampedDt, input);
+  }
+
+  private updateBrakeLightVisual(braking: boolean): void {
+    this.brakeLightMat.color.setHex(braking ? 0xff2233 : 0x5c1116);
+    this.brakeGlowMesh.visible = braking;
+    (this.brakeGlowMesh.material as THREE.MeshBasicMaterial).opacity = braking ? 0.42 : 0;
   }
 
   private updateVisualAnimations(dt: number, input: InputState): void {
@@ -898,22 +1544,19 @@ export class VehicleActor {
       w.rotation.x = this.wheelSpin;
     }
 
-    const targetSteerAngle = -input.steer * 0.42;
-    this.steerAngle += (targetSteerAngle - this.steerAngle) * Math.min(1, dt * 12);
+    const targetSteerAngle = -this.smoothedSteer * 0.46;
+    this.visualSteerAngle += (targetSteerAngle - this.visualSteerAngle) * Math.min(1, dt * 14);
     for (const pivot of this.frontWheelPivots) {
-      pivot.rotation.y = this.steerAngle;
+      pivot.rotation.y = this.visualSteerAngle;
     }
 
-    // E-scooter leans playfully into corners, cars roll outward gently
-    const leanFactor = this.kind === 'escooter' ? -0.18 : 0.075;
-    const targetRoll = input.steer * Math.min(1, Math.abs(this.forwardSpeed) / 14) * leanFactor;
-    const targetPitch =
-      (input.handbrake || input.brake ? 0.04 : -input.throttle * 0.025) *
-      (input.boost ? 1.45 : 1);
-    this.chassisGroup.rotation.z +=
-      (targetRoll - this.chassisGroup.rotation.z) * Math.min(1, dt * 10);
-    this.chassisGroup.rotation.x +=
-      (targetPitch - this.chassisGroup.rotation.x) * Math.min(1, dt * 10);
+    // Apply 2nd-order spring-damper suspension directly to chassisGroup
+    this.chassisGroup.rotation.z = this.rollPos;
+    this.chassisGroup.rotation.x = this.pitchPos;
+    this.chassisGroup.position.y = this.heavePos;
+
+    // Brake taillights highlight
+    this.updateBrakeLightVisual(this.isBrakingState);
 
     if (input.horn && !this.hornWasDown) {
       this.triggerHorn();
@@ -935,10 +1578,6 @@ export class VehicleActor {
 
   public setHornHandler(handler: ((kind: VehicleKind, freqs: number[]) => void) | null): void {
     this.hornHandler = handler;
-  }
-
-  public getForwardSpeed(): number {
-    return this.forwardSpeed;
   }
 
   public triggerHorn(): void {
@@ -983,9 +1622,12 @@ export class VehicleActor {
     dt: number,
     cameraState: CameraOrbitState,
     inTunnel: boolean,
-    physics?: PhysicsWorld | null
+    physics?: PhysicsWorld | null,
+    isBoosting = false
   ): void {
-    const speedRatio = Math.min(1, Math.abs(this.forwardSpeed) / this.boostSpeed);
+    const clampedDt = Math.min(dt, 0.05);
+    const h = this.handling;
+    const speedRatio = clamp(Math.abs(this.forwardSpeed) / Math.max(1, h.boostSpeed), 0, 1);
 
     if (inTunnel) {
       const baseDist = Math.min(8.2, this.spec.cameraDist) + speedRatio * 0.6;
@@ -1006,25 +1648,55 @@ export class VehicleActor {
         this.camCurrentLook.copy(desiredLook);
         this.cameraSnapped = true;
       } else {
-        this.camCurrentPos.lerp(desiredPos, 1 - Math.exp(-12 * dt));
-        this.camCurrentLook.lerp(desiredLook, 1 - Math.exp(-11 * dt));
+        this.camCurrentPos.lerp(desiredPos, 1 - Math.exp(-12 * clampedDt));
+        this.camCurrentLook.lerp(desiredLook, 1 - Math.exp(-11 * clampedDt));
       }
       camera.position.copy(this.camCurrentPos);
       camera.lookAt(this.camCurrentLook);
       if (Math.abs(camera.fov - 64) > 0.05) {
-        camera.fov += (64 - camera.fov) * Math.min(1, dt * 6);
+        camera.fov += (64 - camera.fov) * Math.min(1, clampedDt * 6);
         camera.updateProjectionMatrix();
       }
       return;
     }
 
-    // Spherical free-look orbit around driving vehicle + wheel zoom + Rapier3D anti-clipping raycast
+    // Per-vehicle Camera Juice:
+    // 1. Launch / Acceleration pullback (visceral torque push-back feel)
+    const accelNorm = clamp(this.longAccel / Math.max(4, h.driveAccel), -0.75, 1.3);
+    const targetPullback = accelNorm * h.cameraLaunchPullbackM;
+    this.camLaunchPullback +=
+      (targetPullback - this.camLaunchPullback) * (1 - Math.exp(-7.5 * clampedDt));
+
+    // 2. Elastic Boost FOV spring (overshoots subtly on Boost ignition!)
+    const boostTarget = isBoosting && this.forwardSpeed > 2.5 ? 1.0 : 0.0;
+    const fovSpringAcc = 48 * (boostTarget - this.camBoostFovPos) - 8.5 * this.camBoostFovVel;
+    this.camBoostFovVel += fovSpringAcc * clampedDt;
+    this.camBoostFovPos = clamp(this.camBoostFovPos + this.camBoostFovVel * clampedDt, -0.1, 1.35);
+
+    // 3. Gear-shift micro-shake & road bump subtle cabin rumble
+    if (this.camShiftShakeTimer > 0) {
+      this.camShiftShakeTimer = Math.max(0, this.camShiftShakeTimer - clampedDt);
+    }
+    const shiftShakeAmp =
+      (this.camShiftShakeTimer / 0.14) * h.cameraShiftShake;
+    const shakeY =
+      shiftShakeAmp > 0.001
+        ? Math.sin(this.camShiftShakeTimer * 120) * shiftShakeAmp
+        : 0;
+
+    // 4. Drift lateral look-ahead
+    const driftDir = this.driftActive ? Math.sign(this.lateralSpeed) : 0;
+    const targetDriftLook = driftDir * h.cameraDriftLookOffset * clamp(this.driftAngleDeg / 28, 0, 1);
+    this.camDriftLookX +=
+      (targetDriftLook - this.camDriftLookX) * (1 - Math.exp(-6.5 * clampedDt));
+
     const yaw = cameraState.yaw;
     const pitch = cameraState.pitch;
-    const targetDist = (this.spec.cameraDist + speedRatio * 2.0) * cameraState.zoom;
+    const targetDist =
+      (this.spec.cameraDist + speedRatio * 1.9 + this.camLaunchPullback) * cameraState.zoom;
 
     const pivotX = this.root.position.x;
-    const pivotY = this.root.position.y + 1.65;
+    const pivotY = this.root.position.y + 1.65 + this.heavePos * 0.45;
     const pivotZ = this.root.position.z;
 
     const cosP = Math.cos(pitch);
@@ -1049,21 +1721,24 @@ export class VehicleActor {
     if (!this.cameraSnapped) {
       this.camCurrentDist = allowedDist;
     } else if (allowedDist < this.camCurrentDist) {
-      this.camCurrentDist += (allowedDist - this.camCurrentDist) * Math.min(1, dt * 26);
+      this.camCurrentDist += (allowedDist - this.camCurrentDist) * Math.min(1, clampedDt * 26);
     } else {
-      this.camCurrentDist += (allowedDist - this.camCurrentDist) * (1 - Math.exp(-7 * dt));
+      this.camCurrentDist += (allowedDist - this.camCurrentDist) * (1 - Math.exp(-7 * clampedDt));
     }
+
+    const camRightX = Math.cos(yaw);
+    const camRightZ = -Math.sin(yaw);
 
     const desiredPos = new THREE.Vector3(
       pivotX + dirX * this.camCurrentDist,
-      Math.max(this.root.position.y + 0.65, pivotY + dirY * this.camCurrentDist + 0.6),
+      Math.max(this.root.position.y + 0.65, pivotY + dirY * this.camCurrentDist + 0.6) + shakeY,
       pivotZ + dirZ * this.camCurrentDist
     );
 
     const desiredLook = new THREE.Vector3(
-      pivotX - Math.sin(yaw) * 4.5,
-      pivotY + 0.35 - sinP * 1.1,
-      pivotZ - Math.cos(yaw) * 4.5
+      pivotX - Math.sin(yaw) * 4.5 + camRightX * this.camDriftLookX,
+      pivotY + 0.35 - sinP * 1.1 + shakeY * 0.5,
+      pivotZ - Math.cos(yaw) * 4.5 + camRightZ * this.camDriftLookX
     );
 
     if (!this.cameraSnapped) {
@@ -1071,8 +1746,8 @@ export class VehicleActor {
       this.camCurrentLook.copy(desiredLook);
       this.cameraSnapped = true;
     } else {
-      const posSmooth = 1 - Math.exp(-13 * dt);
-      const lookSmooth = 1 - Math.exp(-15 * dt);
+      const posSmooth = 1 - Math.exp(-h.cameraPosLag * clampedDt);
+      const lookSmooth = 1 - Math.exp(-h.cameraLookLag * clampedDt);
       this.camCurrentPos.lerp(desiredPos, posSmooth);
       this.camCurrentLook.lerp(desiredLook, lookSmooth);
     }
@@ -1080,9 +1755,12 @@ export class VehicleActor {
     camera.position.copy(this.camCurrentPos);
     camera.lookAt(this.camCurrentLook);
 
-    const targetFov = 56 + speedRatio * 13;
-    if (Math.abs(camera.fov - targetFov) > 0.05) {
-      camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6);
+    const targetFov =
+      h.cameraBaseFov +
+      speedRatio * h.cameraSpeedFovGain +
+      this.camBoostFovPos * h.cameraBoostFovBonus;
+    if (Math.abs(camera.fov - targetFov) > 0.04) {
+      camera.fov += (targetFov - camera.fov) * Math.min(1, clampedDt * 8.5);
       camera.updateProjectionMatrix();
     }
   }
@@ -1102,12 +1780,6 @@ export class VehicleActor {
     inTunnel: boolean
   ): VehicleTelemetry {
     const speedKmh = Math.round(Math.abs(this.forwardSpeed) * 3.6);
-    const gear: VehicleTelemetry['gear'] =
-      Math.abs(this.forwardSpeed) < 0.3
-        ? 'P'
-        : this.forwardSpeed < -0.3
-          ? 'R'
-          : 'D';
     const headingDeg = (((-this.yaw * 180) / Math.PI) % 360 + 360) % 360;
 
     return {
@@ -1118,14 +1790,28 @@ export class VehicleActor {
       nearbyVehicle: null,
       nearbyInteractable: null,
       speedKmh,
-      gear,
-      rpmNormalized: Math.min(1, Math.abs(this.forwardSpeed) / this.boostSpeed),
+      gear: inTunnel ? this.gearLabel : this.gearLabel,
+      rpmNormalized: Number(this.rpmNormalized.toFixed(3)),
       headingDeg: Math.round(headingDeg),
       position: this.getPosition(),
       isBoosting: input.boost && this.forwardSpeed > 2,
       isHonking: this.hornWaveTimer > 0.05,
       isAutopilot: input.source === 'autopilot',
       nearestPortal,
+      rpm: Math.round(this.currentRpm),
+      idleRpm: this.handling.idleRpm,
+      redlineRpm: this.handling.redlineRpm,
+      gearIndex: this.gearIndex,
+      maxGear: this.handling.gearCount,
+      isDrifting: this.driftActive,
+      driftAngleDeg: this.driftAngleDeg,
+      slipRatio: Number(this.slipIntensity.toFixed(2)),
+      surfaceKind: this.currentSurface,
+      handlingTag: this.handling.handlingTag,
+      isBraking: this.isBrakingState,
+      throttleLoad: Number(this.throttleLoad.toFixed(2)),
+      shiftKick: Number(this.shiftKickPulse.toFixed(2)),
+      suspensionCompression: Number(this.heavePos.toFixed(3)),
     };
   }
 
