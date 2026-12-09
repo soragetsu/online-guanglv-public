@@ -1,5 +1,9 @@
 import type {
   EconomySnapshot,
+  FishCatchRequest,
+  FishCatchResponse,
+  MiniGameRecordRequest,
+  MiniGameRecordResponse,
   PurchaseCosmeticResponse,
   RedeemVoucherResponse,
   RewardActionRequest,
@@ -33,4 +37,6 @@ export interface IGuanglvBridgeAdapter {
   redeemVoucher(templateId: string): Promise<RedeemVoucherResponse>;
   verifyVoucherCode(code: string): Promise<{ ok: boolean; voucher?: VoucherTicket; error?: string }>;
   markVoucherRedeemed(code: string): Promise<{ ok: boolean; voucher?: VoucherTicket; error?: string }>;
+  recordMiniGameScore(req: MiniGameRecordRequest): Promise<MiniGameRecordResponse>;
+  recordFishCatch(req: FishCatchRequest): Promise<FishCatchResponse>;
 }

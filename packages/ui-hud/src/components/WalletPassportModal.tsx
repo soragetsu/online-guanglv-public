@@ -4,7 +4,27 @@ import {
   PASSPORT_TOTAL_COUNT,
   VOUCHER_CATALOG,
 } from '@guanglv/shared-protocol';
+import { buildVoucherQrMatrix } from '../qr-svg';
 import { useHudStore } from '../store';
+
+const VoucherQrSvg: React.FC<{ value: string }> = ({ value }) => {
+  const matrix = buildVoucherQrMatrix(value);
+  const size = matrix.length;
+  return (
+    <svg
+      viewBox={`0 0 ${size + 2} ${size + 2}`}
+      className="h-16 w-16 shrink-0 rounded-lg border border-teal-800/20 bg-white p-1"
+      aria-label={`核销二维码 ${value}`}
+    >
+      <rect width={size + 2} height={size + 2} fill="#ffffff" />
+      {matrix.map((row, r) =>
+        row.map((on, c) =>
+          on ? <rect key={`${r}-${c}`} x={c + 1} y={r + 1} width={1} height={1} fill="#0f2926" /> : null
+        )
+      )}
+    </svg>
+  );
+};
 
 export interface WalletPassportModalProps {
   onRedeemVoucher: (templateId: string) => Promise<void>;
@@ -167,14 +187,20 @@ export const WalletPassportModal: React.FC<WalletPassportModalProps> = ({
                     {economy.vouchers.map((v) => (
                       <div
                         key={v.voucherId}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-teal-600/25 bg-teal-50/70 p-3"
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-600/25 bg-teal-50/70 p-3"
                       >
-                        <div>
-                          <div className="text-xs font-black text-teal-950">
-                            {v.title} · <span className="text-amber-700">{v.discountLabel}</span>
-                          </div>
-                          <div className="mt-0.5 font-mono text-[11px] font-bold text-teal-800">
-                            核销码：{v.code} · {v.redeemed ? '已核销' : '待核销'}
+                        <div className="flex items-center gap-3">
+                          <VoucherQrSvg value={v.redeemUrl || v.code} />
+                          <div>
+                            <div className="text-xs font-black text-teal-950">
+                              {v.title} · <span className="text-amber-700">{v.discountLabel}</span>
+                            </div>
+                            <div className="mt-0.5 font-mono text-[11px] font-bold text-teal-800">
+                              核销码：{v.code} · {v.redeemed ? '已核销 ✓' : '待核销'}
+                            </div>
+                            <div className="mt-0.5 text-[10px] text-[#476661]">
+                              门店扫码或点击右侧进入模拟核销页
+                            </div>
                           </div>
                         </div>
                         <a
@@ -183,7 +209,7 @@ export const WalletPassportModal: React.FC<WalletPassportModalProps> = ({
                           rel="noreferrer"
                           className="rounded-full bg-teal-700 px-3 py-1.5 text-[11px] font-extrabold text-white hover:bg-teal-800"
                         >
-                          打开模拟核销 H5 ↗
+                          扫码/打开核销页 ↗
                         </a>
                       </div>
                     ))}

@@ -3,6 +3,8 @@ import { fileURLToPath } from 'node:url';
 import cors from '@fastify/cors';
 import Fastify, { type FastifyRequest } from 'fastify';
 import type {
+  FishCatchRequest,
+  MiniGameRecordRequest,
   RewardActionRequest,
   UpdateProfilePayload,
 } from '@guanglv/shared-protocol';
@@ -118,6 +120,30 @@ app.post<{ Params: { code: string } }>('/api/vouchers/:code/redeem', async (req,
     return reply.code(404).send(res);
   }
   return res;
+});
+
+app.post<{ Body: MiniGameRecordRequest }>('/api/minigames/score', async (req, reply) => {
+  const token = extractBearerToken(req);
+  const user = token ? db.getUserByToken(token) : null;
+  if (!user) {
+    return reply.code(401).send({ error: 'Unauthorized' });
+  }
+  if (!req.body?.gameId || !req.body?.worldId) {
+    return reply.code(400).send({ error: 'Missing required minigame score fields' });
+  }
+  return db.recordMiniGameScore(user.user_id, req.body);
+});
+
+app.post<{ Body: FishCatchRequest }>('/api/minigames/fish-catch', async (req, reply) => {
+  const token = extractBearerToken(req);
+  const user = token ? db.getUserByToken(token) : null;
+  if (!user) {
+    return reply.code(401).send({ error: 'Unauthorized' });
+  }
+  if (!req.body?.speciesId || !req.body?.worldId) {
+    return reply.code(400).send({ error: 'Missing required fish catch fields' });
+  }
+  return db.recordFishCatch(user.user_id, req.body);
 });
 
 app.get('/api/economy/audit', async (req, reply) => {

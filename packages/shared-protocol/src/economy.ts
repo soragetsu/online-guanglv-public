@@ -117,6 +117,26 @@ export const VOUCHER_CATALOG: readonly VoucherCatalogItem[] = [
     venueName: '防城港·广旅白沙湾度假区',
     validDays: 90,
   },
+  {
+    templateId: 'voucher-yongjiang-fish',
+    title: '邕江游船 · 渔韵夜游体验券',
+    subtitle: '邕江木码头垂钓客专享游船票立减礼遇',
+    discountLabel: '立减 ¥20',
+    costCoins: 90,
+    worldId: 'world-hub-port',
+    venueName: '南宁民生码头 · 邕江夜游服务中心',
+    validDays: 45,
+  },
+  {
+    templateId: 'voucher-qilou-suanye',
+    title: '三街两巷 · 广西非遗酸嘢品鉴券',
+    subtitle: '骑楼酸嘢水果摊限定满减体验券',
+    discountLabel: '满 25 减 10',
+    costCoins: 70,
+    worldId: 'world-hub-port',
+    venueName: '南宁三街两巷 · 八桂鲜果酸嘢馆',
+    validDays: 30,
+  },
 ];
 
 export function getVoucherTemplate(templateId: string): VoucherCatalogItem | undefined {
@@ -149,6 +169,69 @@ export interface LedgerEntry {
   createdAt: number;
 }
 
+export interface MiniGameHighScore {
+  gameId: string;
+  bestScore: number;
+  playCount: number;
+  totalCoinsEarned: number;
+  lastPlayedAt: number;
+}
+
+export interface FishingDexEntry {
+  speciesId: string;
+  speciesName: string;
+  rarity: 'common' | 'uncommon' | 'rare' | 'legendary' | 'treasure';
+  catchCount: number;
+  maxWeightKg: number;
+  maxLengthCm: number;
+  firstCaughtAt: number;
+  lastCaughtAt: number;
+}
+
+export interface MiniGameRecordRequest {
+  gameId: string;
+  gameTitle: string;
+  score: number;
+  worldId: string;
+  /** Suggested reward coins from widget (clamped server-side). */
+  rewardCoins: number;
+  /** Optional milestone achievement IDs earned in this run. */
+  achievementIds?: string[];
+}
+
+export interface MiniGameRecordResponse {
+  ok: boolean;
+  deltaCoins: number;
+  isNewBest: boolean;
+  bestScore: number;
+  economy: EconomySnapshot;
+  message: string;
+}
+
+export interface FishCatchRequest {
+  speciesId: string;
+  speciesName: string;
+  rarity: 'common' | 'uncommon' | 'rare' | 'legendary' | 'treasure';
+  weightKg: number;
+  lengthCm: number;
+  rewardCoins: number;
+  worldId: string;
+  pierId?: string;
+  /** Optional bonus voucher template issued on legendary cultural-tourism treasure bottle catch. */
+  bonusVoucherTemplateId?: string;
+}
+
+export interface FishCatchResponse {
+  ok: boolean;
+  deltaCoins: number;
+  isNewSpecies: boolean;
+  isNewRecord: boolean;
+  dexEntry: FishingDexEntry;
+  bonusVoucher?: VoucherTicket;
+  economy: EconomySnapshot;
+  message: string;
+}
+
 export interface EconomySnapshot {
   coins: number;
   totalEarnedCoins: number;
@@ -156,6 +239,9 @@ export interface EconomySnapshot {
   unlockedItems: string[];
   vouchers: VoucherTicket[];
   recentLedger: LedgerEntry[];
+  miniGameScores?: Record<string, MiniGameHighScore>;
+  fishingDex?: Record<string, FishingDexEntry>;
+  miniGameAchievements?: string[];
 }
 
 export interface RewardActionRequest {
