@@ -558,23 +558,33 @@ export class VehicleActor {
     addMergedParts(this.visualHolder, creamMat, creamGeos, false);
 
     const steerPivot = new THREE.Group();
-    steerPivot.position.set(0, 0.98, -0.58);
+    steerPivot.position.set(0, 0.96, -0.54);
 
-    const stemGeo = new THREE.CylinderGeometry(0.05, 0.06, 0.32, 8);
-    stemGeo.translate(0, 0.14, 0);
+    // Ergonomic slight backward stem rake so handlebars & grips sit at chassis Z = -0.45, Y = 1.24 (real e-scooter geometry!)
+    const stemGeo = new THREE.CylinderGeometry(0.05, 0.06, 0.34, 8);
+    stemGeo.rotateX(0.28);
+    stemGeo.translate(0, 0.14, 0.045);
     const handleBarGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.74, 8);
     handleBarGeo.rotateZ(Math.PI / 2);
-    handleBarGeo.translate(0, 0.28, 0);
+    handleBarGeo.translate(0, 0.28, 0.09);
     const pivotChrome: THREE.BufferGeometry[] = [stemGeo, handleBarGeo];
+    const pivotGrips: THREE.BufferGeometry[] = [];
     for (const sx of [-0.28, 0.28]) {
       const stalkGeo = new THREE.CylinderGeometry(0.015, 0.015, 0.18, 6);
-      stalkGeo.translate(sx, 0.37, 0);
+      stalkGeo.translate(sx, 0.37, 0.09);
       const mirrorGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.03, 8);
       mirrorGeo.rotateX(Math.PI / 2);
-      mirrorGeo.translate(sx, 0.45, 0);
+      mirrorGeo.translate(sx, 0.45, 0.09);
       pivotChrome.push(stalkGeo, mirrorGeo);
+
+      // Matte rubber handlebar grip sleeve centered at X = ±0.28, Y = 0.28, Z = +0.09 (chassis Y=1.24, Z=-0.45)
+      const gripGeo = new THREE.CylinderGeometry(0.038, 0.038, 0.18, 8);
+      gripGeo.rotateZ(Math.PI / 2);
+      gripGeo.translate(sx, 0.28, 0.09);
+      pivotGrips.push(gripGeo);
     }
     addMergedParts(steerPivot, chromeMat, pivotChrome, false);
+    addMergedParts(steerPivot, darkMat, pivotGrips, false);
 
     const basket = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.24, 0.26), accentMat);
     basket.position.set(0, 0.02, -0.24);

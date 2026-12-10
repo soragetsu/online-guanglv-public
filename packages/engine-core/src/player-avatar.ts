@@ -184,10 +184,16 @@ export class PlayerAvatarActor {
         }
       }
 
-      const idleAction = this.actions.get('idle');
-      if (idleAction) {
-        idleAction.play();
-        this.currentAnim = 'idle';
+      const initialAnim: AvatarAnimName =
+        this.seatPosture === 'vehicle'
+          ? 'drive'
+          : this.seatPosture === 'bench'
+            ? 'sit'
+            : 'idle';
+      const startAction = this.actions.get(initialAnim) ?? this.actions.get('idle');
+      if (startAction) {
+        startAction.play();
+        this.currentAnim = this.actions.has(initialAnim) ? initialAnim : 'idle';
       }
     }
   }
