@@ -117,6 +117,12 @@ function addMergedParts(
   return mesh;
 }
 
+export interface HandlebarGripAnchors {
+  left: THREE.Object3D;
+  right: THREE.Object3D;
+  gripRadius: number;
+}
+
 /**
  * M3 Differentiated Driving Dynamics VehicleActor:
  * - Independent VehicleHandlingProfile per vehicle class (escooter / convertible / suv / taxi / bus)
@@ -143,6 +149,7 @@ export class VehicleActor {
   private readonly wheels: THREE.Object3D[] = [];
   private parkedWheelsMesh: THREE.Mesh | null = null;
   private readonly frontWheelPivots: THREE.Object3D[] = [];
+  private handlebarGripAnchors: HandlebarGripAnchors | null = null;
   private readonly headlightLensMat: THREE.MeshBasicMaterial;
   private readonly headlightLensMesh: THREE.Mesh | null;
   private readonly headlightSpots: THREE.SpotLight[] = [];
@@ -393,6 +400,10 @@ export class VehicleActor {
     return this.handling;
   }
 
+  public getHandlebarGripAnchors(): HandlebarGripAnchors | null {
+    return this.handlebarGripAnchors;
+  }
+
   public async loadModel(assetKit: AssetKit): Promise<void> {
     if (!this.spec.modelUrl) return;
     const inst = await assetKit.instantiate(this.spec.modelUrl, this.unifier, {
@@ -408,6 +419,7 @@ export class VehicleActor {
     this.visualHolder.clear();
     this.wheels.length = 0;
     this.frontWheelPivots.length = 0;
+    this.handlebarGripAnchors = null;
 
     // Batch all static non-wheel body meshes of the Kenney GLB by material to slash Draw Calls!
     inst.root.updateMatrixWorld(true);
@@ -560,31 +572,76 @@ export class VehicleActor {
     const steerPivot = new THREE.Group();
     steerPivot.position.set(0, 0.96, -0.54);
 
-    // Ergonomic slight backward stem rake so handlebars & grips sit at chassis Z = -0.45, Y = 1.24 (real e-scooter geometry!)
-    const stemGeo = new THREE.CylinderGeometry(0.05, 0.06, 0.34, 8);
-    stemGeo.rotateX(0.28);
-    stemGeo.translate(0, 0.14, 0.045);
-    const handleBarGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.74, 8);
+    // Ergonomic backward stem rake placing handlebar tube at local (0, 0.21, 0.15) -> chassis (0, 1.17, -0.39)
+    const stemGeo = new THREE.CylinderGeometry(0.042, 0.054, 0.31, 8);
+    stemGeo.rotateX(0.54);
+    stemGeo.translate(0, 0.105, 0.075);
+    // Steel handlebar tube ends at X = ±0.32 (tucked cleanly inside outer rubber grips at ±0.342 -> zero end-cap Z-fighting!)
+    const handleBarGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.64, 10);
     handleBarGeo.rotateZ(Math.PI / 2);
-    handleBarGeo.translate(0, 0.28, 0.09);
+    handleBarGeo.translate(0, 0.21, 0.15);
     const pivotChrome: THREE.BufferGeometry[] = [stemGeo, handleBarGeo];
     const pivotGrips: THREE.BufferGeometry[] = [];
-    for (const sx of [-0.28, 0.28]) {
-      const stalkGeo = new THREE.CylinderGeometry(0.015, 0.015, 0.18, 6);
-      stalkGeo.translate(sx, 0.37, 0.09);
-      const mirrorGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.03, 8);
+    const gripRadius = 0.025;
+    const gripCenterX = 0.265;
+    const gripY = 0.21;
+    const gripZ = 0.15;
+
+    for (const sideSign of [-1, 1] as const) {
+      // Switch housing & mirror mount positioned INBOARD of the rubber grip (X = ±0.158) so mirror stalks never pierce hands
+      const switchGeo = new THREE.BoxGeometry(0.054, 0.056, 0.062);
+      switchGeo.translate(sideSign * 0.158, gripY, gripZ);
+      pivotGrips.push(switchGeo);
+
+      // Slightly outward-canted mirror stalk rooted on the inboard switch housing
+      const stalkGeo = new THREE.CylinderGeometry(0.01, 0.011, 0.18, 6);
+      stalkGeo.rotateZ(-sideSign * 0.26);
+      stalkGeo.translate(sideSign * 0.183, gripY + 0.105, gripZ);
+      const mirrorGeo = new THREE.CylinderGeometry(0.056, 0.056, 0.024, 10);
       mirrorGeo.rotateX(Math.PI / 2);
-      mirrorGeo.translate(sx, 0.45, 0.09);
+      mirrorGeo.translate(sideSign * 0.208, gripY + 0.195, gripZ);
       pivotChrome.push(stalkGeo, mirrorGeo);
 
-      // Matte rubber handlebar grip sleeve centered at X = ±0.28, Y = 0.28, Z = +0.09 (chassis Y=1.24, Z=-0.45)
-      const gripGeo = new THREE.CylinderGeometry(0.038, 0.038, 0.18, 8);
+      // Connected brake lever bracket + ergonomic blade sprouting from the front of the switch housing
+      const bracketGeo = new THREE.BoxGeometry(0.024, 0.014, 0.044);
+      bracketGeo.translate(sideSign * 0.175, gripY - 0.004, gripZ - 0.036);
+      const leverGeo = new THREE.BoxGeometry(0.115, 0.011, 0.015);
+      leverGeo.rotateY(-sideSign * 0.14);
+      leverGeo.rotateX(0.35);
+      leverGeo.translate(sideSign * 0.235, gripY - 0.008, gripZ - 0.058);
+      pivotChrome.push(bracketGeo, leverGeo);
+
+      // Matte rubber handlebar grip sleeve centered at X = ±0.265 (diameter 5.0 cm so fingers cleanly wrap 270 deg)
+      const gripGeo = new THREE.CylinderGeometry(gripRadius, gripRadius, 0.154, 10);
       gripGeo.rotateZ(Math.PI / 2);
-      gripGeo.translate(sx, 0.28, 0.09);
+      gripGeo.translate(sideSign * gripCenterX, gripY, gripZ);
       pivotGrips.push(gripGeo);
+
+      // Bar-end chrome cap offset cleanly outside the rubber sleeve (zero coplanar overlap)
+      const capGeo = new THREE.CylinderGeometry(gripRadius + 0.001, gripRadius + 0.001, 0.014, 10);
+      capGeo.rotateZ(Math.PI / 2);
+      capGeo.translate(sideSign * (gripCenterX + 0.084), gripY, gripZ);
+      pivotChrome.push(capGeo);
     }
     addMergedParts(steerPivot, chromeMat, pivotChrome, false);
     addMergedParts(steerPivot, darkMat, pivotGrips, false);
+
+    // Live steering-coupled grip anchors for runtime 2-bone arm IK (facing -Z: left is -X, right is +X)
+    const leftGripAnchor = new THREE.Object3D();
+    leftGripAnchor.name = 'scooter-grip-left';
+    leftGripAnchor.position.set(-gripCenterX, gripY, gripZ);
+    steerPivot.add(leftGripAnchor);
+
+    const rightGripAnchor = new THREE.Object3D();
+    rightGripAnchor.name = 'scooter-grip-right';
+    rightGripAnchor.position.set(gripCenterX, gripY, gripZ);
+    steerPivot.add(rightGripAnchor);
+
+    this.handlebarGripAnchors = {
+      left: leftGripAnchor,
+      right: rightGripAnchor,
+      gripRadius,
+    };
 
     const basket = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.24, 0.26), accentMat);
     basket.position.set(0, 0.02, -0.24);
@@ -1637,7 +1694,8 @@ export class VehicleActor {
       w.rotation.x = this.wheelSpin;
     }
 
-    const targetSteerAngle = -this.smoothedSteer * 0.46;
+    const maxVisualSteer = this.kind === 'escooter' ? 0.30 : 0.46;
+    const targetSteerAngle = -this.smoothedSteer * maxVisualSteer;
     this.visualSteerAngle += (targetSteerAngle - this.visualSteerAngle) * Math.min(1, dt * 14);
     for (const pivot of this.frontWheelPivots) {
       pivot.rotation.y = this.visualSteerAngle;
