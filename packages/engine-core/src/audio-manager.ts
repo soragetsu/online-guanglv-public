@@ -60,6 +60,12 @@ export interface AudioFrameState extends VehicleAudioFrameState {
   onFootSpeedMs: number;
   onFootGrounded: boolean;
   onFootSprinting: boolean;
+  /** Optional weather precipitation intensity (0..1) for dynamic rain ambience. */
+  rainIntensity?: number;
+  /** Optional night factor (0 = day, 1 = night) for birdsong <-> cricket crossfade. */
+  nightFactor?: number;
+  /** Optional global wind strength multiplier (1.0 = calm breeze, > 2.0 = storm gust). */
+  windStrength?: number;
 }
 
 export interface AudioManagerDiagnostics {
@@ -98,12 +104,15 @@ export class AudioManager {
   private motorGain: GainNode | null = null;
   private vehicleAudio: VehicleAudioEngine | null = null;
 
-  // Layer 1 & 6: Continuous Spatial Ambient Zones
+  // Layer 1 & 6: Continuous Spatial Ambient Zones + Weather Soundscape
   private windGain: GainNode | null = null;
+  private rainGain: GainNode | null = null;
+  private rainFilter: BiquadFilterNode | null = null;
   private riverLowGain: GainNode | null = null;
   private riverHighGain: GainNode | null = null;
   private qilouChatterGain: GainNode | null = null;
   private birdCooldownSec = 3.5;
+  private cricketCooldownSec = 2.6;
   private wokCooldownSec = 4.2;
   private boatHornCooldownSec = 9.5;
   private lastQilouProx = 0;
@@ -357,6 +366,29 @@ export class AudioManager {
     this.qilouChatterGain.connect(this.sfxBus);
     chatterSrc.start();
     chatterLfo.start();
+
+    // Continuous subtropical rain ambience bed (lowpass muffled inside tunnels!)
+    const rainSrc = ctx.createBufferSource();
+    rainSrc.buffer = this.noiseBuffer;
+    rainSrc.loop = true;
+
+    const rainHp = ctx.createBiquadFilter();
+    rainHp.type = 'highpass';
+    rainHp.frequency.value = 420;
+
+    this.rainFilter = ctx.createBiquadFilter();
+    this.rainFilter.type = 'lowpass';
+    this.rainFilter.frequency.value = 3400;
+    this.rainFilter.Q.value = 0.65;
+
+    this.rainGain = ctx.createGain();
+    this.rainGain.gain.value = 0.0001;
+
+    rainSrc.connect(rainHp);
+    rainHp.connect(this.rainFilter);
+    this.rainFilter.connect(this.rainGain);
+    this.rainGain.connect(this.sfxBus);
+    rainSrc.start();
   }
 
   private setupBgmLayer(ctx: AudioContext): void {
@@ -520,14 +552,27 @@ export class AudioManager {
       this.syncBgmGainSmooth(0.14);
     }
 
-    // --- Spatial Ambience Zones ---
+    // --- Spatial Ambience Zones + Weather Soundscape ---
+    const rainInt = Math.max(0, Math.min(1, state.rainIntensity ?? 0));
+    const nightFac = Math.max(0, Math.min(1, state.nightFactor ?? 0));
+    const windMult = Math.max(0.5, Math.min(3.5, state.windStrength ?? 1.0));
+
     if (this.windGain) {
       const targetWind = state.inTunnel
         ? 0.012
-        : state.isDriving
-          ? 0.025
-          : 0.042 + Math.min(0.025, state.onFootSpeedMs * 0.003);
+        : (state.isDriving
+            ? 0.025
+            : 0.042 + Math.min(0.025, state.onFootSpeedMs * 0.003)) *
+          (0.75 + 0.45 * windMult);
       this.windGain.gain.setTargetAtTime(targetWind, now, 0.18);
+    }
+
+    if (this.rainGain && this.rainFilter) {
+      const tunnelAtten = state.inTunnel ? 0.16 : state.isDriving ? 0.68 : 1.0;
+      const targetRainGain = rainInt > 0.02 ? (0.04 + rainInt * 0.19) * tunnelAtten : 0.0001;
+      const targetRainCutoff = state.inTunnel ? 620 : 2100 + rainInt * 2400;
+      this.rainGain.gain.setTargetAtTime(targetRainGain, now, 0.25);
+      this.rainFilter.frequency.setTargetAtTime(targetRainCutoff, now, 0.25);
     }
 
     // World-declared water/river/waterfall acoustic zones (0 when world declares none!)
@@ -576,12 +621,20 @@ export class AudioManager {
       }
     }
 
-    // Periodic gentle subtropical birdsong (outdoors & not at highway top speed)
+    // Daytime subtropical birdsong <-> Nighttime summer cricket chorus (outdoors, calm weather)
     if (!state.inTunnel && Math.abs(state.vehicleSpeedMs) < 22) {
-      this.birdCooldownSec -= clampedDt;
-      if (this.birdCooldownSec <= 0) {
-        this.birdCooldownSec = 4.8 + Math.random() * 5.2;
-        this.playDistantBirdChirp();
+      if (nightFac < 0.45 && rainInt < 0.45) {
+        this.birdCooldownSec -= clampedDt;
+        if (this.birdCooldownSec <= 0) {
+          this.birdCooldownSec = 4.8 + Math.random() * 5.2;
+          this.playDistantBirdChirp();
+        }
+      } else if (nightFac >= 0.45 && rainInt < 0.55) {
+        this.cricketCooldownSec -= clampedDt;
+        if (this.cricketCooldownSec <= 0) {
+          this.cricketCooldownSec = 2.8 + Math.random() * 4.4;
+          this.playNightCricketChirp(Math.min(1, (nightFac - 0.35) * 1.4));
+        }
       }
     }
 
@@ -596,6 +649,62 @@ export class AudioManager {
       }
     } else {
       this.stepAccumSec = 0.28;
+    }
+  }
+
+  /**
+   * Procedural delayed rolling thunder rumble paired with storm lightning flashes.
+   */
+  public playThunder(delaySec = 1.0, intensity = 0.85): void {
+    if (!this.ctx || !this.sfxBus || !this.noiseBuffer || this.muted || this.disposed) return;
+    const now = this.ctx.currentTime + Math.max(0.05, delaySec);
+    const clampedInt = Math.max(0.25, Math.min(1.0, intensity));
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.loop = true;
+
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(240 + clampedInt * 140, now);
+    lp.frequency.exponentialRampToValueAtTime(62, now + 2.9);
+    lp.Q.value = 1.4;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.32 * clampedInt, now + 0.14);
+    gain.gain.exponentialRampToValueAtTime(0.14 * clampedInt, now + 0.85);
+    gain.gain.linearRampToValueAtTime(0.22 * clampedInt, now + 1.15);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 3.4);
+
+    src.connect(lp);
+    lp.connect(gain);
+    gain.connect(this.sfxBus);
+    src.start(now);
+    src.stop(now + 3.5);
+  }
+
+  private playNightCricketChirp(intensity: number): void {
+    if (!this.ctx || !this.sfxBus || this.muted || this.disposed) return;
+    const now = this.ctx.currentTime;
+    const pulses = 3 + Math.floor(Math.random() * 3);
+    const baseFreq = 4150 + Math.random() * 520;
+    for (let i = 0; i < pulses; i++) {
+      const t0 = now + i * 0.085;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(baseFreq, t0);
+      osc.frequency.linearRampToValueAtTime(baseFreq + 95, t0 + 0.045);
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(0.018 * intensity, t0 + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.068);
+
+      osc.connect(gain);
+      gain.connect(this.sfxBus);
+      osc.start(t0);
+      osc.stop(t0 + 0.072);
     }
   }
 

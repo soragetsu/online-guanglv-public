@@ -194,6 +194,7 @@ export class VehicleActor {
 
   // Surface & 2nd-Order Spring-Damper Suspension states
   private currentSurface: VehicleSurfaceKind = 'asphalt';
+  private weatherWetness = 0;
   private lastGroundHeight = 0;
   private groundSlopeRad = 0;
   private rollPos = 0;
@@ -368,6 +369,10 @@ export class VehicleActor {
 
   public setEffectsLayer(layer: VehicleEffectsLayer | null): void {
     this.effectsLayer = layer;
+  }
+
+  public setWeatherWetness(wetness: number): void {
+    this.weatherWetness = clamp(wetness, 0, 1);
   }
 
   public resetHandlingProfile(): VehicleHandlingProfile {
@@ -900,39 +905,40 @@ export class VehicleActor {
     const rightZ = -Math.sin(this.yaw);
 
     // -----------------------------------------------------------------------
-    // 1. Ground Slope Probe + Surface Material Resolution
+    // 1. Ground Slope Probe, Climbable Curb Detection & Surface Resolution
     // -----------------------------------------------------------------------
     let measuredSlope = 0;
-    let verticalStepDelta = groundY - this.lastGroundHeight;
+    let climbableStep = false;
+    let climbStepDeltaM = 0;
+    const verticalStepDelta = groundY - this.lastGroundHeight;
     this.lastGroundHeight = groundY;
 
     if (this.physics) {
-      const probeHalf = Math.min(2.0, h.wheelbaseM * 0.45);
-      const rayStartY = prePos.y + 0.65;
-      const maxRayDist = he[1] + 2.2;
-      const frontHit = this.physics.castGroundRay(
-        [prePos.x + fwdX * probeHalf, rayStartY, prePos.z + fwdZ * probeHalf],
-        maxRayDist,
+      const probe = this.physics.probeVehicleGroundStep(
+        [prePos.x, prePos.y, prePos.z],
+        this.yaw,
+        he,
+        h.wheelbaseM,
+        this.forwardSpeed,
         this.body
       );
-      const rearHit = this.physics.castGroundRay(
-        [prePos.x - fwdX * probeHalf, rayStartY, prePos.z - fwdZ * probeHalf],
-        maxRayDist,
-        this.body
-      );
-      if (frontHit !== null && rearHit !== null) {
-        const frontGroundY = rayStartY - frontHit;
-        const rearGroundY = rayStartY - rearHit;
-        measuredSlope = clamp(
-          Math.atan2(frontGroundY - rearGroundY, probeHalf * 2),
-          -0.36,
-          0.36
-        );
-      }
+      measuredSlope = probe.slopeRad;
+      climbableStep = probe.climbableStep;
+      climbStepDeltaM = probe.stepDeltaM;
     }
     this.groundSlopeRad += (measuredSlope - this.groundSlopeRad) * Math.min(1, fixedDt * 14);
     this.currentSurface = resolveRoadSurface([prePos.x, groundY, prePos.z], this.groundSlopeRad);
-    const surfaceMod = h.surfaces[this.currentSurface];
+    const baseSurfaceMod = h.surfaces[this.currentSurface];
+    const wet = this.weatherWetness;
+    const surfaceMod =
+      wet > 0.02
+        ? {
+            ...baseSurfaceMod,
+            gripMult: baseSurfaceMod.gripMult * (1 - 0.16 * wet),
+            brakeMult: baseSurfaceMod.brakeMult * (1 - 0.12 * wet),
+            accelMult: baseSurfaceMod.accelMult * (1 - 0.05 * wet),
+          }
+        : baseSurfaceMod;
 
     // -----------------------------------------------------------------------
     // 2. Smooth Anti-Twitch Steering Input Filter
@@ -1327,11 +1333,18 @@ export class VehicleActor {
     }
     this.slipIntensity = slip;
 
-    // Write final linear velocity & locked upright heading to Rapier body
+    // Write final linear velocity & locked upright heading to Rapier body.
+    // When climbing a low curb/plaza lip (<= 0.28m) while moving, apply smooth upward assist
+    // so rounded chassis edges glide cleanly onto the raised deck without killing momentum.
+    let targetVy = Math.min(linvel.y, 1.6);
+    if (climbableStep && Math.abs(nextSpeed) > 0.35) {
+      const liftVy = clamp(climbStepDeltaM * 18.0 + 0.85, 1.35, 4.2);
+      targetVy = Math.max(targetVy, liftVy);
+    }
     this.body.setLinvel(
       {
         x: newFwdX * nextSpeed + newRightX * nextLateral,
-        y: Math.min(linvel.y, 1.6),
+        y: targetVy,
         z: newFwdZ * nextSpeed + newRightZ * nextLateral,
       },
       true

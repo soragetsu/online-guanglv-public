@@ -1,3 +1,4 @@
+import type { WorldClimateProfile, WorldEnvironmentSnapshot } from './environment';
 import type { ControlMode, VehicleKind, VehicleSurfaceKind } from './input';
 import type { LandmarkDefinition } from './landmark';
 
@@ -199,6 +200,10 @@ export interface IWorldModule<TContext = unknown> {
   getWetShoreLines?(): readonly WetShoreLine[];
   /** World-declared landmarks (auto-registers interactables, teleports & passport stamps). */
   getLandmarks?(): readonly LandmarkDefinition[];
+  /** Optional world-specific climate & day-night cycle profile. */
+  getClimateProfile?(): WorldClimateProfile;
+  /** Optional hook invoked when global time-of-day or weather state updates. */
+  onEnvironmentUpdate?(snapshot: WorldEnvironmentSnapshot, dt: number): void;
 }
 
 export interface WorldRegistryEntry<TContext = unknown> {

@@ -667,9 +667,15 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
     // 3. District 1: 108m 广西旅发集团总部大楼 + Plaza Forecourt (Zero LED Air-Wall!)
     // =========================================================================
     urbanBatcher.addBox(132, 0.16, 188, granitePlazaMat, [0, 0.08, -40], { worldUvScale: 0.14 });
-    physics.addStaticBox([0, 0.08, -40], [66, 0.08, 94]);
+    // Beveled perimeter ramp platform so vehicles & riders glide onto the granite plaza from any angle!
+    physics.addBeveledPlatform({
+      position: [0, 0.08, -40],
+      halfExtents: [66, 0.08, 94],
+      baseY: 0,
+      rampRunM: 1.25,
+    });
+    // Visual ceremonial axial stone runner (+3cm decorative relief — no extra vertical snag collider!)
     urbanBatcher.addBox(14, 0.19, 78, axialStoneMat, [0, 0.095, 16], { worldUvScale: 0.22 });
-    physics.addStaticBox([0, 0.095, 16], [7, 0.095, 39]);
     for (let mz = 44; mz >= -10; mz -= 14) {
       urbanBatcher.addBox(4.2, 0.205, 0.45, tealMat, [0, 0.102, mz]);
     }

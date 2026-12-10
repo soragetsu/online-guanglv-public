@@ -3,6 +3,8 @@ export * from './landmark';
 export * from './world';
 export * from './input';
 export * from './visual';
+export * from './environment';
+export * from './physics';
 export * from './transition';
 export * from './profile';
 export * from './economy';

@@ -10,11 +10,13 @@ import {
   type UnlockableFilterId,
   type VehiclePaintId,
   type VisualQualityTier,
+  type WorldEnvironmentControlPatch,
 } from '@guanglv/shared-protocol';
 import { useHudStore, type PhotoPoseId, type TimeOfDayId } from '../store';
 import { AvatarWardrobeModal } from './AvatarWardrobeModal';
 import { CarNavBar } from './CarNavBar';
 import { DaylightBloomOverlay } from './DaylightBloomOverlay';
+import { EnvironmentControlPanel } from './EnvironmentControlPanel';
 import { ExhibitionModal } from './ExhibitionModal';
 import { FishingHud } from './FishingHud';
 import { MiniGameHubModal } from './MiniGameHubModal';
@@ -45,6 +47,7 @@ export interface HudOverlayProps {
   onChangePhotoPose: (pose: PhotoPoseId) => void;
   onChangePhotoFov: (fov: number) => void;
   onChangeTimeOfDay?: (preset: TimeOfDayId) => void;
+  onUpdateEnvironment?: (patch: WorldEnvironmentControlPatch) => void;
   onChangeQualityTier?: (tier: VisualQualityTier) => void;
   onToggleTiltShift?: () => void;
   onCloseExhibition: () => void;
@@ -103,6 +106,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   onChangePhotoPose,
   onChangePhotoFov,
   onChangeTimeOfDay,
+  onUpdateEnvironment,
   onChangeQualityTier,
   onToggleTiltShift,
   onCloseExhibition,
@@ -169,8 +173,9 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   const audioMuted = useHudStore((s) => s.audioMuted);
   const bgmMuted = useHudStore((s) => s.bgmMuted);
   const bgmTrackName = useHudStore((s) => s.bgmTrackName);
-  const timeOfDay = useHudStore((s) => s.timeOfDay);
+  const environment = useHudStore((s) => s.environment);
   const tiltShiftEnabled = useHudStore((s) => s.tiltShiftEnabled);
+  const [envPanelOpen, setEnvPanelOpen] = useState(false);
   const toastMessage = useHudStore((s) => s.toastMessage);
   const touchVisible = useHudStore((s) => s.touchControlsVisible);
   const toggleTouchControls = useHudStore((s) => s.toggleTouchControls);
@@ -559,21 +564,33 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 ⏭
               </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  const order: TimeOfDayId[] = ['day', 'golden', 'sunset'];
-                  const next = order[(order.indexOf(timeOfDay) + 1) % order.length];
-                  onChangeTimeOfDay?.(next);
-                }}
-                title="切换南宁光影时段（晴昼 / 暖金 / 邕江日落）"
-                className="flex h-8 cursor-pointer items-center gap-1 rounded-full px-2 text-xs font-bold text-amber-800 transition hover:bg-amber-500/15"
-              >
-                <span>{timeOfDay === 'day' ? '☀️' : timeOfDay === 'golden' ? '🌤️' : '🌇'}</span>
-                <span className="hidden sm:inline">
-                  {timeOfDay === 'day' ? '晴昼' : timeOfDay === 'golden' ? '暖金' : '日落'}
-                </span>
-              </button>
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setEnvPanelOpen((v) => !v)}
+                  title={`当前时间天气：${environment.timeFormatted} ${environment.phaseLabel} · ${environment.weatherLabel}（点击打开时间与天气控制面板）`}
+                  className={[
+                    'flex h-8 cursor-pointer items-center gap-1 rounded-full px-2.5 text-xs font-bold transition',
+                    envPanelOpen
+                      ? 'bg-amber-500 text-white shadow-xs'
+                      : 'text-amber-900 hover:bg-amber-500/15',
+                  ].join(' ')}
+                >
+                  <span>{environment.weatherIcon}</span>
+                  <span className="font-mono text-[11px]">{environment.timeFormatted}</span>
+                  <span className="hidden sm:inline">{environment.weatherLabel}</span>
+                </button>
+
+                {envPanelOpen && (
+                  <div className="absolute top-10 right-0 z-50">
+                    <EnvironmentControlPanel
+                      environment={environment}
+                      onUpdateEnvironment={onUpdateEnvironment}
+                      onClose={() => setEnvPanelOpen(false)}
+                    />
+                  </div>
+                )}
+              </div>
 
               <button
                 type="button"
@@ -870,6 +887,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         onToggleBgmMute={onToggleBgmMute}
         onNextBgmTrack={onNextBgmTrack}
         onChangeTimeOfDay={onChangeTimeOfDay}
+        onUpdateEnvironment={onUpdateEnvironment}
         onChangeQualityTier={onChangeQualityTier}
         onToggleTiltShift={onToggleTiltShift}
         onTriggerEmote={onTriggerEmote}
@@ -908,6 +926,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         onChangePose={onChangePhotoPose}
         onChangeFov={onChangePhotoFov}
         onChangeTimeOfDay={onChangeTimeOfDay}
+        onUpdateEnvironment={onUpdateEnvironment}
         onPurchaseCosmetic={onPurchaseCosmetic}
         onPhotoTouchChange={onPhotoTouchChange}
       />

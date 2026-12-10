@@ -667,9 +667,17 @@ export function createGuanglvHQComplex(
     clearcoatRoughness: 0.08,
     envMapIntensity: 1.95,
     emissive: new THREE.Color(0x16323c),
+    emissiveMap: glassTex,
     emissiveIntensity: 0.08,
   });
   patchStylizedPbrMaterial(towerMat, { hueShiftStrength: 0.14, heightFog: true });
+  styleUnifier.registerWarmMaterial({
+    material: towerMat,
+    dayColor: 0x16323c,
+    sunsetColor: 0x2a526e,
+    dayIntensity: 0.08,
+    sunsetIntensity: 0.22,
+  });
 
   const mainTower = new THREE.Mesh(towerGeo, towerMat);
   mainTower.castShadow = true;
@@ -721,9 +729,17 @@ export function createGuanglvHQComplex(
     clearcoatRoughness: 0.08,
     envMapIntensity: 1.65,
     emissive: new THREE.Color(0x0b1f26),
+    emissiveMap: lobbyCurtainTex,
     emissiveIntensity: 0.1,
   });
   patchStylizedPbrMaterial(closedLobbyMat, { hueShiftStrength: 0.14, heightFog: true });
+  styleUnifier.registerWarmMaterial({
+    material: closedLobbyMat,
+    dayColor: 0x0b1f26,
+    sunsetColor: 0xffc46b,
+    dayIntensity: 0.1,
+    sunsetIntensity: 0.58,
+  });
   const lobbyCurtain = new THREE.Mesh(
     new THREE.CylinderGeometry(15.45, 15.45, 7.6, 28, 1, true, -Math.PI * 0.34, Math.PI * 0.68),
     closedLobbyMat
@@ -852,14 +868,29 @@ export function createGuanglvHQComplex(
   batcher.addBox(58, 0.22, 14, graniteMat, [0, 0.34, 13.5], { worldUvScale: 0.12 });
   batcher.addBox(36, 0.22, 9, graniteMat, [0, 0.56, 10.5], { worldUvScale: 0.12 });
 
-  // Matching physical colliders + exact flush riser ramps for all 3 ceremonial terraces
-  physics.addStaticBox([ox, oy + 0.12, oz + 18], [43, 0.12, 12]);
-  physics.addStaticBox([ox, oy + 0.34, oz + 13.5], [29, 0.11, 7]);
-  physics.addStaticBox([ox, oy + 0.56, oz + 10.5], [18, 0.11, 4.5]);
-  // Smooth gentle riser ramps (<= 5 deg, zero vertical lip!) bridging plaza(0.16)->tier1(0.24)->tier2(0.45)->tier3(0.67)
-  physics.addStaticBox([ox, oy + 0.165, oz + 30.9], [43, 0.04, 1.15], 0, 0.05);
-  physics.addStaticBox([ox, oy + 0.315, oz + 21.3], [29, 0.04, 1.1], 0, 0.11);
-  physics.addStaticBox([ox, oy + 0.53, oz + 15.8], [18, 0.04, 1.1], 0, 0.11);
+  // Matching physical colliders with smooth beveled riser ramps on south/east/west edges
+  // bridging plaza(0.16)->tier1(0.24)->tier2(0.45)->tier3(0.67) with zero vertical snag lips!
+  physics.addBeveledPlatform({
+    position: [ox, oy + 0.12, oz + 18],
+    halfExtents: [43, 0.12, 12],
+    baseY: oy + 0.16,
+    rampRunM: 1.15,
+    sides: { south: true, east: true, west: true, north: false },
+  });
+  physics.addBeveledPlatform({
+    position: [ox, oy + 0.34, oz + 13.5],
+    halfExtents: [29, 0.11, 7],
+    baseY: oy + 0.24,
+    rampRunM: 1.35,
+    sides: { south: true, east: true, west: true, north: false },
+  });
+  physics.addBeveledPlatform({
+    position: [ox, oy + 0.56, oz + 10.5],
+    halfExtents: [18, 0.11, 4.5],
+    baseY: oy + 0.45,
+    rampRunM: 1.35,
+    sides: { south: true, east: true, west: true, north: false },
+  });
 
   // Mirror reflecting cascade basin right in front of the lobby curtain wall (natural soft-denial!)
   batcher.addBox(20.6, 0.52, 5.2, planterStoneMat, [0, 0.72, 14.5], { castShadow: true });

@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import {
   QUALITY_PROFILE_SPECS,
+  type LegacyTimeOfDayPreset,
   type QualityProfileSpec,
 } from '@guanglv/shared-protocol';
 import { GUANGLV_PALETTE, PALETTE_SWATCH_HEX } from './palette';
 import { createGradientSkyDome } from './procedural-textures';
 import type { CsmShadowManager } from './visual/csm-shadows';
+import type { ResolvedAtmosphereState } from './visual/environment-cycle';
 import { ShadowController } from './visual/shadow-controller';
 import {
   disposeSharedPbrTextureSets,
@@ -47,7 +49,8 @@ export interface UnifyOptions {
   pbrPreset?: 'default' | 'vehicle' | 'building' | 'character' | 'foliage';
 }
 
-export type TimeOfDayPreset = 'day' | 'golden' | 'sunset';
+export type TimeOfDayPreset = LegacyTimeOfDayPreset;
+type EnvironmentPresetKey = TimeOfDayPreset | 'night';
 
 export interface TimeOfDayConfig {
   label: string;
@@ -204,14 +207,17 @@ export class StyleUnifier {
   private renderer: THREE.WebGLRenderer | null = null;
   private camera: THREE.PerspectiveCamera | null = null;
   private pmremGenerator: THREE.PMREMGenerator | null = null;
-  private readonly envCache = new Map<TimeOfDayPreset, THREE.WebGLRenderTarget>();
+  private readonly envCache = new Map<EnvironmentPresetKey, THREE.WebGLRenderTarget>();
   private readonly hdriLoading = new Set<TimeOfDayPreset>();
   private readonly hdriLoaded = new Set<TimeOfDayPreset>();
+  private activeEnvPreset: EnvironmentPresetKey = 'day';
   private activeScene: THREE.Scene | null = null;
   private activeShadow: ShadowController | null = null;
   private activeHemiLight: THREE.HemisphereLight | null = null;
   private activeSkyDome: THREE.Group | null = null;
   private currentPreset: TimeOfDayPreset = 'day';
+  private currentWarmGlowFactor = 0.14;
+  private lastResolvedAtmosphere: ResolvedAtmosphereState | null = null;
   private warmBindings: WarmEmissiveBinding[] = [];
   private onExposureChange: ((exposure: number, bloomIntensity: number) => void) | null = null;
   private qualityProfile: QualityProfileSpec = QUALITY_PROFILE_SPECS.ultra;
@@ -613,7 +619,7 @@ export class StyleUnifier {
 
   public registerWarmMaterial(binding: WarmEmissiveBinding): void {
     this.warmBindings.push(binding);
-    this.applyWarmBinding(binding, TIME_OF_DAY_CONFIGS[this.currentPreset].warmGlowFactor);
+    this.applyWarmBinding(binding, this.currentWarmGlowFactor);
   }
 
   private applyWarmBinding(b: WarmEmissiveBinding, factor: number): void {
@@ -640,7 +646,7 @@ export class StyleUnifier {
       this.envCache.set(preset, rt);
       this.hdriLoaded.add(preset);
       prev?.dispose();
-      if (this.activeScene && this.currentPreset === preset) {
+      if (this.activeScene && this.activeEnvPreset === preset) {
         this.activeScene.environment = rt.texture;
       }
     });
@@ -650,17 +656,27 @@ export class StyleUnifier {
    * Returns Poly Haven CC0 HDRI PMREM if already loaded; otherwise returns high-fidelity
    * procedural sky PMREM instantaneously on frame 0 and kicks off async HDRI upgrade.
    */
-  private getOrBuildEnvironmentMap(preset: TimeOfDayPreset): THREE.Texture | null {
+  private getOrBuildEnvironmentMap(preset: EnvironmentPresetKey): THREE.Texture | null {
     if (!this.pmremGenerator) return null;
 
-    if (!this.hdriLoaded.has(preset)) {
+    if (preset !== 'night' && !this.hdriLoaded.has(preset)) {
       this.triggerAsyncHdriLoad(preset);
     }
 
     const cached = this.envCache.get(preset);
     if (cached) return cached.texture;
 
-    const cfg = TIME_OF_DAY_CONFIGS[preset];
+    const cfg =
+      preset === 'night'
+        ? {
+            zenithColor: 0x060d24,
+            midColor: 0x0f1f40,
+            horizonColor: 0x1b2e4d,
+            sunGlowColor: 0x9cc0ff,
+            hemiGroundColor: 0x0d1828,
+            sunPosition: [-150, 180, 95] as [number, number, number],
+          }
+        : TIME_OF_DAY_CONFIGS[preset];
     const envScene = new THREE.Scene();
     const envGeo = new THREE.SphereGeometry(40, 28, 16);
     const envMat = new THREE.ShaderMaterial({
@@ -773,12 +789,114 @@ export class StyleUnifier {
     scene.add(hemi);
 
     this.rebuildActiveShadow(scene);
-    this.applyTimeOfDay(preset);
+    if (this.lastResolvedAtmosphere) {
+      this.applyResolvedAtmosphere(this.lastResolvedAtmosphere);
+    } else {
+      this.applyTimeOfDay(preset);
+    }
+  }
+
+  /**
+   * Continuous per-frame atmosphere application driven by `EnvironmentCycleController`
+   * (24h solar/lunar arc, stars, moon, dynamic cloud deck, wetness, wind, fog & warm city lights).
+   */
+  public applyResolvedAtmosphere(atmo: ResolvedAtmosphereState): void {
+    this.lastResolvedAtmosphere = atmo;
+    this.currentPreset = atmo.envPreset === 'night' ? 'sunset' : atmo.envPreset;
+    this.currentWarmGlowFactor = atmo.warmGlowFactor;
+
+    GLOBAL_VISUAL_UNIFORMS.uFogColor.value.setHex(atmo.fogColor);
+    GLOBAL_VISUAL_UNIFORMS.uFogHorizonColor.value.setHex(atmo.fogHorizonColor);
+    GLOBAL_VISUAL_UNIFORMS.uFogSunColor.value.setHex(atmo.sunGlowColor);
+    GLOBAL_VISUAL_UNIFORMS.uFogStart.value = atmo.fogNear;
+    GLOBAL_VISUAL_UNIFORMS.uFogFar.value = atmo.fogFar;
+    GLOBAL_VISUAL_UNIFORMS.uFogHeightFalloff.value = atmo.fogHeightFalloff;
+    GLOBAL_VISUAL_UNIFORMS.uFogHeightDensity.value = atmo.fogHeightDensity;
+    GLOBAL_VISUAL_UNIFORMS.uSunDir.value.set(...atmo.lightPosition).normalize();
+    GLOBAL_VISUAL_UNIFORMS.uShadowTint.value.setHex(atmo.shadowTint);
+    GLOBAL_VISUAL_UNIFORMS.uWarmLift.value.setHex(atmo.warmLift);
+    GLOBAL_VISUAL_UNIFORMS.uSunsetFactor.value = atmo.warmGlowFactor;
+    GLOBAL_VISUAL_UNIFORMS.uWindStrength.value = atmo.windStrength;
+    GLOBAL_VISUAL_UNIFORMS.uWetness.value = atmo.wetness;
+
+    if (this.activeScene) {
+      if (this.activeScene.background instanceof THREE.Color) {
+        this.activeScene.background.setHex(atmo.horizonColor);
+      } else {
+        this.activeScene.background = new THREE.Color(atmo.horizonColor);
+      }
+      this.activeScene.environmentIntensity = atmo.envIntensity;
+      if (this.activeScene.fog instanceof THREE.Fog) {
+        this.activeScene.fog.color.setHex(atmo.fogColor);
+        this.activeScene.fog.near = atmo.fogNear;
+        this.activeScene.fog.far = atmo.fogFar;
+      }
+      if (this.activeEnvPreset !== atmo.envPreset || !this.activeScene.environment) {
+        this.activeEnvPreset = atmo.envPreset;
+        const envTex = this.getOrBuildEnvironmentMap(atmo.envPreset);
+        if (envTex) {
+          this.activeScene.environment = envTex;
+        }
+      }
+    }
+
+    if (this.activeHemiLight) {
+      this.activeHemiLight.color.setHex(atmo.hemiSkyColor);
+      this.activeHemiLight.groundColor.setHex(atmo.hemiGroundColor);
+      this.activeHemiLight.intensity = atmo.hemiIntensity;
+    }
+
+    if (this.activeShadow) {
+      this.activeShadow.setSun(atmo.lightPosition, atmo.lightColor, atmo.lightIntensity);
+    }
+
+    if (this.activeSkyDome) {
+      const skyMat = this.activeSkyDome.userData.skyMaterial as THREE.ShaderMaterial | undefined;
+      if (skyMat?.uniforms) {
+        skyMat.uniforms.uZenith.value.setHex(atmo.zenithColor);
+        skyMat.uniforms.uMid.value.setHex(atmo.midColor);
+        skyMat.uniforms.uHorizon.value.setHex(atmo.horizonColor);
+        skyMat.uniforms.uSunGlow.value.setHex(atmo.sunGlowColor);
+        if (skyMat.uniforms.uCloudColor) {
+          skyMat.uniforms.uCloudColor.value.setHex(atmo.cloudColor);
+        }
+        if (skyMat.uniforms.uCloudShadow) {
+          skyMat.uniforms.uCloudShadow.value.setHex(atmo.cloudShadowColor);
+        }
+        if (skyMat.uniforms.uSunsetFactor) {
+          skyMat.uniforms.uSunsetFactor.value = atmo.warmGlowFactor;
+        }
+        if (skyMat.uniforms.uCloudCoverage) {
+          skyMat.uniforms.uCloudCoverage.value = atmo.cloudCoverage;
+        }
+        if (skyMat.uniforms.uStarVisibility) {
+          skyMat.uniforms.uStarVisibility.value = atmo.starVisibility;
+        }
+        if (skyMat.uniforms.uMoonVisibility) {
+          skyMat.uniforms.uMoonVisibility.value = atmo.moonVisibility;
+        }
+        if (skyMat.uniforms.uMoonDir) {
+          skyMat.uniforms.uMoonDir.value.set(...atmo.moonDirection).normalize();
+        }
+        skyMat.uniforms.uSunDir.value.set(...atmo.sunDirection).normalize();
+      }
+    }
+
+    if (this.renderer) {
+      this.renderer.toneMappingExposure = atmo.exposure;
+    }
+    this.onExposureChange?.(atmo.exposure, atmo.bloomIntensity);
+
+    for (const binding of this.warmBindings) {
+      this.applyWarmBinding(binding, atmo.warmGlowFactor);
+    }
   }
 
   public applyTimeOfDay(preset: TimeOfDayPreset): void {
     this.currentPreset = preset;
+    this.activeEnvPreset = preset;
     const cfg = TIME_OF_DAY_CONFIGS[preset];
+    this.currentWarmGlowFactor = cfg.warmGlowFactor;
 
     // Update shared global Height Fog & Hue-Shift shader uniforms
     GLOBAL_VISUAL_UNIFORMS.uFogColor.value.setHex(cfg.fogColor);

@@ -3,6 +3,7 @@ import type {
   LandmarkDefinition,
   QualityProfileSpec,
   Vec3Tuple,
+  WorldEnvironmentSnapshot,
   WorldInteractableConfig,
   WorldMeta,
   WorldPortalConfig,
@@ -61,6 +62,10 @@ export interface WorldRuntimeContext {
   readonly quality: QualityProfileSpec;
   /** Subscribe to live visual quality tier changes for optional world-specific detail adjustments. */
   onQualityChange(listener: (profile: QualityProfileSpec) => void): () => void;
+  /** Returns current canonical 24h time-of-day & weather snapshot. */
+  getEnvironmentSnapshot(): WorldEnvironmentSnapshot;
+  /** Subscribe to live time-of-day / weather snapshot changes. */
+  onEnvironmentChange(listener: (snapshot: WorldEnvironmentSnapshot) => void): () => void;
 }
 
 export type GuanglvWorldRegistryEntry = WorldRegistryEntry<WorldRuntimeContext>;

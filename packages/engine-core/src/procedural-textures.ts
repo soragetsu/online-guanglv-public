@@ -210,8 +210,12 @@ export function createGradientSkyDome(options?: {
       uCloudColor: { value: new THREE.Color(0xffffff) },
       uCloudShadow: { value: new THREE.Color(0x9cb9d4) },
       uSunDir: { value: new THREE.Vector3(140, 210, 120).normalize() },
+      uMoonDir: { value: new THREE.Vector3(-140, 180, 95).normalize() },
       uTime: { value: 0 },
       uSunsetFactor: { value: 0.15 },
+      uCloudCoverage: { value: 0.24 },
+      uStarVisibility: { value: 0.0 },
+      uMoonVisibility: { value: 0.0 },
       uShaderLod: GLOBAL_VISUAL_UNIFORMS.uShaderLod,
     },
     vertexShader: /* glsl */ `
@@ -233,8 +237,12 @@ export function createGradientSkyDome(options?: {
       uniform vec3 uCloudColor;
       uniform vec3 uCloudShadow;
       uniform vec3 uSunDir;
+      uniform vec3 uMoonDir;
       uniform float uTime;
       uniform float uSunsetFactor;
+      uniform float uCloudCoverage;
+      uniform float uStarVisibility;
+      uniform float uMoonVisibility;
       uniform float uShaderLod;
       varying vec3 vWorldDir;
 
@@ -286,36 +294,61 @@ export function createGradientSkyDome(options?: {
         float horizonBand = exp(-abs(d.y) * 9.5);
         col = mix(col, uHorizon * 1.04, horizonBand * 0.42);
 
-        // Mie forward scattering & crisp solar disc
+        // Mie forward scattering & crisp solar disc (attenuated by overcast/night)
         vec3 sDir = normalize(uSunDir);
+        float sunAbove = smoothstep(-0.08, 0.06, sDir.y);
+        float clearSunMask = sunAbove * (1.0 - smoothstep(0.68, 0.96, uCloudCoverage) * 0.88);
         float sunAmt = max(dot(d, sDir), 0.0);
-        col += uSunGlow * pow(sunAmt, 5.0) * (0.20 + 0.42 * uSunsetFactor);
-        col += uSunGlow * pow(sunAmt, 42.0) * (0.48 + 0.55 * uSunsetFactor);
-        col += uSunGlow * smoothstep(0.9982, 0.9997, sunAmt) * (2.2 + 1.6 * uSunsetFactor);
+        col += uSunGlow * pow(sunAmt, 5.0) * (0.20 + 0.42 * uSunsetFactor) * clearSunMask;
+        col += uSunGlow * pow(sunAmt, 42.0) * (0.48 + 0.55 * uSunsetFactor) * clearSunMask;
+        col += uSunGlow * smoothstep(0.9982, 0.9997, sunAmt) * (2.2 + 1.6 * uSunsetFactor) * clearSunMask;
 
-        // Soft layered subtropical cumulus clouds (adaptive octave count per Shader LOD)
+        // Crisp procedural night starfield & luminous moon disc/halo (0 extra Draw Calls!)
+        if (uStarVisibility > 0.01 && d.y > 0.04) {
+          vec2 starGrid = floor((d.xz / (d.y + 0.35)) * 135.0);
+          float starSeed = hash21(starGrid);
+          if (starSeed > 0.986) {
+            vec2 cellUv = fract((d.xz / (d.y + 0.35)) * 135.0) - 0.5;
+            float starDot = smoothstep(0.32, 0.04, length(cellUv));
+            float twinkle = 0.65 + 0.35 * sin(uTime * (2.2 + fract(starSeed * 71.0) * 3.8) + starSeed * 62.8);
+            float starElev = smoothstep(0.05, 0.32, d.y);
+            vec3 starCol = mix(vec3(0.78, 0.88, 1.0), vec3(1.0, 0.95, 0.84), fract(starSeed * 19.3));
+            col += starCol * starDot * twinkle * starElev * uStarVisibility * 1.45;
+          }
+        }
+        if (uMoonVisibility > 0.01) {
+          vec3 mDir = normalize(uMoonDir);
+          float moonAmt = max(dot(d, mDir), 0.0);
+          col += vec3(0.55, 0.72, 1.0) * pow(moonAmt, 14.0) * 0.24 * uMoonVisibility;
+          col += vec3(0.88, 0.94, 1.0) * smoothstep(0.9986, 0.9995, moonAmt) * 1.65 * uMoonVisibility;
+        }
+
+        // Soft layered subtropical cumulus / overcast cloud deck (dynamic uCloudCoverage)
         if (d.y > 0.03) {
           vec2 cloudUV = (d.xz / (d.y + 0.14)) * 1.15 + vec2(uTime * 0.008, uTime * 0.004);
           float horizFade = smoothstep(0.03, 0.22, d.y) * (1.0 - smoothstep(0.75, 0.98, d.y) * 0.45);
+          float covLow = mix(0.58, 0.18, clamp(uCloudCoverage, 0.0, 1.0));
+          float covHigh = mix(0.84, 0.56, clamp(uCloudCoverage, 0.0, 1.0));
+          float maxOpacity = mix(0.74, 0.94, clamp(uCloudCoverage, 0.0, 1.0));
           if (uShaderLod > 0.5) {
             // Mobile-60 fast path: 2-octave single-pass clouds (~75% fewer ALU ops, crisp look!)
             float c1 = fbmLite(cloudUV * 1.12);
-            float density = smoothstep(0.50, 0.80, c1) * horizFade * 0.78;
-            float selfLit = clamp(0.54 + (c1 - 0.5) * 1.45 + sunAmt * 0.24, 0.0, 1.0);
+            float density = smoothstep(covLow, covHigh, c1) * horizFade * maxOpacity;
+            float selfLit = clamp(0.54 + (c1 - 0.5) * 1.45 + sunAmt * 0.24 * clearSunMask, 0.0, 1.0);
             vec3 cloudShaded = mix(uCloudShadow, uCloudColor, selfLit);
-            cloudShaded += uSunGlow * pow(sunAmt, 4.0) * (0.30 + 0.55 * uSunsetFactor) * (1.0 - density * 0.35);
+            cloudShaded += uSunGlow * pow(sunAmt, 4.0) * (0.30 + 0.55 * uSunsetFactor) * clearSunMask * (1.0 - density * 0.35);
             col = mix(col, cloudShaded, density);
           } else {
             float c1 = fbm(cloudUV * 1.1);
             float c2 = fbm(cloudUV * 2.35 + vec2(c1 * 0.65, -uTime * 0.005));
-            float density = smoothstep(0.49, 0.78, c1 * 0.65 + c2 * 0.35);
-            density *= horizFade * 0.82;
+            float density = smoothstep(covLow, covHigh, c1 * 0.65 + c2 * 0.35);
+            density *= horizFade * maxOpacity;
 
             vec2 sunOffset = sDir.xz * 0.12;
             float litSample = fbm((cloudUV + sunOffset) * 1.1);
             float selfLit = clamp((c1 - litSample) * 2.6 + 0.58, 0.0, 1.0);
             vec3 cloudShaded = mix(uCloudShadow, uCloudColor, selfLit);
-            cloudShaded += uSunGlow * pow(sunAmt, 4.0) * (0.35 + 0.65 * uSunsetFactor) * (1.0 - density * 0.35);
+            cloudShaded += uSunGlow * pow(sunAmt, 4.0) * (0.35 + 0.65 * uSunsetFactor) * clearSunMask * (1.0 - density * 0.35);
             col = mix(col, cloudShaded, density);
           }
         }

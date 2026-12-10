@@ -7,8 +7,10 @@ import type {
   MiniGameRecordRequest,
   RewardActionRequest,
   UpdateProfilePayload,
+  WorldEnvironmentControlPatch,
 } from '@guanglv/shared-protocol';
 import { GameDatabase } from './db';
+import { ServerEnvironmentService } from './environment-service';
 import { WorldRoomManager } from './rooms';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -26,7 +28,8 @@ await app.register(cors, {
   methods: ['GET', 'POST', 'PATCH', 'OPTIONS'],
 });
 
-const rooms = new WorldRoomManager(app.server, db, '/ws');
+const envService = new ServerEnvironmentService();
+const rooms = new WorldRoomManager(app.server, db, envService, '/ws');
 const startedAt = Date.now();
 
 function extractBearerToken(req: FastifyRequest): string | null {
@@ -41,8 +44,15 @@ app.get('/api/health', async () => ({
   service: 'online-guanglv-game-server',
   onlineTotal: rooms.getOnlineTotal(),
   rooms: rooms.getRoomCounts(),
+  environment: envService.getSnapshot(),
   uptimeSec: Math.round((Date.now() - startedAt) / 1000),
 }));
+
+app.get('/api/environment', async () => envService.getSnapshot());
+
+app.post<{ Body: WorldEnvironmentControlPatch }>('/api/admin/environment', async (req) => {
+  return envService.applyPatch(req.body ?? {});
+});
 
 app.post<{ Body: { token?: string | null } }>('/api/auth/bootstrap', async (req) => {
   const incomingToken = req.body?.token ?? extractBearerToken(req);
@@ -52,6 +62,7 @@ app.post<{ Body: { token?: string | null } }>('/api/auth/bootstrap', async (req)
     token: result.token,
     profile: result.profile,
     economy: result.economy,
+    environment: envService.getSnapshot(),
   };
 });
 
@@ -214,6 +225,7 @@ btn&&btn.addEventListener('click',async()=>{
 
 const shutdown = async () => {
   rooms.close();
+  envService.dispose();
   await app.close();
   db.close();
   process.exit(0);

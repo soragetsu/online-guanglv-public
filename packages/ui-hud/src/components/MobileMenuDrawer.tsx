@@ -4,12 +4,14 @@ import {
   QUICK_EMOTES,
   type QuickEmoteId,
   type VisualQualityTier,
+  type WorldEnvironmentControlPatch,
 } from '@guanglv/shared-protocol';
 import {
   useHudStore,
   type MobileDrivingControlMode,
   type TimeOfDayId,
 } from '../store';
+import { EnvironmentControlPanel } from './EnvironmentControlPanel';
 
 export interface MobileMenuDrawerProps {
   onSelectWorld: (worldId: string) => void;
@@ -22,6 +24,7 @@ export interface MobileMenuDrawerProps {
   onToggleBgmMute?: () => void;
   onNextBgmTrack?: () => void;
   onChangeTimeOfDay?: (preset: TimeOfDayId) => void;
+  onUpdateEnvironment?: (patch: WorldEnvironmentControlPatch) => void;
   onChangeQualityTier?: (tier: VisualQualityTier) => void;
   onToggleTiltShift?: () => void;
   onTriggerEmote: (emoteId: QuickEmoteId) => void;
@@ -34,12 +37,6 @@ const MOBILE_QUALITY_ORDER: readonly VisualQualityTier[] = [
   'balanced',
   'ultra',
   'battery',
-];
-
-const TIME_PRESETS: Array<{ id: TimeOfDayId; icon: string; label: string }> = [
-  { id: 'day', icon: '☀️', label: '晴昼' },
-  { id: 'golden', icon: '🌤️', label: '暖金' },
-  { id: 'sunset', icon: '🌇', label: '日落' },
 ];
 
 /**
@@ -56,7 +53,8 @@ export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
   onToggleMute,
   onToggleBgmMute,
   onNextBgmTrack,
-  onChangeTimeOfDay,
+  onChangeTimeOfDay: _onChangeTimeOfDay,
+  onUpdateEnvironment,
   onChangeQualityTier,
   onToggleTiltShift,
   onTriggerEmote,
@@ -85,7 +83,7 @@ export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
   const audioMuted = useHudStore((s) => s.audioMuted);
   const bgmMuted = useHudStore((s) => s.bgmMuted);
   const bgmTrackName = useHudStore((s) => s.bgmTrackName);
-  const timeOfDay = useHudStore((s) => s.timeOfDay);
+  const environment = useHudStore((s) => s.environment);
   const tiltShiftEnabled = useHudStore((s) => s.tiltShiftEnabled);
 
   const closeAndRun = (fn?: () => void) => {
@@ -320,23 +318,11 @@ export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
                   {QUALITY_PROFILE_SPECS[qualityTier].description}
                 </div>
 
-                <div className="flex items-center gap-1">
-                  {TIME_PRESETS.map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => onChangeTimeOfDay?.(t.id)}
-                      className={[
-                        'flex-1 rounded-xl py-1.5 text-[11px] font-extrabold transition',
-                        timeOfDay === t.id
-                          ? 'bg-amber-500 text-white shadow-xs'
-                          : 'bg-teal-900/5 text-teal-900',
-                      ].join(' ')}
-                    >
-                      {t.icon} {t.label}
-                    </button>
-                  ))}
-                </div>
+                <EnvironmentControlPanel
+                  environment={environment}
+                  onUpdateEnvironment={onUpdateEnvironment}
+                  compact
+                />
 
                 <div className="grid grid-cols-2 gap-1.5">
                   <button

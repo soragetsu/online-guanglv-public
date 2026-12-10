@@ -11,6 +11,7 @@ import {
   type WsServerMessage,
 } from '@guanglv/shared-protocol';
 import type { GameDatabase } from './db';
+import type { ServerEnvironmentService } from './environment-service';
 
 interface ConnectedClient {
   sessionId: string;
@@ -27,14 +28,30 @@ export class WorldRoomManager {
   private readonly clients = new Map<string, ConnectedClient>();
   private readonly rooms = new Map<string, Set<string>>();
   private readonly heartbeatTimer: NodeJS.Timeout;
+  private readonly envSyncTimer: NodeJS.Timeout;
+  private readonly unsubscribeEnv: () => void;
 
   constructor(
     server: HttpServer,
     private readonly db: GameDatabase,
+    private readonly envService: ServerEnvironmentService,
     wsPath = '/ws'
   ) {
     this.wss = new WebSocketServer({ server, path: wsPath });
     this.wss.on('connection', (ws, req) => this.handleConnection(ws, req));
+
+    this.unsubscribeEnv = this.envService.subscribe((envState) => {
+      this.broadcastAll({ type: 'environment_sync', environment: envState });
+    });
+
+    this.envSyncTimer = setInterval(() => {
+      if (this.clients.size > 0) {
+        this.broadcastAll({
+          type: 'environment_sync',
+          environment: this.envService.getSnapshot(),
+        });
+      }
+    }, 30_000);
 
     this.heartbeatTimer = setInterval(() => {
       const now = Date.now();
@@ -80,6 +97,15 @@ export class WorldRoomManager {
   private send(ws: WebSocket, msg: WsServerMessage): void {
     if (ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify(msg));
+    }
+  }
+
+  private broadcastAll(msg: WsServerMessage): void {
+    const payload = JSON.stringify(msg);
+    for (const client of this.clients.values()) {
+      if (client.ws.readyState === WebSocket.OPEN) {
+        client.ws.send(payload);
+      }
     }
   }
 
@@ -151,6 +177,14 @@ export class WorldRoomManager {
         return;
       }
 
+      if (msg.type === 'request_environment') {
+        this.send(ws, {
+          type: 'environment_sync',
+          environment: this.envService.getSnapshot(),
+        });
+        return;
+      }
+
       if (msg.type === 'join') {
         if (boundSessionId) {
           this.handleDisconnect(boundSessionId);
@@ -197,6 +231,7 @@ export class WorldRoomManager {
           userId: session.profile.userId,
           worldId,
           serverTime: now,
+          environment: this.envService.getSnapshot(now),
         });
         this.send(ws, {
           type: 'room_snapshot',
@@ -368,6 +403,8 @@ export class WorldRoomManager {
 
   public close(): void {
     clearInterval(this.heartbeatTimer);
+    clearInterval(this.envSyncTimer);
+    this.unsubscribeEnv();
     this.wss.close();
   }
 }
