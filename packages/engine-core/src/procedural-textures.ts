@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLOBAL_VISUAL_UNIFORMS } from './visual/shader-hooks';
 
 function createRng(seed: number): () => number {
   let s = seed >>> 0;
@@ -195,9 +196,10 @@ export function createGradientSkyDome(options?: {
   const group = new THREE.Group();
   group.name = 'guanglv-sky-dome';
 
-  const skyGeo = new THREE.SphereGeometry(radius, 40, 24);
+  const skyGeo = new THREE.SphereGeometry(radius, 32, 20);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
+    depthTest: true,
     depthWrite: false,
     fog: false,
     uniforms: {
@@ -210,13 +212,17 @@ export function createGradientSkyDome(options?: {
       uSunDir: { value: new THREE.Vector3(140, 210, 120).normalize() },
       uTime: { value: 0 },
       uSunsetFactor: { value: 0.15 },
+      uShaderLod: GLOBAL_VISUAL_UNIFORMS.uShaderLod,
     },
     vertexShader: /* glsl */ `
       varying vec3 vWorldDir;
       void main() {
         vWorldDir = normalize(position);
-        vec4 worldPos = modelMatrix * vec4(position, 1.0);
-        gl_Position = projectionMatrix * viewMatrix * worldPos;
+        // Camera-centered far-plane sky projection (z = w * 0.99999):
+        // 1. Renders AFTER opaque geometry so Early-Z skips 100% of occluded sky pixels!
+        // 2. Never clips regardless of mobile camera.far reduction!
+        vec4 clipPos = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0);
+        gl_Position = vec4(clipPos.xy, clipPos.w * 0.99999, clipPos.w);
       }
     `,
     fragmentShader: /* glsl */ `
@@ -229,6 +235,7 @@ export function createGradientSkyDome(options?: {
       uniform vec3 uSunDir;
       uniform float uTime;
       uniform float uSunsetFactor;
+      uniform float uShaderLod;
       varying vec3 vWorldDir;
 
       float hash21(vec2 p) {
@@ -260,6 +267,13 @@ export function createGradientSkyDome(options?: {
         return v;
       }
 
+      float fbmLite(vec2 p) {
+        float v = 0.62 * noise2D(p);
+        mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
+        v += 0.38 * noise2D(rot * p * 2.08 + vec2(11.3, 7.1));
+        return v;
+      }
+
       void main() {
         vec3 d = normalize(vWorldDir);
         float h = clamp(d.y, 0.0, 1.0);
@@ -272,34 +286,40 @@ export function createGradientSkyDome(options?: {
         float horizonBand = exp(-abs(d.y) * 9.5);
         col = mix(col, uHorizon * 1.04, horizonBand * 0.42);
 
-        // Mie forward scattering & crisp solar disc (drives HDR Selective Bloom gently!)
+        // Mie forward scattering & crisp solar disc
         vec3 sDir = normalize(uSunDir);
         float sunAmt = max(dot(d, sDir), 0.0);
         col += uSunGlow * pow(sunAmt, 5.0) * (0.20 + 0.42 * uSunsetFactor);
         col += uSunGlow * pow(sunAmt, 42.0) * (0.48 + 0.55 * uSunsetFactor);
         col += uSunGlow * smoothstep(0.9982, 0.9997, sunAmt) * (2.2 + 1.6 * uSunsetFactor);
 
-        // Soft layered subtropical FBM cumulus clouds projected onto high-altitude plane
+        // Soft layered subtropical cumulus clouds (adaptive octave count per Shader LOD)
         if (d.y > 0.03) {
           vec2 cloudUV = (d.xz / (d.y + 0.14)) * 1.15 + vec2(uTime * 0.008, uTime * 0.004);
-          float c1 = fbm(cloudUV * 1.1);
-          float c2 = fbm(cloudUV * 2.35 + vec2(c1 * 0.65, -uTime * 0.005));
-          float density = smoothstep(0.49, 0.78, c1 * 0.65 + c2 * 0.35);
-          // Fade softly near the horizon so clouds merge organically into distant mist
           float horizFade = smoothstep(0.03, 0.22, d.y) * (1.0 - smoothstep(0.75, 0.98, d.y) * 0.45);
-          density *= horizFade * 0.82;
+          if (uShaderLod > 0.5) {
+            // Mobile-60 fast path: 2-octave single-pass clouds (~75% fewer ALU ops, crisp look!)
+            float c1 = fbmLite(cloudUV * 1.12);
+            float density = smoothstep(0.50, 0.80, c1) * horizFade * 0.78;
+            float selfLit = clamp(0.54 + (c1 - 0.5) * 1.45 + sunAmt * 0.24, 0.0, 1.0);
+            vec3 cloudShaded = mix(uCloudShadow, uCloudColor, selfLit);
+            cloudShaded += uSunGlow * pow(sunAmt, 4.0) * (0.30 + 0.55 * uSunsetFactor) * (1.0 - density * 0.35);
+            col = mix(col, cloudShaded, density);
+          } else {
+            float c1 = fbm(cloudUV * 1.1);
+            float c2 = fbm(cloudUV * 2.35 + vec2(c1 * 0.65, -uTime * 0.005));
+            float density = smoothstep(0.49, 0.78, c1 * 0.65 + c2 * 0.35);
+            density *= horizFade * 0.82;
 
-          // Silver-lining & sun-side cloud illumination
-          vec2 sunOffset = sDir.xz * 0.12;
-          float litSample = fbm((cloudUV + sunOffset) * 1.1);
-          float selfLit = clamp((c1 - litSample) * 2.6 + 0.58, 0.0, 1.0);
-          vec3 cloudShaded = mix(uCloudShadow, uCloudColor, selfLit);
-          // Warm sunset rim glow on cloud bellies facing the sun
-          cloudShaded += uSunGlow * pow(sunAmt, 4.0) * (0.35 + 0.65 * uSunsetFactor) * (1.0 - density * 0.35);
-          col = mix(col, cloudShaded, density);
+            vec2 sunOffset = sDir.xz * 0.12;
+            float litSample = fbm((cloudUV + sunOffset) * 1.1);
+            float selfLit = clamp((c1 - litSample) * 2.6 + 0.58, 0.0, 1.0);
+            vec3 cloudShaded = mix(uCloudShadow, uCloudColor, selfLit);
+            cloudShaded += uSunGlow * pow(sunAmt, 4.0) * (0.35 + 0.65 * uSunsetFactor) * (1.0 - density * 0.35);
+            col = mix(col, cloudShaded, density);
+          }
         }
 
-        // Subtle below-horizon bounce so reflections look cohesive
         if (d.y < 0.0) {
           col = mix(uHorizon * 0.82, uCloudShadow * 0.55, smoothstep(0.0, -0.35, d.y));
         }
@@ -310,7 +330,9 @@ export function createGradientSkyDome(options?: {
   });
 
   const dome = new THREE.Mesh(skyGeo, skyMat);
-  dome.renderOrder = -20;
+  dome.renderOrder = 999;
+  dome.frustumCulled = false;
+  dome.userData.perfRole = 'ambient';
   group.add(dome);
 
   // Dummy lightweight node preserved for HubPortWorld compatibility (clouds now animate inside shader!)

@@ -77,6 +77,8 @@ export function patchStylizedPbrMaterial(
     shader.uniforms.uGlvWindStrength = GLOBAL_VISUAL_UNIFORMS.uWindStrength;
     shader.uniforms.uGlvWetShoreGrassX = GLOBAL_VISUAL_UNIFORMS.uWetShoreGrassX;
     shader.uniforms.uGlvWetShoreWoodX = GLOBAL_VISUAL_UNIFORMS.uWetShoreWoodX;
+    shader.uniforms.uGlvShaderLod = GLOBAL_VISUAL_UNIFORMS.uShaderLod;
+    shader.uniforms.uGlvDirectColorBoost = GLOBAL_VISUAL_UNIFORMS.uDirectColorBoost;
     shader.uniforms.uGlvHueShift = { value: hueShiftStrength };
 
     // --- VERTEX SHADER ---
@@ -158,6 +160,8 @@ export function patchStylizedPbrMaterial(
       uniform float uGlvHueShift;
       uniform vec2 uGlvWetShoreGrassX;
       uniform float uGlvWetShoreWoodX;
+      uniform float uGlvShaderLod;
+      uniform float uGlvDirectColorBoost;
       ${needsNoise ? NOISE_GLSL : ''}
       `
     );
@@ -169,23 +173,27 @@ export function patchStylizedPbrMaterial(
 
       if (macroVariation === 'grass') {
         macroColorCode = /* glsl */ `
-          // Dual-octave organic lawn mottling + sun-warmed / shade-emerald breakup (kills checkerboard!)
+          // Adaptive lawn mottling: 1-octave on mobile-60, 3-octave on desktop (kills checkerboard!)
           float mv1 = glvVNoise(vGlvWorldPos.xz * 0.028);
-          float mv2 = glvVNoise(vGlvWorldPos.xz * 0.095 + vec2(17.3, -9.1));
-          float mv3 = glvVNoise(vGlvWorldPos.xz * 0.31 + vec2(-5.4, 21.7));
-          float macro = mv1 * 0.52 + mv2 * 0.33 + mv3 * 0.15;
+          float macro = mv1;
+          if (uGlvShaderLod < 0.5) {
+            float mv2 = glvVNoise(vGlvWorldPos.xz * 0.095 + vec2(17.3, -9.1));
+            float mv3 = glvVNoise(vGlvWorldPos.xz * 0.31 + vec2(-5.4, 21.7));
+            macro = mv1 * 0.52 + mv2 * 0.33 + mv3 * 0.15;
+          }
           vec3 lushWarm = vec3(0.42, 0.64, 0.25);
           vec3 lushDeep = vec3(0.18, 0.42, 0.22);
           vec3 meadowTint = mix(lushDeep, lushWarm, smoothstep(0.22, 0.78, macro));
           diffuseColor.rgb = mix(diffuseColor.rgb * 1.05, diffuseColor.rgb * meadowTint * 1.95, 0.58);
-          // World-declared damp shoreline darkening (disabled when uGlvWetShoreGrassX >= 1e5)
           float bankDist = min(abs(vGlvWorldPos.x - uGlvWetShoreGrassX.x), abs(vGlvWorldPos.x - uGlvWetShoreGrassX.y));
           float wetBank = 1.0 - smoothstep(0.0, 9.5, bankDist);
           diffuseColor.rgb *= mix(1.0, 0.74, wetBank);
         `;
         macroRoughCode = /* glsl */ `
-          float mvR = glvVNoise(vGlvWorldPos.xz * 0.065);
-          roughnessFactor = clamp(roughnessFactor * (0.86 + mvR * 0.28), 0.58, 0.96);
+          if (uGlvShaderLod < 0.5) {
+            float mvR = glvVNoise(vGlvWorldPos.xz * 0.065);
+            roughnessFactor = clamp(roughnessFactor * (0.86 + mvR * 0.28), 0.58, 0.96);
+          }
           float bankDistR = min(abs(vGlvWorldPos.x - uGlvWetShoreGrassX.x), abs(vGlvWorldPos.x - uGlvWetShoreGrassX.y));
           float wetBankR = 1.0 - smoothstep(0.0, 8.0, bankDistR);
           roughnessFactor = mix(roughnessFactor, 0.34, wetBankR * 0.65);
@@ -193,29 +201,32 @@ export function patchStylizedPbrMaterial(
       } else if (macroVariation === 'asphalt') {
         macroColorCode = /* glsl */ `
           float mv1 = glvVNoise(vGlvWorldPos.xz * 0.045);
-          float mv2 = glvVNoise(vGlvWorldPos.xz * 0.18 + vec2(4.2, 8.7));
-          // Subtle warm-grey mineral aggregate lift (prevents pitch-black void roads!)
+          float mv2 = uGlvShaderLod < 0.5 ? glvVNoise(vGlvWorldPos.xz * 0.18 + vec2(4.2, 8.7)) : 0.5;
           diffuseColor.rgb = diffuseColor.rgb * (0.86 + mv1 * 0.22 + mv2 * 0.09) + vec3(0.035, 0.04, 0.048);
         `;
         macroRoughCode = /* glsl */ `
-          // Polished tire wear bands + patchy asphalt sheen
-          float mvR = glvVNoise(vGlvWorldPos.xz * 0.055 + vec2(11.1, 3.3));
-          float tireTrack = 0.5 + 0.5 * sin(vGlvWorldPos.x * 0.9) * sin(vGlvWorldPos.z * 0.9);
-          roughnessFactor = clamp(roughnessFactor * (0.72 + mvR * 0.34) - tireTrack * 0.08, 0.38, 0.88);
+          if (uGlvShaderLod < 0.5) {
+            float mvR = glvVNoise(vGlvWorldPos.xz * 0.055 + vec2(11.1, 3.3));
+            float tireTrack = 0.5 + 0.5 * sin(vGlvWorldPos.x * 0.9) * sin(vGlvWorldPos.z * 0.9);
+            roughnessFactor = clamp(roughnessFactor * (0.72 + mvR * 0.34) - tireTrack * 0.08, 0.38, 0.88);
+          }
         `;
       } else if (macroVariation === 'granite' || macroVariation === 'sidewalk') {
         const scale = macroVariation === 'granite' ? '0.038' : '0.062';
         macroColorCode = /* glsl */ `
           float mv1 = glvVNoise(vGlvWorldPos.xz * ${scale});
-          float mv2 = glvVNoise(vGlvWorldPos.xz * 0.22 + vec2(9.1, -6.3));
-          float macro = mv1 * 0.68 + mv2 * 0.32;
+          float macro = uGlvShaderLod < 0.5
+            ? mv1 * 0.68 + glvVNoise(vGlvWorldPos.xz * 0.22 + vec2(9.1, -6.3)) * 0.32
+            : mv1;
           vec3 warmStone = vec3(1.04, 1.01, 0.95);
           vec3 coolStone = vec3(0.91, 0.93, 0.95);
           diffuseColor.rgb *= mix(coolStone, warmStone, macro) * (0.91 + macro * 0.15);
         `;
         macroRoughCode = /* glsl */ `
-          float mvR = glvVNoise(vGlvWorldPos.xz * 0.09);
-          roughnessFactor = clamp(roughnessFactor * (0.74 + mvR * 0.32), 0.34, 0.86);
+          if (uGlvShaderLod < 0.5) {
+            float mvR = glvVNoise(vGlvWorldPos.xz * 0.09);
+            roughnessFactor = clamp(roughnessFactor * (0.74 + mvR * 0.32), 0.34, 0.86);
+          }
         `;
       } else if (macroVariation === 'wood') {
         macroColorCode = /* glsl */ `
@@ -292,6 +303,13 @@ export function patchStylizedPbrMaterial(
           // Warm golden sunlit lift on sun-facing slopes
           float sunLift = smoothstep(0.15, 0.88, sunDot);
           reflectedLight.directDiffuse *= mix(vec3(1.0), uGlvWarmLift, sunLift * uGlvHueShift * 0.45);
+          // Match Qinglv vivid saturation when bypassing composer HueSaturationEffect on mobile-60
+          if (uGlvDirectColorBoost > 0.001) {
+            vec3 litCol = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
+            float luma = dot(litCol, vec3(0.2126, 0.7152, 0.0722));
+            reflectedLight.directDiffuse = mix(vec3(luma), reflectedLight.directDiffuse, 1.0 + uGlvDirectColorBoost);
+            reflectedLight.indirectDiffuse = mix(vec3(luma), reflectedLight.indirectDiffuse, 1.0 + uGlvDirectColorBoost * 0.75);
+          }
         }
         `
       );

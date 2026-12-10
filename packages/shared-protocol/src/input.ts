@@ -1,5 +1,6 @@
 import type { Vec3Tuple, WorldInteractableKind } from './world';
 import type { VehicleKind } from './vehicle';
+import type { RenderPathMode, ShadowMode, VisualQualityTier } from './visual';
 
 export type { VehicleKind } from './vehicle';
 
@@ -116,4 +117,9 @@ export interface EnginePerformanceStats {
   drawCalls: number;
   triangles: number;
   activeWorldId: string | null;
+  dpr?: number;
+  qualityTier?: VisualQualityTier;
+  renderPath?: RenderPathMode;
+  shadowMode?: ShadowMode;
+  activeSpotLights?: number;
 }

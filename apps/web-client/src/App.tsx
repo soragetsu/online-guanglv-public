@@ -12,6 +12,7 @@ import {
   type MiniGameSlotId,
 } from '@guanglv/mini-games';
 import {
+  QUALITY_PROFILE_SPECS,
   QUICK_EMOTES,
   VEHICLE_KINDS,
   getLandmarkById,
@@ -20,6 +21,7 @@ import {
   type QuickEmoteId,
   type UnlockableFilterId,
   type VehiclePaintId,
+  type VisualQualityTier,
 } from '@guanglv/shared-protocol';
 import {
   HudOverlay,
@@ -322,6 +324,9 @@ export const App: React.FC = () => {
         onLocalPoseSample: (pose) => {
           mp.sendPose(pose);
         },
+        onQualityChanged: (profile) => {
+          useHudStore.getState().setQualityTier(profile.tier);
+        },
         onInteractableTriggered: (interactable) => {
           if (interactable.kind === 'exhibition-pillar') {
             engine.audio.playUiConfirm();
@@ -386,6 +391,7 @@ export const App: React.FC = () => {
     });
 
     engineRef.current = engine;
+    useHudStore.getState().setQualityTier(engine.getVisualQuality());
     engine.setTouchSensitivity(useHudStore.getState().mobileUi.cameraSensitivity);
     window.__guanglvEngine = engine;
     window.__guanglvM5 = {
@@ -946,6 +952,18 @@ export const App: React.FC = () => {
     mpRef.current?.sendEmote(def.id, def.bubbleText);
   }, []);
 
+  const handleChangeQualityTier = useCallback(
+    (tier: VisualQualityTier) => {
+      const eng = engineRef.current;
+      if (!eng) return;
+      eng.setVisualQuality(tier, true);
+      eng.audio.playUiConfirm();
+      const spec = QUALITY_PROFILE_SPECS[tier];
+      showToast(`已切换至「${spec.label}」· ${spec.renderPath === 'direct-msaa' ? '直出 MSAA 高帧模式' : '完整后处理模式'}`);
+    },
+    [showToast]
+  );
+
   const handleCapturePostcard = useCallback(() => {
     const eng = engineRef.current;
     if (!eng) return;
@@ -1021,6 +1039,7 @@ export const App: React.FC = () => {
         onChangePhotoPose={handleChangePhotoPose}
         onChangePhotoFov={handleChangePhotoFov}
         onChangeTimeOfDay={handleChangeTimeOfDay}
+        onChangeQualityTier={handleChangeQualityTier}
         onToggleTiltShift={handleToggleTiltShift}
         onCloseExhibition={handleCloseExhibition}
         onStampEarned={handleStampEarned}

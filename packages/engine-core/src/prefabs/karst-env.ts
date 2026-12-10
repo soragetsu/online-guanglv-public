@@ -138,6 +138,7 @@ export function createKarstMountainRing(
   const rng = seededRandom(seed);
   const group = new THREE.Group();
   group.name = 'karst-mountain-ring';
+  group.userData.perfRole = 'ambient';
 
   const geo = createSculptedKarstPeakGeometry();
 
@@ -206,12 +207,14 @@ export function createInstancedTrees(
   const rng = seededRandom(seed);
   const group = new THREE.Group();
   group.name = 'instanced-trees';
+  group.userData.perfRole = 'foliage';
 
   if (positions.length === 0) return group;
 
+  const isMobileLod = unifier.getQualityProfile().shaderLod === 'mobile';
   // Sculpted flaring banyan trunk + 3 structural main limbs
   const trunkParts: THREE.BufferGeometry[] = [];
-  const mainBole = new THREE.CylinderGeometry(0.24, 0.48, 2.35, 8, 3);
+  const mainBole = new THREE.CylinderGeometry(0.24, 0.48, 2.35, isMobileLod ? 6 : 8, isMobileLod ? 1 : 3);
   mainBole.translate(0, 1.15, 0);
   trunkParts.push(mainBole.toNonIndexed());
   mainBole.dispose();
@@ -221,7 +224,7 @@ export function createInstancedTrees(
     [2.5, 0.38, 1.5],
     [4.6, 0.45, 1.45],
   ]) {
-    const limb = new THREE.CylinderGeometry(0.11, 0.21, len, 6);
+    const limb = new THREE.CylinderGeometry(0.11, 0.21, len, isMobileLod ? 5 : 6);
     limb.translate(0, len * 0.5, 0);
     limb.rotateZ(tilt);
     limb.rotateY(ang);
@@ -233,7 +236,7 @@ export function createInstancedTrees(
   for (const p of trunkParts) p.dispose();
   trunkGeo.computeVertexNormals();
 
-  // Multi-lobe organic subtropical banyan canopy (5 overlapping sculpted leaf pillows)
+  // Multi-lobe organic subtropical banyan canopy (adaptive subdivision for mobile-60!)
   const canopyParts: THREE.BufferGeometry[] = [];
   const lobes: Array<[number, number, number, number, number, number]> = [
     [0.0, 3.65, 0.0, 1.85, 1.25, 1.75],
@@ -242,8 +245,9 @@ export function createInstancedTrees(
     [0.25, 3.18, -1.05, 1.28, 0.92, 1.25],
     [-0.15, 4.45, 0.2, 1.32, 0.95, 1.24],
   ];
+  const lobeDetail = isMobileLod ? 0 : 1;
   for (const [lx, ly, lz, sx, sy, sz] of lobes) {
-    const lobe = new THREE.IcosahedronGeometry(1.0, 1);
+    const lobe = new THREE.IcosahedronGeometry(1.0, lobeDetail);
     const p = lobe.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const vx = p.getX(i);
@@ -315,11 +319,13 @@ export function createNanningPalmTrees(
   const rng = seededRandom(seed);
   const group = new THREE.Group();
   group.name = 'nanning-royal-palms';
+  group.userData.perfRole = 'foliage';
   if (positions.length === 0) return group;
 
+  const isMobileLod = unifier.getQualityProfile().shaderLod === 'mobile';
   // Authentic Royal Palm (Roystonea regia) silhouette: flared root base -> subtly swollen mid-bole -> ringed upper trunk
   const trunkParts: THREE.BufferGeometry[] = [];
-  const bole = new THREE.CylinderGeometry(0.24, 0.42, 6.4, 10, 12);
+  const bole = new THREE.CylinderGeometry(0.24, 0.42, 6.4, isMobileLod ? 7 : 10, isMobileLod ? 5 : 12);
   bole.translate(0, 3.2, 0);
   const bPos = bole.attributes.position;
   for (let i = 0; i < bPos.count; i++) {
@@ -336,7 +342,7 @@ export function createNanningPalmTrees(
   trunkParts.push(bole.toNonIndexed());
   bole.dispose();
 
-  const shaft = new THREE.CylinderGeometry(0.21, 0.25, 1.45, 9);
+  const shaft = new THREE.CylinderGeometry(0.21, 0.25, 1.45, isMobileLod ? 6 : 9);
   shaft.translate(0.06, 7.02, 0);
   trunkParts.push(shaft.toNonIndexed());
   shaft.dispose();
@@ -345,7 +351,7 @@ export function createNanningPalmTrees(
   for (const p of trunkParts) p.dispose();
   trunkGeo.computeVertexNormals();
 
-  // Build gracefully arched drooping pinnate palm frond (4 curved tapered segments per frond!)
+  // Build gracefully arched drooping pinnate palm frond (adaptive segments per quality LOD)
   const buildArchedFrond = (
     length: number,
     width: number,
@@ -354,7 +360,7 @@ export function createNanningPalmTrees(
     yaw: number,
     baseY: number
   ): THREE.BufferGeometry => {
-    const segs = 5;
+    const segs = isMobileLod ? 3 : 5;
     const verts: number[] = [];
     const uvs: number[] = [];
 
@@ -481,7 +487,11 @@ export function createBougainvilleaBeds(
   const rng = seededRandom(seed);
   const group = new THREE.Group();
   group.name = 'nanning-bougainvillea';
+  group.userData.perfRole = 'foliage';
   if (positions.length === 0) return group;
+
+  const isMobileLod = unifier.getQualityProfile().shaderLod === 'mobile';
+  const flowerDetail = isMobileLod ? 0 : 1;
 
   const foliageParts: THREE.BufferGeometry[] = [];
   for (const [fx, fy, fz, sx, sy, sz] of [
@@ -489,7 +499,7 @@ export function createBougainvilleaBeds(
     [0.52, 0.3, 0.24, 0.78, 0.48, 0.74],
     [-0.48, 0.32, -0.22, 0.82, 0.5, 0.76],
   ]) {
-    const f = new THREE.IcosahedronGeometry(0.82, 1);
+    const f = new THREE.IcosahedronGeometry(0.82, flowerDetail);
     f.scale(sx, sy, sz);
     f.translate(fx, fy, fz);
     foliageParts.push(f.index ? f.toNonIndexed() : f.clone());
@@ -508,7 +518,7 @@ export function createBougainvilleaBeds(
     [0.64, 0.52, 0.36, 0.30],
     [-0.64, 0.54, -0.06, 0.32],
   ]) {
-    const b = new THREE.IcosahedronGeometry(r, 1);
+    const b = new THREE.IcosahedronGeometry(r, flowerDetail);
     b.scale(1.15, 0.78, 1.1);
     b.translate(bx, by, bz);
     blossomParts.push(b.index ? b.toNonIndexed() : b.clone());

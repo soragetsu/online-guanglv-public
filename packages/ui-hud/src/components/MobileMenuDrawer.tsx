@@ -1,5 +1,10 @@
 import React from 'react';
-import { QUICK_EMOTES, type QuickEmoteId } from '@guanglv/shared-protocol';
+import {
+  QUALITY_PROFILE_SPECS,
+  QUICK_EMOTES,
+  type QuickEmoteId,
+  type VisualQualityTier,
+} from '@guanglv/shared-protocol';
 import {
   useHudStore,
   type MobileDrivingControlMode,
@@ -17,11 +22,19 @@ export interface MobileMenuDrawerProps {
   onToggleBgmMute?: () => void;
   onNextBgmTrack?: () => void;
   onChangeTimeOfDay?: (preset: TimeOfDayId) => void;
+  onChangeQualityTier?: (tier: VisualQualityTier) => void;
   onToggleTiltShift?: () => void;
   onTriggerEmote: (emoteId: QuickEmoteId) => void;
   onToggleFullscreen?: () => void;
   onChangeCameraSensitivity?: (scale: number) => void;
 }
+
+const MOBILE_QUALITY_ORDER: readonly VisualQualityTier[] = [
+  'mobile-60',
+  'balanced',
+  'ultra',
+  'battery',
+];
 
 const TIME_PRESETS: Array<{ id: TimeOfDayId; icon: string; label: string }> = [
   { id: 'day', icon: '☀️', label: '晴昼' },
@@ -44,6 +57,7 @@ export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
   onToggleBgmMute,
   onNextBgmTrack,
   onChangeTimeOfDay,
+  onChangeQualityTier,
   onToggleTiltShift,
   onTriggerEmote,
   onToggleFullscreen,
@@ -58,6 +72,9 @@ export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
   const setIosPwaModalOpen = useHudStore((s) => s.setIosPwaModalOpen);
   const touchVisible = useHudStore((s) => s.touchControlsVisible);
   const toggleTouchControls = useHudStore((s) => s.toggleTouchControls);
+  const qualityTier = useHudStore((s) => s.qualityTier);
+  const perfOverlayVisible = useHudStore((s) => s.perfOverlayVisible);
+  const togglePerfOverlayVisible = useHudStore((s) => s.togglePerfOverlayVisible);
 
   const worlds = useHudStore((s) => s.worlds);
   const currentWorld = useHudStore((s) => s.currentWorld);
@@ -255,10 +272,52 @@ export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
                 </section>
               )}
 
-              {/* 4. Visual Atmosphere & Audio */}
+              {/* 4. Visual Atmosphere, Quality Tier & Audio */}
               <section className="space-y-2 rounded-2xl border border-teal-900/10 bg-white/80 p-2.5">
-                <div className="text-[10px] font-black uppercase tracking-wider text-[#476661]">
-                  画面光影 & 音效
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-[#476661]">
+                    画质档位 & 光影音效
+                  </span>
+                  <span className="rounded-full bg-teal-600/12 px-2 py-0.5 text-[9.5px] font-extrabold text-teal-800">
+                    {QUALITY_PROFILE_SPECS[qualityTier].label}
+                  </span>
+                </div>
+
+                {/* Unified 4-Tier Quality Selector (Mobile-60 default for iPhone 12+) */}
+                <div className="grid grid-cols-2 gap-1.5">
+                  {MOBILE_QUALITY_ORDER.map((tierId) => {
+                    const spec = QUALITY_PROFILE_SPECS[tierId];
+                    const active = qualityTier === tierId;
+                    return (
+                      <button
+                        key={tierId}
+                        type="button"
+                        onClick={() => onChangeQualityTier?.(tierId)}
+                        className={[
+                          'flex items-center justify-between rounded-xl border px-2 py-1.5 text-[11px] font-extrabold transition active:scale-95',
+                          active
+                            ? 'border-teal-600 bg-teal-600 text-white shadow-xs'
+                            : 'border-teal-900/10 bg-teal-900/5 text-teal-950',
+                        ].join(' ')}
+                      >
+                        <span>{spec.shortLabel}</span>
+                        {tierId === 'mobile-60' && (
+                          <span
+                            className={`rounded-full px-1.5 py-0.2 text-[8.5px] font-black ${
+                              active
+                                ? 'bg-amber-300 text-slate-950'
+                                : 'bg-teal-600/15 text-teal-800'
+                            }`}
+                          >
+                            推荐
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="text-[10px] leading-snug text-[#476661]">
+                  {QUALITY_PROFILE_SPECS[qualityTier].description}
                 </div>
 
                 <div className="flex items-center gap-1">
@@ -294,15 +353,38 @@ export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={onToggleTiltShift}
+                    onClick={togglePerfOverlayVisible}
                     className={[
                       'rounded-xl px-2.5 py-1.5 text-[11px] font-extrabold',
-                      tiltShiftEnabled
+                      perfOverlayVisible
                         ? 'bg-teal-700 text-white'
                         : 'bg-teal-900/5 text-teal-900',
                     ].join(' ')}
                   >
-                    🎞️ 移轴 {tiltShiftEnabled ? 'ON' : 'OFF'}
+                    📊 性能浮标 {perfOverlayVisible ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-1.5">
+                  <button
+                    type="button"
+                    onClick={onToggleTiltShift}
+                    disabled={QUALITY_PROFILE_SPECS[qualityTier].renderPath === 'direct-msaa'}
+                    className={[
+                      'flex-1 rounded-xl px-2.5 py-1.5 text-[11px] font-extrabold',
+                      QUALITY_PROFILE_SPECS[qualityTier].renderPath === 'direct-msaa'
+                        ? 'bg-slate-100 text-slate-400'
+                        : tiltShiftEnabled
+                          ? 'bg-teal-700 text-white'
+                          : 'bg-teal-900/5 text-teal-900',
+                    ].join(' ')}
+                  >
+                    🎞️ 移轴景深{' '}
+                    {QUALITY_PROFILE_SPECS[qualityTier].renderPath === 'direct-msaa'
+                      ? '（均衡/影院可用）'
+                      : tiltShiftEnabled
+                        ? 'ON'
+                        : 'OFF'}
                   </button>
                 </div>
 

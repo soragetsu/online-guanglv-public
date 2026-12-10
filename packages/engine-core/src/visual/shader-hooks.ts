@@ -20,6 +20,10 @@ export interface GlobalVisualUniforms {
   uWetShoreGrassX: { value: THREE.Vector2 };
   /** World-declared wood boardwalk wet shoreline X coordinate (1e6 = disabled). */
   uWetShoreWoodX: { value: number };
+  /** Shader LOD switch: 0.0 = full desktop fidelity, 1.0 = lightweight mobile-60 shaders. */
+  uShaderLod: { value: number };
+  /** Subtle saturation lift applied in-shader when bypassing postprocessing EffectComposer. */
+  uDirectColorBoost: { value: number };
 }
 
 /**
@@ -43,6 +47,8 @@ export const GLOBAL_VISUAL_UNIFORMS: GlobalVisualUniforms = {
   uWindStrength: { value: 1.0 },
   uWetShoreGrassX: { value: new THREE.Vector2(1e6, 1e6) },
   uWetShoreWoodX: { value: 1e6 },
+  uShaderLod: { value: 0.0 },
+  uDirectColorBoost: { value: 0.0 },
 };
 
 /**

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import type { PerfAssetRole } from '@guanglv/shared-protocol';
 import type { StyleUnifier } from './style-unifier';
 
 export interface AssetInstantiateOptions {
@@ -22,6 +23,8 @@ export interface AssetInstantiateOptions {
   paletteBlend?: number;
   castShadow?: boolean;
   receiveShadow?: boolean;
+  /** Semantic performance role used by engine-core to auto-apply shadow/LOD policies per quality tier. */
+  perfRole?: PerfAssetRole;
 }
 
 export interface InstantiatedAsset {
@@ -98,6 +101,7 @@ export class AssetKit {
       paletteBlend = 0,
       castShadow = true,
       receiveShadow = true,
+      perfRole,
     } = options;
 
     const cloned = SkeletonUtils.clone(gltf.scene);
@@ -120,6 +124,9 @@ export class AssetKit {
     }
 
     const wrapper = new THREE.Group();
+    if (perfRole) {
+      wrapper.userData.perfRole = perfRole;
+    }
     const pivot = new THREE.Group();
     pivot.add(cloned);
     if (yawOffset !== 0) {

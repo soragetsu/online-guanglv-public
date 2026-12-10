@@ -40,14 +40,18 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
   onToggleSeat,
 }) => {
   const visible = useHudStore((s) => s.touchControlsVisible);
-  const telemetry = useHudStore((s) => s.telemetry);
+  const telemetryMode = useHudStore((s) => s.telemetry.mode);
+  const isSeated = useHudStore((s) => Boolean(s.telemetry.isSeated));
+  const nearbySeatLabel = useHudStore((s) => s.telemetry.nearbySeat?.label ?? null);
+  const nearbyInteractableLabel = useHudStore((s) => s.telemetry.nearbyInteractable?.label ?? null);
+  const nearbyVehicleName = useHudStore((s) => s.telemetry.nearbyVehicle?.name ?? null);
   const mobileUi = useHudStore((s) => s.mobileUi);
   const inTunnel = useHudStore(
     (s) => s.transition.active && s.transition.phase !== 'bloom-fade'
   );
 
-  const isOnFoot = telemetry.mode === 'on-foot';
-  const isDriving = telemetry.mode === 'driving';
+  const isOnFoot = telemetryMode === 'on-foot';
+  const isDriving = telemetryMode === 'driving';
   const usePedalDriving = isDriving && !inTunnel && mobileUi.drivingMode === 'pedals';
   const hapticsEnabled = mobileUi.hapticsEnabled;
 
@@ -113,7 +117,7 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
   // Reset cleanly on mode switches, tunnel entry, or visibility toggle
   useEffect(() => {
     resetAllControls();
-  }, [telemetry.mode, mobileUi.drivingMode, inTunnel, visible, resetAllControls]);
+  }, [telemetryMode, mobileUi.drivingMode, inTunnel, visible, resetAllControls]);
 
   useEffect(() => {
     return () => {
@@ -370,12 +374,10 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
     knobMag > 6 ? (Math.atan2(knobOffset.y, knobOffset.x) * 180) / Math.PI + 90 : null;
 
   // Context action label (On-Foot)
-  const nearbyInteractable = telemetry.nearbyInteractable;
-  const nearbyVehicle = telemetry.nearbyVehicle;
   const showSeatPill =
-    isOnFoot && !inTunnel && (Boolean(telemetry.isSeated) || Boolean(telemetry.nearbySeat));
+    isOnFoot && !inTunnel && (isSeated || Boolean(nearbySeatLabel));
   const showContextInteract =
-    isOnFoot && !inTunnel && (Boolean(nearbyInteractable) || Boolean(nearbyVehicle));
+    isOnFoot && !inTunnel && (Boolean(nearbyInteractableLabel) || Boolean(nearbyVehicleName));
 
   const bottomSafe = 'max(14px, var(--sab))';
   const leftSafe = 'max(14px, var(--sal))';
@@ -565,14 +567,14 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
                 >
                   <span>🪑</span>
                   <span>
-                    {telemetry.isSeated
+                    {isSeated
                       ? '起身'
-                      : `坐下 · ${telemetry.nearbySeat?.label ?? '长椅'}`}
+                      : `坐下 · ${nearbySeatLabel ?? '长椅'}`}
                   </span>
                 </button>
               )}
 
-              {showContextInteract && nearbyInteractable && (
+              {showContextInteract && nearbyInteractableLabel && (
                 <button
                   type="button"
                   onPointerDown={(e) => {
@@ -584,11 +586,11 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
                   className="flex touch-none items-center gap-1.5 rounded-full border-2 border-amber-200 bg-gradient-to-r from-amber-400 to-amber-500 px-4 py-2 text-xs font-black text-slate-950 shadow-[0_8px_24px_rgba(245,158,11,0.45)] active:scale-95"
                 >
                   <span>✨</span>
-                  <span className="max-w-[170px] truncate">{nearbyInteractable.label}</span>
+                  <span className="max-w-[170px] truncate">{nearbyInteractableLabel}</span>
                 </button>
               )}
 
-              {showContextInteract && !nearbyInteractable && nearbyVehicle && (
+              {showContextInteract && !nearbyInteractableLabel && nearbyVehicleName && (
                 <button
                   type="button"
                   onPointerDown={(e) => {
@@ -600,7 +602,7 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
                   className="flex touch-none items-center gap-1.5 rounded-full border-2 border-teal-200 bg-gradient-to-r from-teal-500 to-emerald-500 px-4 py-2 text-xs font-black text-white shadow-[0_8px_24px_rgba(13,148,136,0.45)] active:scale-95"
                 >
                   <span>🚗</span>
-                  <span>上车 · {nearbyVehicle.name}</span>
+                  <span>上车 · {nearbyVehicleName}</span>
                 </button>
               )}
             </div>

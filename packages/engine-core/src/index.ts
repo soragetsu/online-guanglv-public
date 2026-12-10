@@ -33,6 +33,8 @@ export * from './visual/shader-hooks';
 export * from './visual/pbr-texture-sets';
 export * from './visual/stylized-pbr';
 export * from './visual/csm-shadows';
+export * from './visual/shadow-controller';
+export * from './visual/quality-profile';
 export * from './visual/render-pipeline';
 export * from './visual/scene-visual-enhancer';
 export * from './transition/highway-tunnel-driver';

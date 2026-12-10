@@ -13,10 +13,13 @@ import {
   type NearbyVehicleHint,
   type NearestPortalHint,
   type PlayerPresenceState,
+  type QualityProfileSpec,
   type TransitionState,
   type Vec3Tuple,
   type VehiclePaintId,
   type VehicleTelemetry,
+  type VisualQualityTier,
+  type VisualQualityTierInput,
   type WorldMeta,
   type WorldPortalConfig,
   type WorldVehicleSpawnConfig,
@@ -41,9 +44,15 @@ import { VehicleEffectsLayer } from './vehicle-effects';
 import { applyVehicleLiveryToActor } from './vehicle-livery';
 import { VehicleTweakpaneController } from './vehicle-tweakpane';
 import {
-  RenderPipeline,
-  type VisualQualityTier,
-} from './visual/render-pipeline';
+  applyWorldQualityPolicy,
+  detectDefaultQualityTier,
+  DynamicDprGuard,
+  getQualityProfileSpec,
+  normalizeVisualQualityTier,
+  saveQualityTier,
+  syncPerfDomAttributes,
+} from './visual/quality-profile';
+import { RenderPipeline } from './visual/render-pipeline';
 import { enhanceMountedWorld } from './visual/scene-visual-enhancer';
 import { setWorldWetShoreLines } from './visual/shader-hooks';
 import type {
@@ -61,6 +70,7 @@ export interface EngineCallbacks {
   onPointerLockChange?: (locked: boolean) => void;
   onInteractableTriggered?: (interactable: WorldInteractableConfig) => void;
   onLocalPoseSample?: (pose: LocalPosePacket) => void;
+  onQualityChanged?: (profile: QualityProfileSpec) => void;
 }
 
 export interface GuanglvEngineOptions {
@@ -108,6 +118,10 @@ export class GuanglvEngine {
   }
 
   private readonly hornListeners = new Set<(pos: Vec3Tuple) => void>();
+  private readonly worldQualityListeners = new Set<(profile: QualityProfileSpec) => void>();
+  private qualityProfile: QualityProfileSpec;
+  private readonly dprGuard: DynamicDprGuard;
+  private readonly maxAnisotropy: number;
   private activeVehiclePaint: VehiclePaintId = 'default';
   private modalOpen = false;
   private fallbackBeaconGroup: THREE.Group | null = null;
@@ -156,22 +170,25 @@ export class GuanglvEngine {
     this.registry = options.registry;
     this.callbacks = options.callbacks ?? {};
 
-    const isMobile =
-      typeof window !== 'undefined' &&
-      (window.innerWidth < 820 || 'ontouchstart' in window);
-    const maxDpr = isMobile ? 1.5 : 2.0;
+    const initialTier = detectDefaultQualityTier();
+    this.qualityProfile = getQualityProfileSpec(initialTier);
+    this.dprGuard = new DynamicDprGuard(this.qualityProfile);
+    syncPerfDomAttributes(this.qualityProfile);
 
+    // Enable hardware antialias at context creation:
+    // - On `ultra`/`balanced` composer path, rendering targets an offscreen HalfFloat RT (negligible overhead)
+    // - On `mobile-60`/`battery` direct-msaa path, activates zero-bandwidth on-chip Apple TBDR 4x MSAA!
     this.renderer = new THREE.WebGLRenderer({
-      antialias: false,
+      antialias: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+    this.maxAnisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy() || 1);
+    this.renderer.setPixelRatio(this.dprGuard.getCurrentDpr());
     this.renderer.setSize(
       Math.max(1, this.container.clientWidth),
       Math.max(1, this.container.clientHeight)
     );
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.applyRendererShadowConfig(this.qualityProfile);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.06;
 
@@ -181,25 +198,25 @@ export class GuanglvEngine {
     this.renderer.domElement.style.touchAction = 'none';
     this.container.appendChild(this.renderer.domElement);
 
-    // Far clip 1250m supports 1000m x 1000m vibrant city + outer karst mountains cleanly
+    // Far clip adapts cleanly per quality tier (sky dome uses far-plane xyww projection so it never clips!)
     this.camera = new THREE.PerspectiveCamera(
       58,
       Math.max(1, this.container.clientWidth) / Math.max(1, this.container.clientHeight),
       0.2,
-      1250
+      this.qualityProfile.cameraFar
     );
 
     this.styleUnifier = new StyleUnifier();
     this.styleUnifier.attachRenderer(this.renderer);
     this.styleUnifier.attachCamera(this.camera);
+    this.styleUnifier.applyQualityProfile(this.qualityProfile);
 
     this.renderPipeline = new RenderPipeline(
       this.renderer,
       Math.max(1, this.container.clientWidth),
-      Math.max(1, this.container.clientHeight)
+      Math.max(1, this.container.clientHeight),
+      this.qualityProfile.tier
     );
-    const tier = this.renderPipeline.getQualityTier();
-    this.styleUnifier.setCsmQuality(tier === 'low' ? 2 : 3, tier === 'low' ? 1024 : 2048);
     this.styleUnifier.setExposureHandler((exp, bloom) => {
       this.renderPipeline.setExposureBias(exp);
       this.renderPipeline.setBloomStrength(bloom);
@@ -313,6 +330,7 @@ export class GuanglvEngine {
     this.registerModuleLandmarks(mod, interactables);
     this.applyWorldEnvironmentHooks(mod);
     enhanceMountedWorld(scene, this.styleUnifier, mod.meta.id);
+    applyWorldQualityPolicy(scene, this.qualityProfile, this.maxAnisotropy);
 
     if (mod.getPortals) {
       for (const p of mod.getPortals()) {
@@ -354,6 +372,7 @@ export class GuanglvEngine {
     this.input.alignCameraTo(spawn.yaw);
 
     this.callbacks.onWorldChanged?.(mod.meta);
+    this.callbacks.onQualityChanged?.(this.qualityProfile);
     this.callbacks.onTransitionChange?.({ ...IDLE_TRANSITION_STATE });
 
     this.lastFrameTime = performance.now();
@@ -717,20 +736,114 @@ export class GuanglvEngine {
     }
   }
 
-  public setVisualQuality(tier: VisualQualityTier): void {
-    this.renderPipeline.setQualityTier(tier);
-    this.styleUnifier.setCsmQuality(tier === 'low' ? 2 : 3, tier === 'low' ? 1024 : 2048);
+  private applyRendererShadowConfig(profile: QualityProfileSpec): void {
+    const enabled = profile.shadowMode !== 'blob-only';
+    const nextType =
+      profile.shadowType === 'pcf-soft'
+        ? THREE.PCFSoftShadowMap
+        : profile.shadowType === 'pcf'
+          ? THREE.PCFShadowMap
+          : THREE.BasicShadowMap;
+    const changed =
+      this.renderer.shadowMap.enabled !== enabled || this.renderer.shadowMap.type !== nextType;
+    this.renderer.shadowMap.enabled = enabled;
+    this.renderer.shadowMap.type = nextType;
+    if (changed) {
+      this.renderer.shadowMap.needsUpdate = true;
+    }
+  }
+
+  private applyDynamicDpr(nextDpr: number): void {
+    this.renderer.setPixelRatio(nextDpr);
+    const width = Math.max(1, this.container.clientWidth);
+    const height = Math.max(1, this.container.clientHeight);
+    this.renderer.setSize(width, height, false);
+    this.renderPipeline.setSize(width, height);
+  }
+
+  public getVisualQuality(): VisualQualityTier {
+    return this.qualityProfile.tier;
+  }
+
+  public getQualityProfile(): QualityProfileSpec {
+    return this.qualityProfile;
+  }
+
+  public getCurrentDpr(): number {
+    return this.dprGuard.getCurrentDpr();
+  }
+
+  public getActiveSpotLightCount(): number {
+    if (!this.worldScene) return 0;
+    let count = 0;
+    this.worldScene.traverse((obj) => {
+      if (obj instanceof THREE.SpotLight && obj.visible && obj.intensity > 0.001) {
+        count += 1;
+      }
+    });
+    return count;
+  }
+
+  public setVisualQuality(tier: VisualQualityTierInput, persist = true): void {
+    const normalized = normalizeVisualQualityTier(tier);
+    if (!normalized) return;
+    if (normalized === this.qualityProfile.tier) return;
+
+    const nextProfile = getQualityProfileSpec(normalized);
+    this.qualityProfile = nextProfile;
+    if (persist) {
+      saveQualityTier(normalized);
+    }
+
+    syncPerfDomAttributes(nextProfile);
+    this.applyRendererShadowConfig(nextProfile);
+    this.renderPipeline.setQualityTier(normalized);
+    this.styleUnifier.applyQualityProfile(nextProfile);
+
+    if (this.camera.far !== nextProfile.cameraFar) {
+      this.camera.far = nextProfile.cameraFar;
+      this.camera.updateProjectionMatrix();
+    }
+
+    const targetDpr = this.dprGuard.resetForProfile(nextProfile);
+    this.applyDynamicDpr(targetDpr);
+    this.styleUnifier.syncCameraProjection();
+
+    if (this.worldScene) {
+      applyWorldQualityPolicy(this.worldScene, nextProfile, this.maxAnisotropy);
+      // Force material shader refresh when shadowMap type/enable toggles
+      this.worldScene.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (m) m.needsUpdate = true;
+        }
+      });
+    }
+
+    for (const listener of this.worldQualityListeners) {
+      try {
+        listener(nextProfile);
+      } catch (err) {
+        console.warn('[GuanglvEngine] Quality listener error:', err);
+      }
+    }
+    this.callbacks.onQualityChanged?.(nextProfile);
   }
 
   /**
-   * Synchronously updates CSM frustums for the current camera pose/projection and renders
-   * the active world through the full N8AO + Selective Bloom + SMAA + AgX postprocessing pipeline.
+   * Synchronously updates shadows for the current camera pose/projection and renders
+   * the active world through the active render path (Composer or Direct MSAA).
    */
   public renderActiveWorld(dt = 0.016): void {
     if (this.disposed || !this.worldScene) return;
     this.camera.updateMatrixWorld(true);
     this.styleUnifier.syncCameraProjection();
-    this.styleUnifier.updateFrame(dt);
+    const focusPos =
+      this.controlMode === 'driving' && this.activeVehicle
+        ? this.activeVehicle.getPosition()
+        : this.player.getPosition();
+    this.styleUnifier.updateFrame(dt, focusPos);
     this.renderPipeline.render(this.worldScene, this.camera, dt);
   }
 
@@ -1002,6 +1115,7 @@ export class GuanglvEngine {
     this.registerModuleLandmarks(nextModule, nextInteractables);
     this.applyWorldEnvironmentHooks(nextModule);
     enhanceMountedWorld(nextScene, this.styleUnifier, nextModule.meta.id);
+    applyWorldQualityPolicy(nextScene, this.qualityProfile, this.maxAnisotropy);
     if (nextModule.getPortals) {
       for (const p of nextModule.getPortals()) {
         if (!nextPortals.some((existing) => existing.id === p.id)) {
@@ -1094,6 +1208,7 @@ export class GuanglvEngine {
     this.fishing.stop();
     this.seatSystem.clearForWorldChange();
     this.hornListeners.clear();
+    this.worldQualityListeners.clear();
     setActiveWorldSurfaceQuery(null);
     this.audio.setWorldAcousticZones([]);
     setWorldWetShoreLines([]);
@@ -1237,6 +1352,15 @@ export class GuanglvEngine {
       requestTravel: (targetId) => {
         this.travelTo(targetId);
       },
+      get quality() {
+        return engine.qualityProfile;
+      },
+      onQualityChange: (listener) => {
+        this.worldQualityListeners.add(listener);
+        return () => {
+          this.worldQualityListeners.delete(listener);
+        };
+      },
     };
   }
 
@@ -1300,7 +1424,18 @@ export class GuanglvEngine {
         drawCalls: this.renderer.info.render.calls,
         triangles: this.renderer.info.render.triangles,
         activeWorldId: this.currentWorld?.meta.id ?? null,
+        dpr: this.dprGuard.getCurrentDpr(),
+        qualityTier: this.qualityProfile.tier,
+        renderPath: this.qualityProfile.renderPath,
+        shadowMode: this.qualityProfile.shadowMode,
+        activeSpotLights: this.getActiveSpotLightCount(),
       });
+    }
+
+    // Dynamic Resolution Guard: protects 60fps under sustained iPhone thermal load
+    const nextDpr = this.dprGuard.tick(dt);
+    if (nextDpr !== null) {
+      this.applyDynamicDpr(nextDpr);
     }
 
     const inputState = this.input.sample();
@@ -1509,7 +1644,7 @@ export class GuanglvEngine {
       if (this.colliderDebugEnabled) {
         this.refreshColliderDebugMesh();
       }
-      this.styleUnifier.updateFrame(dt);
+      this.styleUnifier.updateFrame(dt, actorPos);
       this.renderPipeline.render(this.worldScene, this.camera, dt);
     }
 
@@ -1658,6 +1793,7 @@ export class GuanglvEngine {
     const height = Math.max(1, this.container.clientHeight);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(this.dprGuard.getCurrentDpr());
     this.renderer.setSize(width, height);
     this.renderPipeline.setSize(width, height);
     this.styleUnifier.syncCameraProjection();
