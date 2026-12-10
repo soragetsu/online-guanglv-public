@@ -22,6 +22,23 @@ export type BackAccessoryId =
   | 'basket-fish'
   | 'pendant-xiuqiu';
 
+export type HairStyleId = 'casual' | 'urban' | 'explorer' | 'resort' | 'trendy';
+
+export type TopStyleId = 'casual' | 'sport' | 'explorer' | 'resort' | 'formal';
+
+export type BottomStyleId = 'casual' | 'resort' | 'explorer' | 'formal';
+
+export type ShoesStyleId = 'casual' | 'explorer' | 'resort' | 'formal';
+
+export type AdDecalId =
+  | 'none'
+  | 'guanglv-group'
+  | 'baishawan'
+  | 'chengyang-bazhai'
+  | 'gulongshan-tongling'
+  | 'maoershan'
+  | 'danlushan';
+
 export type VehiclePaintId =
   | 'default'
   | 'qinglv-jade'
@@ -105,6 +122,13 @@ export interface AvatarConfig {
   headAccessory: HeadAccessoryId;
   backAccessory: BackAccessoryId;
   vehiclePaint?: VehiclePaintId;
+  /** v0.7 modular humanoid slots (optional for 100% backward compatibility with legacy saves). */
+  hairId?: HairStyleId;
+  topId?: TopStyleId;
+  bottomId?: BottomStyleId;
+  shoesId?: ShoesStyleId;
+  /** Brand / scenic-spot decal printed onto the chest & back logo slots. */
+  adDecalId?: AdDecalId;
 }
 
 export interface PlayerProfile {
@@ -116,13 +140,28 @@ export interface PlayerProfile {
   updatedAt: number;
 }
 
-export type CosmeticCategory = 'outfit' | 'head' | 'back' | 'vehicle-paint' | 'photo-filter';
+export type CosmeticCategory =
+  | 'outfit'
+  | 'hair'
+  | 'top'
+  | 'bottom'
+  | 'shoes'
+  | 'ad-decal'
+  | 'head'
+  | 'back'
+  | 'vehicle-paint'
+  | 'photo-filter';
 
 export interface CosmeticItemDef {
   id: string;
   category: CosmeticCategory;
   value:
     | OutfitPresetId
+    | HairStyleId
+    | TopStyleId
+    | BottomStyleId
+    | ShoesStyleId
+    | AdDecalId
     | HeadAccessoryId
     | BackAccessoryId
     | VehiclePaintId
@@ -133,6 +172,10 @@ export interface CosmeticItemDef {
   freeByDefault?: boolean;
   primaryColor?: string;
   accentColor?: string;
+  /** Optional brand logo URL (under public/assets/logos/) for ad-decal items. */
+  logoUrl?: string;
+  /** Optional short tagline printed beneath brand logo on chest/back shirt slot. */
+  adTagline?: string;
   /** Optional metallic finish factor (0..1) for vehicle paints. */
   metalness?: number;
   /** Optional roughness factor (0..1) for vehicle paints. */
@@ -147,6 +190,11 @@ export const DEFAULT_AVATAR_CONFIG: AvatarConfig = {
   headAccessory: 'none',
   backAccessory: 'none',
   vehiclePaint: 'default',
+  hairId: 'casual',
+  topId: 'casual',
+  bottomId: 'casual',
+  shoesId: 'casual',
+  adDecalId: 'none',
 };
 
 export const COSMETIC_CATALOG: readonly CosmeticItemDef[] = [
@@ -365,6 +413,246 @@ export const COSMETIC_CATALOG: readonly CosmeticItemDef[] = [
     roughness: 0.19,
   },
 
+  // v0.7 Modular Hair / Head Styles
+  {
+    id: 'hair:casual',
+    category: 'hair',
+    value: 'casual',
+    name: '清爽旅人短发',
+    description: '自然百搭的日常旅人造型',
+    priceCoins: 0,
+    freeByDefault: true,
+  },
+  {
+    id: 'hair:urban',
+    category: 'hair',
+    value: 'urban',
+    name: '邕城都市风',
+    description: '利落干练的潮流都市发型',
+    priceCoins: 0,
+    freeByDefault: true,
+  },
+  {
+    id: 'hair:explorer',
+    category: 'hair',
+    value: 'explorer',
+    name: '八桂探险客',
+    description: '阳光飒爽的户外徒步发型',
+    priceCoins: 0,
+    freeByDefault: true,
+  },
+  {
+    id: 'hair:resort',
+    category: 'hair',
+    value: 'resort',
+    name: '滨海度假风',
+    description: '防城港白沙湾海风质感造型',
+    priceCoins: 50,
+  },
+  {
+    id: 'hair:trendy',
+    category: 'hair',
+    value: 'trendy',
+    name: '潮酷街区发',
+    description: '三街两巷夜游潮人个性发型',
+    priceCoins: 80,
+  },
+
+  // v0.7 Modular Tops
+  {
+    id: 'top:casual',
+    category: 'top',
+    value: 'casual',
+    name: '广旅休闲T恤',
+    description: '清爽百搭，胸口自带品牌联名印花位',
+    priceCoins: 0,
+    freeByDefault: true,
+  },
+  {
+    id: 'top:sport',
+    category: 'top',
+    value: 'sport',
+    name: '活力运动卫衣',
+    description: '轻盈连帽/潮酷街区上装',
+    priceCoins: 0,
+    freeByDefault: true,
+  },
+  {
+    id: 'top:explorer',
+    category: 'top',
+    value: 'explorer',
+    name: '山野冲锋夹克',
+    description: '桂林山水与通灵峡谷徒步机能服',
+    priceCoins: 60,
+  },
+  {
+    id: 'top:resort',
+    category: 'top',
+    value: 'resort',
+    name: '海滨度假礼衫',
+    description: '白沙湾阳光康养度假轻装',
+    priceCoins: 80,
+  },
+  {
+    id: 'top:formal',
+    category: 'top',
+    value: 'formal',
+    name: '广旅礼遇西装',
+    description: '总部港试驾官与文旅大使正装',
+    priceCoins: 120,
+  },
+
+  // v0.7 Modular Bottoms
+  {
+    id: 'bottom:casual',
+    category: 'bottom',
+    value: 'casual',
+    name: '经典休闲长裤',
+    description: '舒适直筒剪裁，步履轻快',
+    priceCoins: 0,
+    freeByDefault: true,
+  },
+  {
+    id: 'bottom:resort',
+    category: 'bottom',
+    value: 'resort',
+    name: '清凉度假裤装',
+    description: '海风漫步与骑楼街拍优选',
+    priceCoins: 0,
+    freeByDefault: true,
+  },
+  {
+    id: 'bottom:explorer',
+    category: 'bottom',
+    value: 'explorer',
+    name: '户外工装长裤',
+    description: '多口袋耐磨山野探险裤',
+    priceCoins: 50,
+  },
+  {
+    id: 'bottom:formal',
+    category: 'bottom',
+    value: 'formal',
+    name: '修身礼遇长裤',
+    description: '挺括线条商务与时尚修身裤',
+    priceCoins: 70,
+  },
+
+  // v0.7 Modular Shoes
+  {
+    id: 'shoes:casual',
+    category: 'shoes',
+    value: 'casual',
+    name: '轻盈运动板鞋',
+    description: '全城暴走与骑行舒适首选',
+    priceCoins: 0,
+    freeByDefault: true,
+  },
+  {
+    id: 'shoes:explorer',
+    category: 'shoes',
+    value: 'explorer',
+    name: '山野徒步登山靴',
+    description: '防滑抓地，征服喀斯特峰林',
+    priceCoins: 0,
+    freeByDefault: true,
+  },
+  {
+    id: 'shoes:resort',
+    category: 'shoes',
+    value: 'resort',
+    name: '海滨轻便凉履',
+    description: '清凉透气海滩度假鞋款',
+    priceCoins: 40,
+  },
+  {
+    id: 'shoes:formal',
+    category: 'shoes',
+    value: 'formal',
+    name: '质感皮鞋短靴',
+    description: '精致正装与夜游街拍鞋履',
+    priceCoins: 60,
+  },
+
+  // v0.7 Brand & Scenic Spot Ad Decals (printed onto chest & back slots)
+  {
+    id: 'ad-decal:none',
+    category: 'ad-decal',
+    value: 'none',
+    name: '纯色无印花',
+    description: '保持衣面纯净无徽章印花',
+    priceCoins: 0,
+    freeByDefault: true,
+  },
+  {
+    id: 'ad-decal:guanglv-group',
+    category: 'ad-decal',
+    value: 'guanglv-group',
+    name: '广西旅发集团联名',
+    description: '官方青绿徽章胸口+后背联名文化衫',
+    priceCoins: 0,
+    freeByDefault: true,
+    logoUrl: '/assets/logos/guanglv-group.png',
+    adTagline: '网上广旅 · 乐游八桂',
+    primaryColor: '#0d9488',
+  },
+  {
+    id: 'ad-decal:baishawan',
+    category: 'ad-decal',
+    value: 'baishawan',
+    name: '白沙湾·国际康养',
+    description: '防城港白沙湾海滨度假区限定印花',
+    priceCoins: 0,
+    freeByDefault: true,
+    logoUrl: '/assets/logos/baishawan-color.png',
+    adTagline: '山海白沙湾',
+    primaryColor: '#0284c7',
+  },
+  {
+    id: 'ad-decal:chengyang-bazhai',
+    category: 'ad-decal',
+    value: 'chengyang-bazhai',
+    name: '程阳八寨·侗乡联名',
+    description: '三江侗族风雨桥与鼓楼非遗联名款',
+    priceCoins: 60,
+    logoUrl: '/assets/logos/guanglv-chengyang-cobrand.png',
+    adTagline: '千年侗寨',
+    primaryColor: '#0f766e',
+  },
+  {
+    id: 'ad-decal:gulongshan-tongling',
+    category: 'ad-decal',
+    value: 'gulongshan-tongling',
+    name: '古龙山·通灵大峡谷',
+    description: '百色通灵瀑布与古龙山漂流联名徽章',
+    priceCoins: 80,
+    logoUrl: '/assets/logos/gulongshan-tongling-badge.png',
+    adTagline: '秘境大峡谷',
+    primaryColor: '#15803d',
+  },
+  {
+    id: 'ad-decal:maoershan',
+    category: 'ad-decal',
+    value: 'maoershan',
+    name: '桂林猫儿山联名',
+    description: '华南之巅云海日出限定印花',
+    priceCoins: 80,
+    logoUrl: '/assets/logos/maoershan.png',
+    adTagline: '华南之巅',
+    primaryColor: '#1d4ed8',
+  },
+  {
+    id: 'ad-decal:danlushan',
+    category: 'ad-decal',
+    value: 'danlushan',
+    name: '丹炉山景区联名',
+    description: '灵山丹炉山古韵徽章联名款',
+    priceCoins: 100,
+    logoUrl: '/assets/logos/danlushan-emblem.png',
+    adTagline: '丹炉胜境',
+    primaryColor: '#b45309',
+  },
+
   // Unlockable Postcard Photo Filters
   {
     id: 'photo-filter:ink-qinglv',
@@ -414,6 +702,59 @@ export function getOutfitColors(outfitId: OutfitPresetId): {
   return {
     primaryColor: item?.primaryColor ?? DEFAULT_AVATAR_CONFIG.primaryColor,
     accentColor: item?.accentColor ?? DEFAULT_AVATAR_CONFIG.accentColor,
+  };
+}
+
+const VALID_HAIR_IDS = new Set<HairStyleId>(['casual', 'urban', 'explorer', 'resort', 'trendy']);
+const VALID_TOP_IDS = new Set<TopStyleId>(['casual', 'sport', 'explorer', 'resort', 'formal']);
+const VALID_BOTTOM_IDS = new Set<BottomStyleId>(['casual', 'resort', 'explorer', 'formal']);
+const VALID_SHOES_IDS = new Set<ShoesStyleId>(['casual', 'explorer', 'resort', 'formal']);
+const VALID_AD_DECAL_IDS = new Set<AdDecalId>([
+  'none',
+  'guanglv-group',
+  'baishawan',
+  'chengyang-bazhai',
+  'gulongshan-tongling',
+  'maoershan',
+  'danlushan',
+]);
+
+/**
+ * Normalizes any partial or legacy AvatarConfig (e.g. pre-v0.7 SQLite rows missing modular slots)
+ * into a complete AvatarConfig with safe defaults.
+ */
+export function normalizeAvatarConfig(raw?: Partial<AvatarConfig> | null): AvatarConfig {
+  const src = raw ?? {};
+  const outfitId = src.outfitId ?? DEFAULT_AVATAR_CONFIG.outfitId;
+  const colors = getOutfitColors(outfitId);
+  return {
+    gender: src.gender === 'female' ? 'female' : 'male',
+    outfitId,
+    primaryColor: src.primaryColor ?? colors.primaryColor,
+    accentColor: src.accentColor ?? colors.accentColor,
+    headAccessory: src.headAccessory ?? DEFAULT_AVATAR_CONFIG.headAccessory,
+    backAccessory: src.backAccessory ?? DEFAULT_AVATAR_CONFIG.backAccessory,
+    vehiclePaint: src.vehiclePaint ?? DEFAULT_AVATAR_CONFIG.vehiclePaint,
+    hairId:
+      src.hairId && VALID_HAIR_IDS.has(src.hairId)
+        ? src.hairId
+        : DEFAULT_AVATAR_CONFIG.hairId,
+    topId:
+      src.topId && VALID_TOP_IDS.has(src.topId)
+        ? src.topId
+        : DEFAULT_AVATAR_CONFIG.topId,
+    bottomId:
+      src.bottomId && VALID_BOTTOM_IDS.has(src.bottomId)
+        ? src.bottomId
+        : DEFAULT_AVATAR_CONFIG.bottomId,
+    shoesId:
+      src.shoesId && VALID_SHOES_IDS.has(src.shoesId)
+        ? src.shoesId
+        : DEFAULT_AVATAR_CONFIG.shoesId,
+    adDecalId:
+      src.adDecalId && VALID_AD_DECAL_IDS.has(src.adDecalId)
+        ? src.adDecalId
+        : DEFAULT_AVATAR_CONFIG.adDecalId,
   };
 }
 

@@ -12,6 +12,7 @@ import {
   getOutfitColors,
   getPassportLandmark,
   getVoucherTemplate,
+  normalizeAvatarConfig,
   sanitizeNickname,
   type AvatarConfig,
   type EconomySnapshot,
@@ -217,17 +218,7 @@ export class GameDatabase {
   private parseAvatar(jsonStr: string): AvatarConfig {
     try {
       const parsed = JSON.parse(jsonStr) as Partial<AvatarConfig>;
-      const outfitId = parsed.outfitId ?? DEFAULT_AVATAR_CONFIG.outfitId;
-      const colors = getOutfitColors(outfitId);
-      return {
-        gender: parsed.gender === 'female' ? 'female' : 'male',
-        outfitId,
-        primaryColor: parsed.primaryColor ?? colors.primaryColor,
-        accentColor: parsed.accentColor ?? colors.accentColor,
-        headAccessory: parsed.headAccessory ?? 'none',
-        backAccessory: parsed.backAccessory ?? 'none',
-        vehiclePaint: parsed.vehiclePaint ?? 'default',
-      };
+      return normalizeAvatarConfig(parsed);
     } catch {
       return { ...DEFAULT_AVATAR_CONFIG };
     }
@@ -483,6 +474,24 @@ export class GameDatabase {
         if (unlocked.has(pid) || payload.avatar.vehiclePaint === 'default') {
           nextAvatar.vehiclePaint = payload.avatar.vehiclePaint;
         }
+      }
+      if (payload.avatar.hairId && unlocked.has(`hair:${payload.avatar.hairId}`)) {
+        nextAvatar.hairId = payload.avatar.hairId;
+      }
+      if (payload.avatar.topId && unlocked.has(`top:${payload.avatar.topId}`)) {
+        nextAvatar.topId = payload.avatar.topId;
+      }
+      if (payload.avatar.bottomId && unlocked.has(`bottom:${payload.avatar.bottomId}`)) {
+        nextAvatar.bottomId = payload.avatar.bottomId;
+      }
+      if (payload.avatar.shoesId && unlocked.has(`shoes:${payload.avatar.shoesId}`)) {
+        nextAvatar.shoesId = payload.avatar.shoesId;
+      }
+      if (
+        payload.avatar.adDecalId &&
+        (payload.avatar.adDecalId === 'none' || unlocked.has(`ad-decal:${payload.avatar.adDecalId}`))
+      ) {
+        nextAvatar.adDecalId = payload.avatar.adDecalId;
       }
     }
 

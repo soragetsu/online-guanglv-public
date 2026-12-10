@@ -2,13 +2,14 @@ import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import {
   DEFAULT_AVATAR_CONFIG,
+  normalizeAvatarConfig,
   type AvatarConfig,
   type InputState,
   type PlayerAnimState,
   type Vec3Tuple,
 } from '@guanglv/shared-protocol';
 import { AssetKit, CC0_ASSETS } from './asset-kit';
-import { applyAvatarAppearance, updateNameplateSprite } from './avatar-appearance';
+import { applyAvatarAppearanceAsync, updateNameplateSprite } from './avatar-appearance';
 import type { CameraOrbitState } from './input-manager';
 import { GUANGLV_PALETTE } from './palette';
 import { PhysicsWorld } from './physics';
@@ -130,29 +131,31 @@ export class PlayerAvatarActor {
     assetKit: AssetKit,
     avatar: AvatarConfig = this.avatarConfig
   ): Promise<void> {
-    this.avatarConfig = { ...avatar };
+    const normalized = normalizeAvatarConfig(avatar);
+    this.avatarConfig = normalized;
     const url =
-      avatar.gender === 'female'
+      normalized.gender === 'female'
         ? CC0_ASSETS.characters.femaleA
         : CC0_ASSETS.characters.maleA;
     const inst = await assetKit.instantiate(url, this.styleUnifier, {
-      targetHeightMeters: 1.78,
-      yawOffset: Math.PI, // Kenney characters face +Z; align to engine forward -Z
-      unifyToon: true,
+      targetHeightMeters: normalized.gender === 'female' ? 1.72 : 1.78,
+      yawOffset: Math.PI, // Quaternius characters face +Z; align to engine forward -Z
+      unifyToon: false, // Preserve multi-material PBR slots (Skin/Eye/Hair/Cloth)
       paletteBlend: 0,
       castShadow: true,
       receiveShadow: true,
     });
     if (!inst) return;
 
-    this.loadedGender = avatar.gender;
-    // Swap out previous visual cleanly
+    this.loadedGender = normalized.gender;
+    // Swap out previous visual cleanly & dispose previous SkinnedMesh skeletons/materials
     this.mixer?.stopAllAction();
     this.actions.clear();
+    StyleUnifier.disposeSubtree(this.visualPivot);
     this.visualPivot.clear();
     this.fallbackParts = null;
     this.visualPivot.add(inst.root);
-    applyAvatarAppearance(inst.root, this.avatarConfig, this.styleUnifier);
+    await applyAvatarAppearanceAsync(inst.root, this.avatarConfig, this.styleUnifier, assetKit);
 
     if (inst.animations.length > 0) {
       this.mixer = new THREE.AnimationMixer(inst.root);
@@ -160,13 +163,13 @@ export class PlayerAvatarActor {
         inst.animations.find((c) => c.name.toLowerCase() === name.toLowerCase());
 
       const mapping: Record<AvatarAnimName, string[]> = {
-        idle: ['idle', 'static'],
-        walk: ['walk'],
-        sprint: ['sprint', 'walk'],
-        jump: ['jump', 'fall'],
-        drive: ['drive', 'sit', 'idle'],
-        wave: ['interact-right', 'interact-left', 'emote-yes', 'idle'],
-        cheer: ['emote-yes', 'jump', 'interact-right', 'idle'],
+        idle: ['idle', 'characterarmature|idle_neutral', 'characterarmature|idle', 'static'],
+        walk: ['walk', 'characterarmature|walk'],
+        sprint: ['sprint', 'run', 'characterarmature|run', 'walk'],
+        jump: ['jump', 'roll', 'characterarmature|roll', 'fall'],
+        drive: ['drive', 'sit', 'idle', 'characterarmature|idle'],
+        wave: ['wave', 'characterarmature|wave', 'interact-right', 'emote-yes', 'idle'],
+        cheer: ['cheer', 'interact', 'characterarmature|interact', 'wave', 'emote-yes', 'idle'],
       };
 
       for (const [key, candidates] of Object.entries(mapping) as Array<[AvatarAnimName, string[]]>) {
@@ -194,13 +197,14 @@ export class PlayerAvatarActor {
     nickname?: string
   ): Promise<void> {
     if (nickname) this.localNickname = nickname;
-    const genderChanged = this.loadedGender !== avatar.gender;
-    this.avatarConfig = { ...avatar };
+    const normalized = normalizeAvatarConfig(avatar);
+    const genderChanged = this.loadedGender !== normalized.gender;
+    this.avatarConfig = normalized;
     if (genderChanged) {
-      await this.loadModel(assetKit, avatar);
+      await this.loadModel(assetKit, normalized);
       return;
     }
-    applyAvatarAppearance(this.visualPivot, this.avatarConfig, this.styleUnifier);
+    await applyAvatarAppearanceAsync(this.visualPivot, this.avatarConfig, this.styleUnifier, assetKit);
   }
 
   public getAvatarConfig(): AvatarConfig {
@@ -244,29 +248,28 @@ export class PlayerAvatarActor {
     const px = this.root.position.x;
     const py = this.root.position.y;
     const pz = this.root.position.z;
-    // Place camera in front of the player (character faces -Z at yaw=0) with slight offset to left so right panel stays clear
-    const frontAngle = this.yaw + Math.PI + Math.sin(this.previewSpinYaw) * 0.25;
-    const dist = 3.85;
+    // Place camera in front of the 6.5-head 1.78m avatar with slight left framing so right wardrobe modal never overlaps
+    const frontAngle = this.yaw + Math.PI + Math.sin(this.previewSpinYaw) * 0.22;
+    const dist = 3.68;
     const desiredPos = new THREE.Vector3(
       px + Math.sin(frontAngle) * dist,
-      py + 1.42,
+      py + 1.28,
       pz + Math.cos(frontAngle) * dist
     );
-    // Offset look target slightly to the character's right so the avatar sits cleanly on the left-center of screen
     const rightX = Math.cos(frontAngle);
     const rightZ = -Math.sin(frontAngle);
     const desiredLook = new THREE.Vector3(
-      px + rightX * 0.72,
-      py + 1.02,
-      pz + rightZ * 0.72
+      px + rightX * 0.68,
+      py + 0.96,
+      pz + rightZ * 0.68
     );
     const smooth = 1 - Math.exp(-8 * dt);
     this.camCurrentPos.lerp(desiredPos, smooth);
     this.camCurrentLook.lerp(desiredLook, smooth);
     camera.position.copy(this.camCurrentPos);
     camera.lookAt(this.camCurrentLook);
-    if (Math.abs(camera.fov - 44) > 0.1) {
-      camera.fov += (44 - camera.fov) * Math.min(1, dt * 7);
+    if (Math.abs(camera.fov - 42) > 0.1) {
+      camera.fov += (42 - camera.fov) * Math.min(1, dt * 7);
       camera.updateProjectionMatrix();
     }
   }

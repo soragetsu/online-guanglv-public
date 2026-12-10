@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import {
+  applyNpcSubtleTint,
   CC0_ASSETS,
+  createMetricBoneMount,
+  findAvatarBone,
+  StyleUnifier,
   type AssetKit,
-  type StyleUnifier,
 } from '@guanglv/engine-core';
 
 export type NpcRole =
@@ -458,41 +461,79 @@ const HUB_NPC_SPECS: NpcSpec[] = [
   },
 ];
 
-function applySubtleClothingTint(root: THREE.Object3D, hex: number): void {
-  const tint = new THREE.Color(hex);
-  root.traverse((obj) => {
-    if (!(obj instanceof THREE.Mesh) || !obj.material) return;
-    if (Array.isArray(obj.material)) {
-      obj.material = obj.material.map((m) => {
-        const cloned = m.clone();
-        if ('color' in cloned && cloned.color instanceof THREE.Color) {
-          cloned.color.multiply(tint);
-        }
-        return cloned;
-      });
-    } else {
-      const cloned = obj.material.clone();
-      if ('color' in cloned && cloned.color instanceof THREE.Color) {
-        cloned.color.multiply(tint);
-      }
-      obj.material = cloned;
-    }
-  });
+function resolveNpcPresetUrl(spec: NpcSpec, idx: number): string {
+  const p = CC0_ASSETS.npcPresets;
+  if (spec.role === 'river-angler') {
+    return p.maleFarmer;
+  }
+  if (spec.role === 'testdrive-guide') {
+    return spec.gender === 'female' ? p.femaleFormal : p.maleBusiness;
+  }
+  if (spec.role === 'stall-vendor') {
+    if (spec.gender === 'male') return p.maleWorker;
+    return idx % 2 === 0 ? p.femaleCasual : p.femaleFormal;
+  }
+  if (spec.role === 'camp-guest') {
+    if (spec.gender === 'male') return p.maleAdventurer;
+    return idx % 2 === 0 ? p.femaleAdventurer : p.femaleCasual;
+  }
+  if (spec.gender === 'female') {
+    const pool = [p.femaleCasual, p.femaleFormal, p.femaleAdventurer, p.femalePunk];
+    return pool[idx % pool.length];
+  }
+  const pool = [p.maleCasual, p.maleHoodie, p.maleAdventurer];
+  return pool[idx % pool.length];
 }
 
 function attachFishingRodProp(npcRoot: THREE.Object3D, styleUnifier: StyleUnifier): void {
   const rodGroup = new THREE.Group();
   const rodMat = styleUnifier.getToonMaterial(0x3b2f2f);
+  const gripMat = styleUnifier.getToonMaterial(0x0f766e);
   const lineMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
   const floatMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
 
-  // Bamboo/carbon fishing rod extending forward (-Z local of npcRoot because yawOffset=PI flips inside!)
+  // Attach directly to the humanoid right-hand bone (Wrist.R) with rest-pose axis alignment
+  const rightHand = findAvatarBone(npcRoot, 'rightHand');
+  if (rightHand) {
+    const mount = createMetricBoneMount(npcRoot, rightHand, '__guanglv-npc-fishing-rod');
+    npcRoot.updateMatrixWorld(true);
+    const rootQuat = new THREE.Quaternion();
+    const boneQuat = new THREE.Quaternion();
+    npcRoot.getWorldQuaternion(rootQuat);
+    rightHand.getWorldQuaternion(boneQuat);
+    mount.quaternion.copy(boneQuat).invert().multiply(rootQuat);
+
+    // Cork grip held inside right palm + 3.0m bamboo/carbon rod extending forward (-Z) & upward over water
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.025, 0.24, 8), gripMat);
+    grip.rotation.x = -Math.PI * 0.34;
+    grip.position.set(0, 0.04, -0.08);
+    rodGroup.add(grip);
+
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.026, 3.0, 6), rodMat);
+    rod.rotation.x = -Math.PI * 0.34;
+    rod.position.set(0, 0.72, -1.28);
+    rodGroup.add(rod);
+
+    // Vertical fishing line dropping from rod tip (y ≈ +1.44, z ≈ -2.56) down into Yongjiang water
+    const line = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 2.65, 4), lineMat);
+    line.position.set(0, 0.12, -2.58);
+    rodGroup.add(line);
+
+    const bobber = new THREE.Mesh(new THREE.SphereGeometry(0.055, 6, 5), floatMat);
+    bobber.position.set(0, -1.16, -2.58);
+    rodGroup.add(bobber);
+
+    mount.add(rodGroup);
+    rightHand.add(mount);
+    return;
+  }
+
+  // Fallback for non-rigged rigs
   const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.032, 3.1, 6), rodMat);
-  rod.rotation.x = Math.PI * 0.34;
+  rod.rotation.x = -Math.PI * 0.34;
   rod.position.set(0.26, 1.38, -1.25);
   rodGroup.add(rod);
 
-  // Thin vertical fishing line dropping toward water + red bobber
   const line = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 2.3, 4), lineMat);
   line.position.set(0.26, 0.92, -2.55);
   rodGroup.add(line);
@@ -520,20 +561,18 @@ export async function spawnHubNpcCrowd(
 
   await Promise.all(
     HUB_NPC_SPECS.map(async (spec, idx) => {
-      const url = spec.gender === 'female' ? CC0_ASSETS.characters.femaleA : CC0_ASSETS.characters.maleA;
+      const url = resolveNpcPresetUrl(spec, idx);
       const inst = await assetKit.instantiate(url, styleUnifier, {
-        targetHeightMeters: 1.72,
+        targetHeightMeters: spec.gender === 'female' ? 1.7 : 1.76,
         yawOffset: Math.PI,
-        unifyToon: true,
+        unifyToon: false, // Preserve multi-material PBR slots (Skin/Eye/Hair/Cloth)
         castShadow: false,
+        receiveShadow: true,
       });
       if (!inst) return;
 
       if (spec.tintHex) {
-        applySubtleClothingTint(inst.root, spec.tintHex);
-      }
-      if (spec.hasFishingRod) {
-        attachFishingRodProp(inst.root, styleUnifier);
+        applyNpcSubtleTint(inst.root, spec.tintHex);
       }
 
       const baseY = spec.y ?? 0.18;
@@ -544,7 +583,9 @@ export async function spawnHubNpcCrowd(
       let mixer: THREE.AnimationMixer | null = null;
       if (inst.animations.length > 0) {
         mixer = new THREE.AnimationMixer(inst.root);
-        const wanted = spec.patrol ? ['walk', 'idle'] : ['idle', 'interact-right', 'static'];
+        const wanted = spec.patrol
+          ? ['walk', 'characterarmature|walk', 'idle']
+          : ['idle', 'characterarmature|idle_neutral', 'wave', 'static'];
         let clip: THREE.AnimationClip | undefined;
         for (const w of wanted) {
           clip = inst.animations.find((c) => c.name.toLowerCase() === w);
@@ -554,7 +595,14 @@ export async function spawnHubNpcCrowd(
         const action = mixer.clipAction(clip);
         action.time = idx * 0.37;
         action.play();
+        // Evaluate animated idle pose before mounting hand-held props (e.g. angler fishing rod)
+        mixer.update(0);
       }
+
+      if (spec.hasFishingRod) {
+        attachFishingRodProp(inst.root, styleUnifier);
+      }
+      styleUnifier.registerDynamicSubtree(inst.root);
 
       npcs.push({
         spec,
@@ -804,11 +852,7 @@ export async function spawnHubNpcCrowd(
     }
     for (const npc of npcs) {
       npc.mixer?.stopAllAction();
-      npc.root.traverse((o) => {
-        if (o instanceof THREE.SkinnedMesh && o.skeleton) {
-          o.skeleton.dispose();
-        }
-      });
+      StyleUnifier.disposeSubtree(npc.root);
     }
     for (const slot of bubblePool) {
       slot.tex.dispose();

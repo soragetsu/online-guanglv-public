@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   getCosmeticById,
+  normalizeAvatarConfig,
   type ActiveEmoteState,
   type AvatarConfig,
   type PlayerAnimState,
@@ -8,8 +9,8 @@ import {
   type VehicleKind,
 } from '@guanglv/shared-protocol';
 import { AssetKit, CC0_ASSETS } from './asset-kit';
-import { applyAvatarAppearance, updateNameplateSprite } from './avatar-appearance';
-import type { StyleUnifier } from './style-unifier';
+import { applyAvatarAppearanceAsync, updateNameplateSprite } from './avatar-appearance';
+import { StyleUnifier } from './style-unifier';
 import { VehicleRegistry } from './vehicle-registry';
 
 interface RemotePlayerEntry {
@@ -33,8 +34,9 @@ interface RemotePlayerEntry {
   targetYaw: number;
 }
 
-function hashAppearance(a: AvatarConfig): string {
-  return `${a.gender}|${a.outfitId}|${a.primaryColor}|${a.accentColor}|${a.headAccessory}|${a.backAccessory}|${a.vehiclePaint ?? 'default'}`;
+function hashAppearance(raw: AvatarConfig): string {
+  const a = normalizeAvatarConfig(raw);
+  return `${a.gender}|${a.outfitId}|${a.primaryColor}|${a.accentColor}|${a.headAccessory}|${a.backAccessory}|${a.vehiclePaint ?? 'default'}|${a.hairId ?? 'casual'}|${a.topId ?? 'casual'}|${a.bottomId ?? 'casual'}|${a.shoesId ?? 'casual'}|${a.adDecalId ?? 'none'}`;
 }
 
 function resolveRemoteVehicleColors(avatar: AvatarConfig): { primary: string; accent: string } {
@@ -284,6 +286,8 @@ export class RemotePlayerManager {
     if (!entry) return;
     entry.mixer?.stopAllAction();
     this.scene?.remove(entry.root);
+    StyleUnifier.disposeSubtree(entry.avatarHolder);
+    StyleUnifier.disposeSubtree(entry.vehicleShell);
     const mat = entry.nameplate.material as THREE.SpriteMaterial;
     mat.map?.dispose();
     mat.dispose();
@@ -332,21 +336,23 @@ export class RemotePlayerManager {
   }
 
   private async syncVisualModel(entry: RemotePlayerEntry): Promise<void> {
-    const nextHash = hashAppearance(entry.state.avatar);
-    if (entry.appearanceHash === nextHash && entry.loadedGender === entry.state.avatar.gender) {
+    const avatar = normalizeAvatarConfig(entry.state.avatar);
+    entry.state.avatar = avatar;
+    const nextHash = hashAppearance(avatar);
+    if (entry.appearanceHash === nextHash && entry.loadedGender === avatar.gender) {
       return;
     }
     entry.appearanceHash = nextHash;
 
-    const gender = entry.state.avatar.gender;
+    const gender = avatar.gender;
     if (entry.loadedGender !== gender) {
       entry.loadedGender = gender;
       const url =
         gender === 'female' ? CC0_ASSETS.characters.femaleA : CC0_ASSETS.characters.maleA;
       const inst = await this.assetKit.instantiate(url, this.styleUnifier, {
-        targetHeightMeters: 1.78,
+        targetHeightMeters: gender === 'female' ? 1.72 : 1.78,
         yawOffset: Math.PI,
-        unifyToon: true,
+        unifyToon: false,
         paletteBlend: 0,
         castShadow: true,
         receiveShadow: true,
@@ -354,6 +360,7 @@ export class RemotePlayerManager {
       if (!inst || !this.entries.has(entry.sessionId)) return;
 
       entry.mixer?.stopAllAction();
+      StyleUnifier.disposeSubtree(entry.avatarHolder);
       entry.avatarHolder.clear();
       entry.actions.clear();
       entry.avatarHolder.add(inst.root);
@@ -363,13 +370,13 @@ export class RemotePlayerManager {
         const findClip = (name: string) =>
           inst.animations.find((c) => c.name.toLowerCase() === name.toLowerCase());
         const mapping: Record<PlayerAnimState, string[]> = {
-          idle: ['idle', 'static'],
-          walk: ['walk'],
-          sprint: ['sprint', 'walk'],
-          jump: ['jump', 'fall'],
-          drive: ['drive', 'sit', 'idle'],
-          wave: ['interact-right', 'emote-yes', 'idle'],
-          cheer: ['emote-yes', 'jump', 'idle'],
+          idle: ['idle', 'characterarmature|idle_neutral', 'characterarmature|idle', 'static'],
+          walk: ['walk', 'characterarmature|walk'],
+          sprint: ['sprint', 'run', 'characterarmature|run', 'walk'],
+          jump: ['jump', 'roll', 'characterarmature|roll', 'fall'],
+          drive: ['drive', 'sit', 'idle', 'characterarmature|idle'],
+          wave: ['wave', 'characterarmature|wave', 'interact-right', 'emote-yes', 'idle'],
+          cheer: ['cheer', 'interact', 'characterarmature|interact', 'wave', 'emote-yes', 'idle'],
         };
         for (const [k, list] of Object.entries(mapping) as Array<[PlayerAnimState, string[]]>) {
           const clip = list.map(findClip).find(Boolean);
@@ -380,7 +387,12 @@ export class RemotePlayerManager {
       }
     }
 
-    applyAvatarAppearance(entry.avatarHolder, entry.state.avatar, this.styleUnifier);
+    await applyAvatarAppearanceAsync(
+      entry.avatarHolder,
+      entry.state.avatar,
+      this.styleUnifier,
+      this.assetKit
+    );
   }
 
   private syncVehicleState(entry: RemotePlayerEntry): void {
