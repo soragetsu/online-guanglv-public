@@ -2,19 +2,33 @@ import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import {
   DEFAULT_AVATAR_CONFIG,
+  normalizeAvatarConfig,
   type AvatarConfig,
   type InputState,
   type PlayerAnimState,
   type Vec3Tuple,
 } from '@guanglv/shared-protocol';
 import { AssetKit, CC0_ASSETS } from './asset-kit';
-import { applyAvatarAppearance, updateNameplateSprite } from './avatar-appearance';
+import { applyAvatarAppearanceAsync, updateNameplateSprite } from './avatar-appearance';
 import type { CameraOrbitState } from './input-manager';
 import { GUANGLV_PALETTE } from './palette';
 import { PhysicsWorld } from './physics';
 import { StyleUnifier } from './style-unifier';
+import type { HandlebarGripAnchors } from './vehicle';
 
 type AvatarAnimName = PlayerAnimState;
+
+interface ArmIkChain {
+  upper: THREE.Object3D;
+  lower: THREE.Object3D;
+  wrist: THREE.Object3D;
+  middleKnuckle: THREE.Object3D | null;
+}
+
+interface ArmIkRig {
+  left: ArmIkChain;
+  right: ArmIkChain;
+}
 
 export interface PlayerMotionEvents {
   horizSpeed: number;
@@ -77,7 +91,45 @@ export class PlayerAvatarActor {
   private airborneSec = 0;
   private groundElevationY = 0;
   private walkPhase = 0;
-  private mountedOpenVehicle = false;
+  private seatPosture: 'none' | 'bench' | 'vehicle' = 'none';
+  private handlebarAnchors: HandlebarGripAnchors | null = null;
+  private armIkRig: ArmIkRig | null = null;
+
+  // Preallocated scratch objects for zero-GC runtime 2-bone handlebar arm IK
+  private readonly ikSteerQ = new THREE.Quaternion();
+  private readonly ikSteerRight = new THREE.Vector3();
+  private readonly ikSteerUp = new THREE.Vector3();
+  private readonly ikSteerFwd = new THREE.Vector3();
+  private readonly ikWX = new THREE.Vector3();
+  private readonly ikWY = new THREE.Vector3();
+  private readonly ikWZ = new THREE.Vector3();
+  private readonly ikMat = new THREE.Matrix4();
+  private readonly ikWristQ = new THREE.Quaternion();
+  private readonly ikYawQ = new THREE.Quaternion();
+  private readonly ikParentQ = new THREE.Quaternion();
+  private readonly ikCurQ = new THREE.Quaternion();
+  private readonly ikDeltaQ = new THREE.Quaternion();
+  private readonly ikTwistQ = new THREE.Quaternion();
+  private readonly ikNewWorldQ = new THREE.Quaternion();
+  private readonly ikGripPos = new THREE.Vector3();
+  private readonly ikLocalOff = new THREE.Vector3();
+  private readonly ikTargetWrist = new THREE.Vector3();
+  private readonly ikShoulderPos = new THREE.Vector3();
+  private readonly ikElbowPos = new THREE.Vector3();
+  private readonly ikWristPos = new THREE.Vector3();
+  private readonly ikKnucklePos = new THREE.Vector3();
+  private readonly ikPole = new THREE.Vector3();
+  private readonly ikDir = new THREE.Vector3();
+  private readonly ikBend = new THREE.Vector3();
+  private readonly ikElbowSol = new THREE.Vector3();
+  private readonly ikWristSol = new THREE.Vector3();
+  private readonly ikCurDir = new THREE.Vector3();
+  private readonly ikTgtDir = new THREE.Vector3();
+  private readonly ikHint = new THREE.Vector3();
+  private readonly ikCurZ = new THREE.Vector3();
+  private readonly ikDesZ = new THREE.Vector3();
+  private readonly ikAimPosA = new THREE.Vector3();
+  private readonly ikAimPosB = new THREE.Vector3();
   private movementFrozen = false;
   private photoPose: 'none' | 'stand' | 'wave' | 'cheer' = 'none';
   private photoPoseTime = 0;
@@ -130,29 +182,33 @@ export class PlayerAvatarActor {
     assetKit: AssetKit,
     avatar: AvatarConfig = this.avatarConfig
   ): Promise<void> {
-    this.avatarConfig = { ...avatar };
+    const normalized = normalizeAvatarConfig(avatar);
+    this.avatarConfig = normalized;
     const url =
-      avatar.gender === 'female'
+      normalized.gender === 'female'
         ? CC0_ASSETS.characters.femaleA
         : CC0_ASSETS.characters.maleA;
     const inst = await assetKit.instantiate(url, this.styleUnifier, {
-      targetHeightMeters: 1.78,
-      yawOffset: Math.PI, // Kenney characters face +Z; align to engine forward -Z
-      unifyToon: true,
+      targetHeightMeters: normalized.gender === 'female' ? 1.72 : 1.78,
+      yawOffset: Math.PI, // Quaternius characters face +Z; align to engine forward -Z
+      unifyToon: false, // Preserve multi-material PBR slots (Skin/Eye/Hair/Cloth)
       paletteBlend: 0,
       castShadow: true,
       receiveShadow: true,
     });
     if (!inst) return;
 
-    this.loadedGender = avatar.gender;
-    // Swap out previous visual cleanly
+    this.loadedGender = normalized.gender;
+    // Swap out previous visual cleanly & dispose previous SkinnedMesh skeletons/materials
     this.mixer?.stopAllAction();
     this.actions.clear();
+    StyleUnifier.disposeSubtree(this.visualPivot);
     this.visualPivot.clear();
     this.fallbackParts = null;
+    this.armIkRig = null;
     this.visualPivot.add(inst.root);
-    applyAvatarAppearance(inst.root, this.avatarConfig, this.styleUnifier);
+    await applyAvatarAppearanceAsync(inst.root, this.avatarConfig, this.styleUnifier, assetKit);
+    this.armIkRig = this.extractArmIkRig(inst.root);
 
     if (inst.animations.length > 0) {
       this.mixer = new THREE.AnimationMixer(inst.root);
@@ -160,13 +216,14 @@ export class PlayerAvatarActor {
         inst.animations.find((c) => c.name.toLowerCase() === name.toLowerCase());
 
       const mapping: Record<AvatarAnimName, string[]> = {
-        idle: ['idle', 'static'],
-        walk: ['walk'],
-        sprint: ['sprint', 'walk'],
+        idle: ['idle', 'characterarmature|idle_neutral', 'characterarmature|idle', 'static'],
+        walk: ['walk', 'characterarmature|walk'],
+        sprint: ['sprint', 'run', 'characterarmature|run', 'walk'],
         jump: ['jump', 'fall'],
-        drive: ['drive', 'sit', 'idle'],
-        wave: ['interact-right', 'interact-left', 'emote-yes', 'idle'],
-        cheer: ['emote-yes', 'jump', 'interact-right', 'idle'],
+        sit: ['sit', 'drive', 'idle'],
+        drive: ['drive', 'sit', 'idle', 'characterarmature|idle'],
+        wave: ['wave', 'characterarmature|wave', 'interact-right', 'emote-yes', 'idle'],
+        cheer: ['cheer', 'interact', 'characterarmature|interact', 'wave', 'emote-yes', 'idle'],
       };
 
       for (const [key, candidates] of Object.entries(mapping) as Array<[AvatarAnimName, string[]]>) {
@@ -180,10 +237,20 @@ export class PlayerAvatarActor {
         }
       }
 
-      const idleAction = this.actions.get('idle');
-      if (idleAction) {
-        idleAction.play();
-        this.currentAnim = 'idle';
+      const initialAnim: AvatarAnimName =
+        this.seatPosture === 'vehicle'
+          ? 'drive'
+          : this.seatPosture === 'bench'
+            ? 'sit'
+            : 'idle';
+      const startAction = this.actions.get(initialAnim) ?? this.actions.get('idle');
+      if (startAction) {
+        startAction.play();
+        this.currentAnim = this.actions.has(initialAnim) ? initialAnim : 'idle';
+      }
+      if (this.seatPosture === 'vehicle' && this.handlebarAnchors) {
+        this.mixer.update(0);
+        this.applyHandlebarArmIK(this.handlebarAnchors);
       }
     }
   }
@@ -194,13 +261,14 @@ export class PlayerAvatarActor {
     nickname?: string
   ): Promise<void> {
     if (nickname) this.localNickname = nickname;
-    const genderChanged = this.loadedGender !== avatar.gender;
-    this.avatarConfig = { ...avatar };
+    const normalized = normalizeAvatarConfig(avatar);
+    const genderChanged = this.loadedGender !== normalized.gender;
+    this.avatarConfig = normalized;
     if (genderChanged) {
-      await this.loadModel(assetKit, avatar);
+      await this.loadModel(assetKit, normalized);
       return;
     }
-    applyAvatarAppearance(this.visualPivot, this.avatarConfig, this.styleUnifier);
+    await applyAvatarAppearanceAsync(this.visualPivot, this.avatarConfig, this.styleUnifier, assetKit);
   }
 
   public getAvatarConfig(): AvatarConfig {
@@ -244,29 +312,28 @@ export class PlayerAvatarActor {
     const px = this.root.position.x;
     const py = this.root.position.y;
     const pz = this.root.position.z;
-    // Place camera in front of the player (character faces -Z at yaw=0) with slight offset to left so right panel stays clear
-    const frontAngle = this.yaw + Math.PI + Math.sin(this.previewSpinYaw) * 0.25;
-    const dist = 3.85;
+    // Place camera in front of the 6.5-head 1.78m avatar with slight left framing so right wardrobe modal never overlaps
+    const frontAngle = this.yaw + Math.PI + Math.sin(this.previewSpinYaw) * 0.22;
+    const dist = 3.68;
     const desiredPos = new THREE.Vector3(
       px + Math.sin(frontAngle) * dist,
-      py + 1.42,
+      py + 1.28,
       pz + Math.cos(frontAngle) * dist
     );
-    // Offset look target slightly to the character's right so the avatar sits cleanly on the left-center of screen
     const rightX = Math.cos(frontAngle);
     const rightZ = -Math.sin(frontAngle);
     const desiredLook = new THREE.Vector3(
-      px + rightX * 0.72,
-      py + 1.02,
-      pz + rightZ * 0.72
+      px + rightX * 0.68,
+      py + 0.96,
+      pz + rightZ * 0.68
     );
     const smooth = 1 - Math.exp(-8 * dt);
     this.camCurrentPos.lerp(desiredPos, smooth);
     this.camCurrentLook.lerp(desiredLook, smooth);
     camera.position.copy(this.camCurrentPos);
     camera.lookAt(this.camCurrentLook);
-    if (Math.abs(camera.fov - 44) > 0.1) {
-      camera.fov += (44 - camera.fov) * Math.min(1, dt * 7);
+    if (Math.abs(camera.fov - 42) > 0.1) {
+      camera.fov += (42 - camera.fov) * Math.min(1, dt * 7);
       camera.updateProjectionMatrix();
     }
   }
@@ -323,7 +390,7 @@ export class PlayerAvatarActor {
   public attachToPhysics(physics: PhysicsWorld, position: Vec3Tuple, yaw: number): void {
     this.detachFromPhysics();
     this.physics = physics;
-    this.mountedOpenVehicle = false;
+    this.seatPosture = 'none';
     this.movementFrozen = false;
     this.photoPose = 'none';
     this.root.visible = true;
@@ -408,20 +475,228 @@ export class PlayerAvatarActor {
     }
   }
 
-  public setSeatedOnVehicle(seated: boolean): void {
-    this.mountedOpenVehicle = seated;
+  public setSeatedOnVehicle(seated: boolean, anchors?: HandlebarGripAnchors | null): void {
+    this.seatPosture = seated ? 'vehicle' : 'none';
+    this.handlebarAnchors = seated ? (anchors ?? null) : null;
     this.contactShadow.visible = !seated;
     if (seated) {
       this.root.visible = true;
       this.playAnimation('drive');
+      if (this.handlebarAnchors) {
+        this.mixer?.update(0);
+        this.applyHandlebarArmIK(this.handlebarAnchors);
+      }
+    } else {
+      this.playAnimation('idle');
+    }
+  }
+
+  public setSeatedOnBench(seated: boolean): void {
+    this.seatPosture = seated ? 'bench' : 'none';
+    this.handlebarAnchors = null;
+    this.contactShadow.visible = !seated;
+    if (seated) {
+      this.root.visible = true;
+      this.playAnimation('sit');
     } else {
       this.playAnimation('idle');
     }
   }
 
   public updateSeated(dt: number): void {
-    if (this.mixer && this.mountedOpenVehicle) {
+    if (this.mixer && this.seatPosture !== 'none') {
       this.mixer.update(dt);
+    }
+    if (this.seatPosture === 'vehicle' && this.handlebarAnchors) {
+      this.applyHandlebarArmIK(this.handlebarAnchors);
+    }
+  }
+
+  private extractArmIkRig(root: THREE.Object3D): ArmIkRig | null {
+    const byKey = new Map<string, THREE.Object3D>();
+    root.traverse((obj) => {
+      const key = obj.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (key && !byKey.has(key)) {
+        byKey.set(key, obj);
+      }
+    });
+    const upperL = byKey.get('upperarml');
+    const lowerL = byKey.get('lowerarml');
+    const wristL = byKey.get('wristl');
+    const upperR = byKey.get('upperarmr');
+    const lowerR = byKey.get('lowerarmr');
+    const wristR = byKey.get('wristr');
+    if (!upperL || !lowerL || !wristL || !upperR || !lowerR || !wristR) {
+      return null;
+    }
+    return {
+      left: {
+        upper: upperL,
+        lower: lowerL,
+        wrist: wristL,
+        middleKnuckle: byKey.get('middle2l') ?? null,
+      },
+      right: {
+        upper: upperR,
+        lower: lowerR,
+        wrist: wristR,
+        middleKnuckle: byKey.get('middle2r') ?? null,
+      },
+    };
+  }
+
+  private aimBoneWorld(
+    bone: THREE.Object3D,
+    child: THREE.Object3D,
+    targetDirWorld: THREE.Vector3,
+    hintZWorld: THREE.Vector3
+  ): void {
+    const parent = bone.parent;
+    if (!parent) return;
+    bone.updateMatrixWorld(true);
+    bone.getWorldPosition(this.ikAimPosA);
+    child.getWorldPosition(this.ikAimPosB);
+    this.ikCurDir.subVectors(this.ikAimPosB, this.ikAimPosA);
+    if (this.ikCurDir.lengthSq() < 1e-8) return;
+    this.ikCurDir.normalize();
+
+    this.ikTgtDir.copy(targetDirWorld);
+    if (this.ikTgtDir.lengthSq() < 1e-8) return;
+    this.ikTgtDir.normalize();
+
+    bone.getWorldQuaternion(this.ikCurQ);
+    this.ikDeltaQ.setFromUnitVectors(this.ikCurDir, this.ikTgtDir);
+    this.ikNewWorldQ.multiplyQuaternions(this.ikDeltaQ, this.ikCurQ);
+
+    // Twist around bone axis so bone's local +Z aligns toward ergonomic dorsal hint
+    this.ikCurZ.set(0, 0, 1).applyQuaternion(this.ikNewWorldQ);
+    this.ikCurZ.addScaledVector(this.ikTgtDir, -this.ikCurZ.dot(this.ikTgtDir));
+    this.ikDesZ.copy(hintZWorld).addScaledVector(this.ikTgtDir, -hintZWorld.dot(this.ikTgtDir));
+    if (this.ikCurZ.lengthSq() > 1e-6 && this.ikDesZ.lengthSq() > 1e-6) {
+      this.ikCurZ.normalize();
+      this.ikDesZ.normalize();
+      this.ikTwistQ.setFromUnitVectors(this.ikCurZ, this.ikDesZ);
+      this.ikNewWorldQ.premultiply(this.ikTwistQ);
+    }
+
+    parent.getWorldQuaternion(this.ikParentQ);
+    bone.quaternion.copy(this.ikParentQ).invert().multiply(this.ikNewWorldQ);
+    bone.updateMatrixWorld(true);
+  }
+
+  /**
+   * Analytic zero-allocation 2-bone arm IK locking male/female hands in a natural
+   * pronated overhand grip onto live steering-coupled handlebar grip anchors.
+   */
+  private applyHandlebarArmIK(anchors: HandlebarGripAnchors): void {
+    const rig = this.armIkRig;
+    if (!rig) return;
+    const steerPivot = anchors.left.parent;
+    if (!steerPivot) return;
+
+    steerPivot.updateMatrixWorld(true);
+    this.root.updateMatrixWorld(true);
+
+    steerPivot.getWorldQuaternion(this.ikSteerQ);
+    this.ikSteerRight.set(1, 0, 0).applyQuaternion(this.ikSteerQ).normalize();
+    this.ikSteerUp.set(0, 1, 0).applyQuaternion(this.ikSteerQ).normalize();
+    this.ikSteerFwd.set(0, 0, -1).applyQuaternion(this.ikSteerQ).normalize();
+
+    const pitchDown = 0.384; // 22 deg neutral forearm-to-hand line onto waist-height grips (zero wrist hump!)
+    const cosP = Math.cos(pitchDown);
+    const sinP = Math.sin(pitchDown);
+
+    const sides: ReadonlyArray<{ side: 'left' | 'right'; chain: ArmIkChain; anchor: THREE.Object3D }> = [
+      { side: 'left', chain: rig.left, anchor: anchors.left },
+      { side: 'right', chain: rig.right, anchor: anchors.right },
+    ];
+
+    for (const { side, chain, anchor } of sides) {
+      const sign = side === 'left' ? -1 : 1;
+
+      // Desired Wrist world basis: +X along handlebar right, +Y forward & down 14 deg, +Z dorsal UP & forward 14 deg
+      this.ikWX.copy(this.ikSteerRight);
+      this.ikWY.copy(this.ikSteerFwd).multiplyScalar(cosP).addScaledVector(this.ikSteerUp, -sinP).normalize();
+      this.ikWZ.crossVectors(this.ikWX, this.ikWY).normalize();
+      this.ikMat.makeBasis(this.ikWX, this.ikWY, this.ikWZ);
+      this.ikWristQ.setFromRotationMatrix(this.ikMat);
+
+      // Subtle ±4 deg ergonomic inward hand yaw
+      this.ikYawQ.setFromAxisAngle(this.ikSteerUp, sign * 0.0698);
+      this.ikWristQ.premultiply(this.ikYawQ);
+
+      // Measure live scaled bone lengths so both 1.78m male & 1.72m female stay millimeter-accurate
+      chain.upper.getWorldPosition(this.ikShoulderPos);
+      chain.lower.getWorldPosition(this.ikElbowPos);
+      chain.wrist.getWorldPosition(this.ikWristPos);
+      const L1 = this.ikShoulderPos.distanceTo(this.ikElbowPos);
+      const L2 = this.ikElbowPos.distanceTo(this.ikWristPos);
+      if (L1 < 0.05 || L2 < 0.05) continue;
+
+      let palmLen = 0.145;
+      if (chain.middleKnuckle) {
+        chain.middleKnuckle.getWorldPosition(this.ikKnucklePos);
+        const measured = this.ikWristPos.distanceTo(this.ikKnucklePos);
+        if (measured > 0.06 && measured < 0.26) {
+          palmLen = measured;
+        }
+      }
+
+      // Place grip cylinder center concentrically inside the palm hollow & curled finger ring
+      anchor.getWorldPosition(this.ikGripPos);
+      this.ikLocalOff.set(sign * 0.08 * palmLen, 0.88 * palmLen, -0.22 * palmLen);
+      this.ikLocalOff.applyQuaternion(this.ikWristQ);
+      this.ikTargetWrist.subVectors(this.ikGripPos, this.ikLocalOff);
+
+      // Analytic 2-bone IK triangle with natural downward-and-slightly-outward elbow pole
+      this.ikDir.subVectors(this.ikTargetWrist, this.ikShoulderPos);
+      const rawDist = this.ikDir.length();
+      if (rawDist < 1e-4) continue;
+      this.ikDir.divideScalar(rawDist);
+
+      const minReach = Math.abs(L1 - L2) + 0.02;
+      const maxReach = (L1 + L2) * 0.992;
+      const dist = Math.max(minReach, Math.min(maxReach, rawDist));
+
+      const cosA = Math.max(-1, Math.min(1, (L1 * L1 + dist * dist - L2 * L2) / (2 * L1 * dist)));
+      const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+
+      this.ikPole
+        .copy(this.ikSteerRight)
+        .multiplyScalar(sign * 0.42)
+        .addScaledVector(this.ikSteerUp, -0.88)
+        .addScaledVector(this.ikSteerFwd, -0.22);
+      this.ikBend.copy(this.ikPole).addScaledVector(this.ikDir, -this.ikPole.dot(this.ikDir));
+      if (this.ikBend.lengthSq() < 1e-6) {
+        this.ikBend.copy(this.ikSteerUp).negate();
+        this.ikBend.addScaledVector(this.ikDir, -this.ikBend.dot(this.ikDir));
+      }
+      this.ikBend.normalize();
+
+      this.ikElbowSol
+        .copy(this.ikShoulderPos)
+        .addScaledVector(this.ikDir, L1 * cosA)
+        .addScaledVector(this.ikBend, L1 * sinA);
+      this.ikWristSol.copy(this.ikShoulderPos).addScaledVector(this.ikDir, dist);
+
+      // Aim upper arm -> solved elbow
+      this.ikHint.copy(this.ikSteerUp).multiplyScalar(0.85).addScaledVector(this.ikSteerFwd, 0.5);
+      this.ikTgtDir.subVectors(this.ikElbowSol, this.ikShoulderPos);
+      this.aimBoneWorld(chain.upper, chain.lower, this.ikTgtDir, this.ikHint);
+
+      // Aim forearm -> solved wrist (using live solved elbow position)
+      chain.lower.getWorldPosition(this.ikElbowPos);
+      this.ikTgtDir.subVectors(this.ikWristSol, this.ikElbowPos);
+      this.ikHint.set(0, 0, 1).applyQuaternion(this.ikWristQ);
+      this.aimBoneWorld(chain.lower, chain.wrist, this.ikTgtDir, this.ikHint);
+
+      // Lock wrist world orientation directly onto live handlebar grip basis
+      const wristParent = chain.wrist.parent;
+      if (wristParent) {
+        wristParent.getWorldQuaternion(this.ikParentQ);
+        chain.wrist.quaternion.copy(this.ikParentQ).invert().multiply(this.ikWristQ);
+        chain.wrist.updateMatrixWorld(true);
+      }
     }
   }
 
@@ -633,7 +908,11 @@ export class PlayerAvatarActor {
       }
     }
 
-    if (this.movementFrozen && this.photoPose !== 'none') {
+    if (this.seatPosture === 'bench') {
+      this.playAnimation('sit');
+    } else if (this.seatPosture === 'vehicle') {
+      this.playAnimation('drive');
+    } else if (this.movementFrozen && this.photoPose !== 'none') {
       this.photoPoseTime += clampedDt;
       if (this.photoPose === 'wave') {
         this.playAnimation('wave');
@@ -662,6 +941,9 @@ export class PlayerAvatarActor {
 
     if (this.mixer) {
       this.mixer.update(clampedDt);
+      if (this.seatPosture === 'vehicle' && this.handlebarAnchors) {
+        this.applyHandlebarArmIK(this.handlebarAnchors);
+      }
     } else if (this.fallbackParts) {
       this.walkPhase += clampedDt * (this.horizSpeed > 0.5 ? this.horizSpeed * 1.5 : 0);
       const swing = this.horizSpeed > 0.5 ? Math.sin(this.walkPhase) * 0.65 : 0;

@@ -8,6 +8,7 @@ export type PlayerAnimState =
   | 'walk'
   | 'sprint'
   | 'jump'
+  | 'sit'
   | 'drive'
   | 'wave'
   | 'cheer';

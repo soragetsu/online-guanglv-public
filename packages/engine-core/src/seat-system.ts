@@ -99,10 +99,11 @@ export class EngineSeatSystem {
   }
 
   private computeSeatedPose(seat: EngineSeatSpot): [number, number, number] {
-    const nudge = seat.hasBackrest !== false ? 0.13 : 0;
+    const nudge = seat.hasBackrest !== false ? 0.14 : 0.02;
     const fwdX = -Math.sin(seat.facingYaw);
     const fwdZ = -Math.cos(seat.facingYaw);
-    const seatedRootY = Math.max(0.08, seat.seatTopY - 0.28);
+    // Quaternius seated thighs rest at y ≈ +0.42m above root.y; align flush onto seatTopY
+    const seatedRootY = Math.max(0.02, seat.seatTopY - 0.42);
     return [seat.x + fwdX * nudge, seatedRootY, seat.z + fwdZ * nudge];
   }
 
@@ -118,7 +119,7 @@ export class EngineSeatSystem {
     const [sx, sy, sz] = this.computeSeatedPose(seat);
     this.currentPlayer.teleport([sx, sy, sz], seat.facingYaw);
     this.currentPlayer.setMovementFrozen(true);
-    this.currentPlayer.setSeatedOnVehicle(true);
+    this.currentPlayer.setSeatedOnBench(true);
     this.currentPlayer.root.position.set(sx, sy, sz);
     this.currentPlayer.root.rotation.set(0, seat.facingYaw, 0);
     return true;
@@ -135,7 +136,7 @@ export class EngineSeatSystem {
     this.activeSeat = null;
     this.lastToggleMs = performance.now();
 
-    this.currentPlayer.setSeatedOnVehicle(false);
+    this.currentPlayer.setSeatedOnBench(false);
     this.currentPlayer.setMovementFrozen(false);
 
     if (!skipTeleport) {
@@ -209,7 +210,7 @@ export class EngineSeatSystem {
     if (!isOnFoot) {
       if (this.activeSeat) {
         this.activeSeat = null;
-        player.setSeatedOnVehicle(false);
+        player.setSeatedOnBench(false);
       }
       this.nearestSeat = null;
       this.nearestDist = Infinity;
@@ -261,7 +262,7 @@ export class EngineSeatSystem {
 
   public clearForWorldChange(): void {
     if (this.activeSeat && this.currentPlayer) {
-      this.currentPlayer.setSeatedOnVehicle(false);
+      this.currentPlayer.setSeatedOnBench(false);
       this.currentPlayer.setMovementFrozen(false);
     }
     this.activeSeat = null;

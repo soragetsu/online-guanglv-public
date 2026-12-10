@@ -1010,7 +1010,7 @@ export class GuanglvEngine {
       this.player.root.position.set(0, 0, 0);
       this.player.root.rotation.set(0, 0, 0);
       target.riderMount.add(this.player.root);
-      this.player.setSeatedOnVehicle(true);
+      this.player.setSeatedOnVehicle(true, target.getHandlebarGripAnchors());
     } else {
       this.player.setSeatedOnVehicle(false);
       this.player.root.visible = false;

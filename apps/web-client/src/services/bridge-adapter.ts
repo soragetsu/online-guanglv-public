@@ -8,6 +8,7 @@ import {
   getOutfitColors,
   getPassportLandmark,
   getVoucherTemplate,
+  normalizeAvatarConfig,
   sanitizeNickname,
   type AvatarConfig,
   type BridgeMode,
@@ -87,6 +88,10 @@ class LocalFallbackBridgeAdapter implements IGuanglvBridgeAdapter {
       if (raw) {
         const parsed = JSON.parse(raw) as LocalPersistedState;
         if (parsed?.profile?.userId && parsed?.economy) {
+          parsed.profile.avatar = normalizeAvatarConfig(parsed.profile.avatar);
+          const unlockedSet = new Set<string>(FREE_COSMETIC_IDS);
+          for (const id of parsed.economy.unlockedItems ?? []) unlockedSet.add(id);
+          parsed.economy.unlockedItems = Array.from(unlockedSet);
           this.state = parsed;
           return parsed;
         }
@@ -185,6 +190,24 @@ class LocalFallbackBridgeAdapter implements IGuanglvBridgeAdapter {
           unlocked.has(`vehicle-paint:${payload.avatar.vehiclePaint}`))
       ) {
         nextAvatar.vehiclePaint = payload.avatar.vehiclePaint;
+      }
+      if (payload.avatar.hairId && unlocked.has(`hair:${payload.avatar.hairId}`)) {
+        nextAvatar.hairId = payload.avatar.hairId;
+      }
+      if (payload.avatar.topId && unlocked.has(`top:${payload.avatar.topId}`)) {
+        nextAvatar.topId = payload.avatar.topId;
+      }
+      if (payload.avatar.bottomId && unlocked.has(`bottom:${payload.avatar.bottomId}`)) {
+        nextAvatar.bottomId = payload.avatar.bottomId;
+      }
+      if (payload.avatar.shoesId && unlocked.has(`shoes:${payload.avatar.shoesId}`)) {
+        nextAvatar.shoesId = payload.avatar.shoesId;
+      }
+      if (
+        payload.avatar.adDecalId &&
+        (payload.avatar.adDecalId === 'none' || unlocked.has(`ad-decal:${payload.avatar.adDecalId}`))
+      ) {
+        nextAvatar.adDecalId = payload.avatar.adDecalId;
       }
     }
 

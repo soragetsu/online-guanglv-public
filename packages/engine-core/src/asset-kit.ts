@@ -177,8 +177,84 @@ export class AssetKit {
 
 export const CC0_ASSETS = {
   characters: {
-    maleA: '/assets/models/characters/character-male-a.glb',
-    femaleA: '/assets/models/characters/character-female-a.glb',
+    maleA: '/assets/models/characters/base/male-base.glb',
+    femaleA: '/assets/models/characters/base/female-base.glb',
+    legacyMaleA: '/assets/models/characters/character-male-a.glb',
+    legacyFemaleA: '/assets/models/characters/character-female-a.glb',
+  },
+  characterParts: {
+    male: {
+      hair: {
+        casual: '/assets/models/characters/parts/hair/male-hair-casual.glb',
+        urban: '/assets/models/characters/parts/hair/male-hair-hoodie.glb',
+        explorer: '/assets/models/characters/parts/hair/male-hair-adventurer.glb',
+        resort: '/assets/models/characters/parts/hair/male-hair-beach.glb',
+        trendy: '/assets/models/characters/parts/hair/male-hair-punk.glb',
+      },
+      tops: {
+        casual: '/assets/models/characters/parts/tops/male-top-casual.glb',
+        sport: '/assets/models/characters/parts/tops/male-top-hoodie.glb',
+        explorer: '/assets/models/characters/parts/tops/male-top-adventurer.glb',
+        resort: '/assets/models/characters/parts/tops/male-top-beach.glb',
+        formal: '/assets/models/characters/parts/tops/male-top-business.glb',
+      },
+      bottoms: {
+        casual: '/assets/models/characters/parts/bottoms/male-bottom-casual.glb',
+        resort: '/assets/models/characters/parts/bottoms/male-bottom-beach.glb',
+        explorer: '/assets/models/characters/parts/bottoms/male-bottom-adventurer.glb',
+        formal: '/assets/models/characters/parts/bottoms/male-bottom-business.glb',
+      },
+      shoes: {
+        casual: '/assets/models/characters/parts/shoes/male-shoes-casual.glb',
+        explorer: '/assets/models/characters/parts/shoes/male-shoes-adventurer.glb',
+        resort: '/assets/models/characters/parts/shoes/male-shoes-beach.glb',
+        formal: '/assets/models/characters/parts/shoes/male-shoes-business.glb',
+      },
+    },
+    female: {
+      hair: {
+        casual: '/assets/models/characters/parts/hair/female-hair-casual.glb',
+        urban: '/assets/models/characters/parts/hair/female-hair-formal.glb',
+        explorer: '/assets/models/characters/parts/hair/female-hair-adventurer.glb',
+        resort: '/assets/models/characters/parts/hair/female-hair-formal.glb',
+        trendy: '/assets/models/characters/parts/hair/female-hair-punk.glb',
+      },
+      tops: {
+        casual: '/assets/models/characters/parts/tops/female-top-casual.glb',
+        sport: '/assets/models/characters/parts/tops/female-top-punk.glb',
+        explorer: '/assets/models/characters/parts/tops/female-top-adventurer.glb',
+        resort: '/assets/models/characters/parts/tops/female-top-formal.glb',
+        formal: '/assets/models/characters/parts/tops/female-top-cloak.glb',
+      },
+      bottoms: {
+        casual: '/assets/models/characters/parts/bottoms/female-bottom-casual.glb',
+        resort: '/assets/models/characters/parts/bottoms/female-bottom-formal.glb',
+        explorer: '/assets/models/characters/parts/bottoms/female-bottom-adventurer.glb',
+        formal: '/assets/models/characters/parts/bottoms/female-bottom-punk.glb',
+      },
+      shoes: {
+        casual: '/assets/models/characters/parts/shoes/female-shoes-casual.glb',
+        explorer: '/assets/models/characters/parts/shoes/female-shoes-adventurer.glb',
+        resort: '/assets/models/characters/parts/shoes/female-shoes-formal.glb',
+        formal: '/assets/models/characters/parts/shoes/female-shoes-punk.glb',
+      },
+    },
+  },
+  characterAccessories: {
+    packTravel: '/assets/models/characters/accessories/pack-travel.glb',
+    glassesCool: '/assets/models/characters/accessories/glasses-cool.glb',
+  },
+  npcPresets: {
+    maleCasual: '/assets/models/characters/presets/npc-male-casual.glb',
+    maleHoodie: '/assets/models/characters/presets/npc-male-hoodie.glb',
+    maleAdventurer: '/assets/models/characters/presets/npc-male-adventurer.glb',
+    maleFarmer: '/assets/models/characters/presets/npc-male-farmer.glb',
+    maleBusiness: '/assets/models/characters/presets/npc-male-business.glb',
+    maleWorker: '/assets/models/characters/presets/npc-male-worker.glb',
+    femaleCasual: '/assets/models/characters/presets/npc-female-casual.glb',
+    femaleFormal: '/assets/models/characters/presets/npc-female-formal.glb',
+    femaleAdventurer: '/assets/models/characters/presets/npc-female-adventurer.glb',
+    femalePunk: '/assets/models/characters/presets/npc-female-punk.glb',
   },
   cars: {
     suvLuxury: '/assets/models/cars/suv-luxury.glb',
