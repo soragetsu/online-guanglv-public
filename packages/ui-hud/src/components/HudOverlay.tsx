@@ -2,11 +2,14 @@ import React, { useState } from 'react';
 import type { MiniGameResult, MiniGameSlotId } from '@guanglv/mini-games';
 import {
   getPassportTotalCount,
+  QUALITY_PROFILE_SPECS,
   QUICK_EMOTES,
+  VISUAL_QUALITY_TIERS,
   type AvatarConfig,
   type QuickEmoteId,
   type UnlockableFilterId,
   type VehiclePaintId,
+  type VisualQualityTier,
 } from '@guanglv/shared-protocol';
 import { useHudStore, type PhotoPoseId, type TimeOfDayId } from '../store';
 import { AvatarWardrobeModal } from './AvatarWardrobeModal';
@@ -42,6 +45,7 @@ export interface HudOverlayProps {
   onChangePhotoPose: (pose: PhotoPoseId) => void;
   onChangePhotoFov: (fov: number) => void;
   onChangeTimeOfDay?: (preset: TimeOfDayId) => void;
+  onChangeQualityTier?: (tier: VisualQualityTier) => void;
   onToggleTiltShift?: () => void;
   onCloseExhibition: () => void;
   onStampEarned: () => void;
@@ -99,6 +103,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   onChangePhotoPose,
   onChangePhotoFov,
   onChangeTimeOfDay,
+  onChangeQualityTier,
   onToggleTiltShift,
   onCloseExhibition,
   onStampEarned,
@@ -128,12 +133,23 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   onFishingExit,
 }) => {
   const currentWorld = useHudStore((s) => s.currentWorld);
-  const telemetry = useHudStore((s) => s.telemetry);
-  const nearestPortal = telemetry.nearestPortal;
-  const nearbyVehicle = telemetry.nearbyVehicle;
-  const nearbyInteractable = telemetry.nearbyInteractable;
+  const telemetryMode = useHudStore((s) => s.telemetry.mode);
+  const nearestPortalId = useHudStore((s) => s.telemetry.nearestPortal?.portalId ?? null);
+  const nearestPortalDist = useHudStore((s) => s.telemetry.nearestPortal?.distanceM ?? 9999);
+  const nearestPortalCode = useHudStore((s) => s.telemetry.nearestPortal?.roadCode ?? '');
+  const nearestPortalTitle = useHudStore((s) => s.telemetry.nearestPortal?.title ?? '');
+  const nearbyVehicleId = useHudStore((s) => s.telemetry.nearbyVehicle?.vehicleId ?? null);
+  const nearbyVehicleName = useHudStore((s) => s.telemetry.nearbyVehicle?.name ?? '');
+  const nearbyVehicleDist = useHudStore((s) => s.telemetry.nearbyVehicle?.distanceM ?? 0);
+  const nearbyInteractableId = useHudStore((s) => s.telemetry.nearbyInteractable?.id ?? null);
+  const nearbyInteractableLabel = useHudStore((s) => s.telemetry.nearbyInteractable?.label ?? '');
+  const isSeated = useHudStore((s) => Boolean(s.telemetry.isSeated));
+  const seatedLabel = useHudStore((s) => s.telemetry.seatedLabel ?? null);
+  const nearbySeatLabel = useHudStore((s) => s.telemetry.nearbySeat?.label ?? null);
+  const qualityTier = useHudStore((s) => s.qualityTier);
   const perfStats = useHudStore((s) => s.perfStats);
   const debugVisible = useHudStore((s) => s.debugVisible);
+  const perfOverlayVisible = useHudStore((s) => s.perfOverlayVisible);
   const colliderDebugVisible = useHudStore((s) => s.colliderDebugVisible);
   const pointerLocked = useHudStore((s) => s.pointerLocked);
   const photoMode = useHudStore((s) => s.photoMode);
@@ -171,7 +187,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   const [emoteMenuOpen, setEmoteMenuOpen] = useState(false);
 
   const isCompactMobile = mobileUi.isCompactViewport;
-  const isDriving = telemetry.mode === 'driving';
+  const isDriving = telemetryMode === 'driving';
   const anyModalOpen =
     exhibitionOpen ||
     onboardingOpen ||
@@ -235,13 +251,13 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             </button>
 
             {/* Nearest Expressway Gantry Cue (compact single-line) */}
-            {!inTunnel && nearestPortal && nearestPortal.distanceM <= 260 && (
+            {!inTunnel && nearestPortalId && nearestPortalDist <= 260 && (
               <div className="flex w-fit max-w-[220px] items-center gap-1 rounded-full border border-emerald-700/20 bg-[#f0fdf7]/88 px-2.5 py-0.5 text-[10px] text-emerald-950 shadow-xs backdrop-blur-md">
                 <span className="shrink-0 rounded-full bg-emerald-600 px-1.5 py-0.5 text-[8.5px] font-black text-white">
-                  {nearestPortal.roadCode}
+                  {nearestPortalCode}
                 </span>
                 <span className="truncate font-bold">
-                  {nearestPortal.distanceM}m · {nearestPortal.title}
+                  {nearestPortalDist}m · {nearestPortalTitle}
                 </span>
               </div>
             )}
@@ -438,13 +454,13 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             </div>
 
             {/* Nearest Expressway Gantry Cue (only when approaching < 260m) */}
-            {!inTunnel && nearestPortal && nearestPortal.distanceM <= 260 && (
+            {!inTunnel && nearestPortalId && nearestPortalDist <= 260 && (
               <div className="flex w-fit items-center gap-1.5 rounded-full border border-emerald-700/20 bg-[#f0fdf7]/88 px-3 py-1 text-[11px] text-emerald-950 shadow-sm backdrop-blur-md">
                 <span className="rounded-full bg-emerald-600 px-1.5 py-0.5 text-[9px] font-black text-white">
-                  {nearestPortal.roadCode}
+                  {nearestPortalCode}
                 </span>
                 <span className="font-bold">
-                  {nearestPortal.distanceM}m · {nearestPortal.title}
+                  {nearestPortalDist}m · {nearestPortalTitle}
                 </span>
               </div>
             )}
@@ -556,6 +572,22 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 <span>{timeOfDay === 'day' ? '☀️' : timeOfDay === 'golden' ? '🌤️' : '🌇'}</span>
                 <span className="hidden sm:inline">
                   {timeOfDay === 'day' ? '晴昼' : timeOfDay === 'golden' ? '暖金' : '日落'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const idx = VISUAL_QUALITY_TIERS.indexOf(qualityTier);
+                  const next = VISUAL_QUALITY_TIERS[(idx + 1) % VISUAL_QUALITY_TIERS.length];
+                  onChangeQualityTier?.(next);
+                }}
+                title={`当前画质：${QUALITY_PROFILE_SPECS[qualityTier].label}（点击切换档位）`}
+                className="flex h-8 cursor-pointer items-center gap-1 rounded-full px-2 text-xs font-bold text-teal-900 transition hover:bg-teal-600/12"
+              >
+                <span>⚡</span>
+                <span className="hidden lg:inline">
+                  {QUALITY_PROFILE_SPECS[qualityTier].shortLabel}
                 </span>
               </button>
 
@@ -675,11 +707,11 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         !fishingActive &&
         isReady &&
         !isDriving &&
-        (telemetry.isSeated || telemetry.nearbySeat) && (
+        (isSeated || nearbySeatLabel) && (
           <div
             className={[
               'pointer-events-none fixed inset-x-0 z-30 flex justify-center px-3',
-              nearbyInteractable || nearbyVehicle ? 'bottom-34' : 'bottom-20',
+              nearbyInteractableId || nearbyVehicleId ? 'bottom-34' : 'bottom-20',
             ].join(' ')}
           >
             <button
@@ -688,21 +720,21 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               onClick={onToggleSeat}
               className="pointer-events-auto flex cursor-pointer items-center gap-2 rounded-full border border-teal-400/55 bg-[#0f232a]/88 px-4 py-2 text-xs font-extrabold text-slate-50 shadow-[0_8px_24px_rgba(0,0,0,0.28)] backdrop-blur-md transition hover:scale-105 active:scale-95 sm:text-sm"
             >
-              {telemetry.isSeated ? (
+              {isSeated ? (
                 <>
                   <span className="rounded-full bg-teal-500 px-2 py-0.5 text-[11px] font-black text-teal-950">
                     休憩中
                   </span>
                   <span>
-                    {telemetry.seatedLabel ?? '休憩长椅'} · 按 WASD / 空格 / C / F 起身
+                    {seatedLabel ?? '休憩长椅'} · 按 WASD / 空格 / C / F 起身
                   </span>
                 </>
               ) : (
                 <>
                   <span className="rounded-full bg-amber-500 px-2 py-0.5 font-mono text-[11px] font-black text-stone-950">
-                    {nearbyInteractable || nearbyVehicle ? 'C' : 'F / C'}
+                    {nearbyInteractableId || nearbyVehicleId ? 'C' : 'F / C'}
                   </span>
-                  <span>坐下休息 · {telemetry.nearbySeat?.label}</span>
+                  <span>坐下休息 · {nearbySeatLabel}</span>
                 </>
               )}
             </button>
@@ -715,10 +747,10 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         !inTunnel &&
         !anyModalOpen &&
         isReady &&
-        (nearbyInteractable || nearbyVehicle) &&
+        (nearbyInteractableId || nearbyVehicleId) &&
         !isDriving && (
         <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 flex justify-center px-3">
-          {nearbyInteractable ? (
+          {nearbyInteractableId ? (
             <button
               type="button"
               onClick={onToggleInteract}
@@ -727,9 +759,9 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-amber-500 px-1.5 font-mono text-xs font-black text-white">
                 F
               </span>
-              <span>{nearbyInteractable.label}</span>
+              <span>{nearbyInteractableLabel}</span>
             </button>
-          ) : nearbyVehicle ? (
+          ) : nearbyVehicleId ? (
             <button
               type="button"
               onClick={onToggleInteract}
@@ -738,9 +770,9 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-teal-600 px-1.5 font-mono text-xs font-black text-white">
                 F
               </span>
-              <span>驾驶 · {nearbyVehicle.name}</span>
+              <span>驾驶 · {nearbyVehicleName}</span>
               <span className="text-[11px] font-semibold text-teal-700">
-                {nearbyVehicle.distanceM}m
+                {nearbyVehicleDist}m
               </span>
             </button>
           ) : null}
@@ -791,6 +823,41 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         />
       )}
 
+      {/* Optional Lightweight Live Performance Pill (Mobile Drawer toggle / ?perf=1, default OFF) */}
+      {perfOverlayVisible && !onboardingOpen && (
+        <div
+          id="guanglv-perf-pill"
+          className="pointer-events-none fixed left-1/2 z-40 -translate-x-1/2"
+          style={{
+            top: isCompactMobile ? 'max(8px, var(--sat))' : '12px',
+          }}
+        >
+          <div className="flex items-center gap-1.5 rounded-full border border-white/20 bg-slate-950/78 px-2.5 py-1 font-mono text-[10px] font-bold text-white shadow-md">
+            <span
+              className={
+                perfStats.fps >= 55
+                  ? 'text-emerald-300'
+                  : perfStats.fps >= 40
+                    ? 'text-amber-300'
+                    : 'text-rose-300'
+              }
+            >
+              {perfStats.fps} FPS
+            </span>
+            <span className="text-white/30">·</span>
+            <span className="text-sky-200">{(perfStats.dpr ?? 1).toFixed(2)}×</span>
+            <span className="text-white/30">·</span>
+            <span>{perfStats.drawCalls} DC</span>
+            <span className="text-white/30">·</span>
+            <span>{Math.round(perfStats.triangles / 1000)}k▲</span>
+            <span className="hidden text-white/30 sm:inline">·</span>
+            <span className="hidden text-teal-300 sm:inline">
+              {QUALITY_PROFILE_SPECS[qualityTier].shortLabel}
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* Mobile Slide-Over Utility Drawer & iOS PWA Fullscreen Guide */}
       <MobileMenuDrawer
         onSelectWorld={onSelectWorld}
@@ -803,6 +870,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         onToggleBgmMute={onToggleBgmMute}
         onNextBgmTrack={onNextBgmTrack}
         onChangeTimeOfDay={onChangeTimeOfDay}
+        onChangeQualityTier={onChangeQualityTier}
         onToggleTiltShift={onToggleTiltShift}
         onTriggerEmote={onTriggerEmote}
         onToggleFullscreen={handleFullscreenClick}

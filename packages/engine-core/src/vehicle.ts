@@ -244,6 +244,7 @@ export class VehicleActor {
     this.currentRpm = this.handling.idleRpm;
 
     this.root.name = `vehicle-${this.id}`;
+    this.root.userData.perfRole = 'hero';
     this.root.add(this.chassisGroup);
     this.chassisGroup.add(this.visualHolder);
 
@@ -610,6 +611,9 @@ export class VehicleActor {
   private createHeadlightSpot(xOffset: number): THREE.SpotLight {
     const spot = new THREE.SpotLight(0xfff5d6, 0, 58, Math.PI * 0.28, 0.6, 1.1);
     spot.position.set(xOffset, this.spec.headlightY, this.spec.headlightZ + 0.08);
+    // CRITICAL PERF: Keep SpotLights hidden whenever off so Three.js NEVER compiles 22+ parked
+    // vehicle SpotLights into every world PBR fragment shader (`NUM_SPOT_LIGHTS` stays 0 outdoors!).
+    spot.visible = false;
     const target = new THREE.Object3D();
     target.position.set(xOffset * 1.3, 0.3, -18);
     this.chassisGroup.add(target);
@@ -804,8 +808,11 @@ export class VehicleActor {
   }
 
   public setHeadlights(enabled: boolean, intensity = 22): void {
-    this.headlightSpotLeft.intensity = enabled ? intensity : 0;
-    this.headlightSpotRight.intensity = enabled ? intensity : 0;
+    const active = enabled && intensity > 0.01;
+    this.headlightSpotLeft.visible = active;
+    this.headlightSpotRight.visible = active;
+    this.headlightSpotLeft.intensity = active ? intensity : 0;
+    this.headlightSpotRight.intensity = active ? intensity : 0;
     for (const cone of this.headlightCones) {
       cone.visible = enabled;
     }

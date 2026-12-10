@@ -59,3 +59,10 @@ textarea {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* iOS Safari / Mobile-60 Perf Guard:
+   Avoid per-frame CoreAnimation WebGL->DOM backdrop blur readbacks over a 60fps canvas. */
+html[data-no-backdrop-blur="1"] [class*="backdrop-blur"] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}

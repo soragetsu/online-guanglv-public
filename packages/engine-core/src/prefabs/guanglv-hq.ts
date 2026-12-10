@@ -626,6 +626,7 @@ export function createGuanglvHQComplex(
 ): GuanglvHQBuildResult {
   const group = new THREE.Group();
   group.name = 'guanglv-hq-complex';
+  group.userData.perfRole = 'hero';
   group.position.set(origin[0], origin[1], origin[2]);
 
   const [ox, oy, oz] = origin;
@@ -1053,7 +1054,7 @@ export function createGuanglvHQComplex(
 
   let videoEl: HTMLVideoElement | null = null;
   let disposedScreen = false;
-  if (typeof document !== 'undefined') {
+  if (typeof document !== 'undefined' && styleUnifier.getQualityProfile().enableVideoTextures) {
     videoEl = document.createElement('video');
     videoEl.src = CC0_ASSETS.media.guanglvHqAerialClip;
     videoEl.crossOrigin = 'anonymous';

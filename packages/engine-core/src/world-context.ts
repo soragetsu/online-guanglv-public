@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import type {
   LandmarkDefinition,
+  QualityProfileSpec,
   Vec3Tuple,
   WorldInteractableConfig,
   WorldMeta,
@@ -56,6 +57,10 @@ export interface WorldRuntimeContext {
   spawnVehicle(config: WorldVehicleSpawnConfig): Promise<VehicleActor>;
   /** Programmatically request traveling to another world via the tunnel engine. */
   requestTravel(targetWorldId: string): void;
+  /** Active unified visual quality & performance budget spec (automatically updated on live tier switches). */
+  readonly quality: QualityProfileSpec;
+  /** Subscribe to live visual quality tier changes for optional world-specific detail adjustments. */
+  onQualityChange(listener: (profile: QualityProfileSpec) => void): () => void;
 }
 
 export type GuanglvWorldRegistryEntry = WorldRegistryEntry<WorldRuntimeContext>;

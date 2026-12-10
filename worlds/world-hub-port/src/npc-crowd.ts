@@ -70,7 +70,12 @@ export interface NpcCrowdTelemetry {
 export interface NpcCrowdController {
   npcs: AnimatedCrowdNpc[];
   triggerHornAt: (origin: [number, number, number]) => number;
-  update: (dt: number, elapsed: number, actorPos: [number, number, number]) => void;
+  update: (
+    dt: number,
+    elapsed: number,
+    actorPos: [number, number, number],
+    cullDistOverride?: number
+  ) => void;
   getTelemetry: () => NpcCrowdTelemetry;
   dispose: () => void;
 }
@@ -647,12 +652,18 @@ export async function spawnHubNpcCrowd(
 
   let activeBubblesCount = 0;
 
-  const update = (dt: number, elapsed: number, actorPos: [number, number, number]) => {
+  const update = (
+    dt: number,
+    elapsed: number,
+    actorPos: [number, number, number],
+    cullDistOverride?: number
+  ) => {
     latestActorPos = actorPos;
+    const effectiveCullDist = cullDistOverride ?? NPC_CULL_DIST;
 
     const bubbleCandidates: Array<{ npc: AnimatedCrowdNpc; dist: number; isHorn: boolean }> = [];
 
-    // Distance-cull distant 1.7m characters beyond 110m (2px on screen) to keep Draw Calls strictly within budget
+    // Distance-cull distant 1.7m characters dynamically per quality profile
     const camPos = options?.camera?.position;
     const cullOriginX = camPos ? camPos.x : actorPos[0];
     const cullOriginZ = camPos ? camPos.z : actorPos[2];
@@ -662,7 +673,7 @@ export async function spawnHubNpcCrowd(
         npc.root.position.x - cullOriginX,
         npc.root.position.z - cullOriginZ
       );
-      const shouldShow = camDist <= NPC_CULL_DIST;
+      const shouldShow = camDist <= effectiveCullDist;
       npc.root.visible = shouldShow;
       if (!shouldShow && npc.hornReactTimer <= 0) {
         continue;

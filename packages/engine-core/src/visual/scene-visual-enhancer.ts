@@ -25,6 +25,7 @@ const HERO_YONGJIANG_WATER_FRAG = /* glsl */ `
   uniform vec3 uGlvFogSun;
   uniform float uGlvFogStart;
   uniform float uGlvFogFar;
+  uniform float uGlvShaderLod;
 
   varying vec3 vWorldPos;
   varying vec3 vNormalDir;
@@ -47,10 +48,11 @@ const HERO_YONGJIANG_WATER_FRAG = /* glsl */ `
   }
 
   float waveHeight(vec2 p, float t) {
-    float h = 0.0;
-    h += vnoise(p * vec2(0.28, 0.16) + vec2(0.0, -t * 0.42)) * 0.52;
-    h += vnoise(p * vec2(0.62, 0.44) + vec2(t * 0.28, t * 0.31)) * 0.30;
-    h += vnoise(p * vec2(1.45, 1.12) + vec2(-t * 0.55, t * 0.48)) * 0.18;
+    float h = vnoise(p * vec2(0.28, 0.16) + vec2(0.0, -t * 0.42)) * 0.58;
+    h += vnoise(p * vec2(0.68, 0.48) + vec2(t * 0.28, t * 0.31)) * 0.42;
+    if (uGlvShaderLod < 0.5) {
+      h = h * 0.82 + vnoise(p * vec2(1.45, 1.12) + vec2(-t * 0.55, t * 0.48)) * 0.18;
+    }
     return h;
   }
 
@@ -59,13 +61,24 @@ const HERO_YONGJIANG_WATER_FRAG = /* glsl */ `
     float viewDist = length(viewVec);
     vec3 V = viewVec / max(viewDist, 0.0001);
 
-    // Analytic gradient of 3-octave animated water surface for crisp sparkling normals
-    float eps = 0.22;
-    float hC = waveHeight(vWorldPos.xz, uTime);
-    float hX = waveHeight(vWorldPos.xz + vec2(eps, 0.0), uTime);
-    float hZ = waveHeight(vWorldPos.xz + vec2(0.0, eps), uTime);
     float normalAmp = mix(0.42, 0.22, smoothstep(25.0, 220.0, viewDist));
-    vec3 waveN = normalize(vec3((hC - hX) * normalAmp / eps, 1.0, (hC - hZ) * normalAmp / eps));
+    float hC;
+    vec3 waveN;
+    if (uGlvShaderLod > 0.5) {
+      // Mobile-60 fast path: 3 noise taps instead of 9, crisp Fresnel & sunset sparkle preserved!
+      hC = vnoise(vWorldPos.xz * vec2(0.32, 0.20) + vec2(0.0, -uTime * 0.44));
+      float h2 = vnoise(vWorldPos.xz * vec2(0.76, 0.54) + vec2(uTime * 0.30, uTime * 0.32));
+      float dX = (hC - h2) * 1.15;
+      float dZ = (h2 - 0.5) * 0.95;
+      waveN = normalize(vec3(dX * normalAmp, 1.0, dZ * normalAmp));
+      hC = hC * 0.62 + h2 * 0.38;
+    } else {
+      float eps = 0.22;
+      hC = waveHeight(vWorldPos.xz, uTime);
+      float hX = waveHeight(vWorldPos.xz + vec2(eps, 0.0), uTime);
+      float hZ = waveHeight(vWorldPos.xz + vec2(0.0, eps), uTime);
+      waveN = normalize(vec3((hC - hX) * normalAmp / eps, 1.0, (hC - hZ) * normalAmp / eps));
+    }
     vec3 N = normalize(mix(vNormalDir, waveN, 0.82));
 
     // Distance from embankment -> translucent turquoise shallows to deep emerald river channel
@@ -271,6 +284,7 @@ export function enhanceMountedWorld(
       mat.uniforms.uGlvFogSun = GLOBAL_VISUAL_UNIFORMS.uFogSunColor;
       mat.uniforms.uGlvFogStart = GLOBAL_VISUAL_UNIFORMS.uFogStart;
       mat.uniforms.uGlvFogFar = GLOBAL_VISUAL_UNIFORMS.uFogFar;
+      mat.uniforms.uGlvShaderLod = GLOBAL_VISUAL_UNIFORMS.uShaderLod;
       mat.fragmentShader = HERO_YONGJIANG_WATER_FRAG;
       mat.needsUpdate = true;
       return;

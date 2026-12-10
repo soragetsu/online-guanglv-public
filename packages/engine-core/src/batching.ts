@@ -1,18 +1,46 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { PerfAssetRole } from '@guanglv/shared-protocol';
 import type { AssetKit } from './asset-kit';
 import type { StyleUnifier } from './style-unifier';
+
+export interface BatchFlushOptions {
+  /**
+   * Optional spatial grid chunk size (meters). When a single material bucket spans widely
+   * across a large open world AND contains enough vertices, splitting into spatial chunks
+   * restores Three.js frustum culling for both main & mobile shadow cameras while keeping
+   * small props merged in 1 Draw Call. Set to `0` to disable chunking. Default: `180`.
+   */
+  chunkSize?: number;
+  /** Minimum vertex count before spatial chunk splitting activates for a material bucket. */
+  minChunkVertices?: number;
+  /** Semantic performance role applied to flushed meshes for automatic tier governance. */
+  perfRole?: PerfAssetRole;
+}
+
+interface BatchEntry {
+  geometry: THREE.BufferGeometry;
+  cx: number;
+  cz: number;
+  vertexCount: number;
+}
 
 /**
  * GeometryBatcher:
  * Accumulates static transformed geometries per material bucket and flushes each bucket
- * into a single merged THREE.Mesh — dramatically reducing WebGL Draw Calls.
+ * into merged THREE.Mesh(es) — dramatically reducing WebGL Draw Calls while automatically
+ * preserving frustum culling on large open-world spans via adaptive spatial chunking.
  */
 export class GeometryBatcher {
   private readonly buckets = new Map<
     THREE.Material,
     {
-      geometries: THREE.BufferGeometry[];
+      entries: BatchEntry[];
+      totalVertices: number;
+      minX: number;
+      maxX: number;
+      minZ: number;
+      maxZ: number;
       castShadow: boolean;
       receiveShadow: boolean;
     }
@@ -58,10 +86,32 @@ export class GeometryBatcher {
       }
     }
 
+    // Compute world-space XZ center for optional spatial chunking
+    const posAttr = geo.attributes.position;
+    let sumX = 0;
+    let sumZ = 0;
+    const vCount = posAttr.count;
+    if (vCount > 0) {
+      const step = Math.max(1, Math.floor(vCount / 24));
+      let samples = 0;
+      for (let i = 0; i < vCount; i += step) {
+        sumX += posAttr.getX(i);
+        sumZ += posAttr.getZ(i);
+        samples++;
+      }
+      sumX /= samples;
+      sumZ /= samples;
+    }
+
     let bucket = this.buckets.get(material);
     if (!bucket) {
       bucket = {
-        geometries: [],
+        entries: [],
+        totalVertices: 0,
+        minX: sumX,
+        maxX: sumX,
+        minZ: sumZ,
+        maxZ: sumZ,
         castShadow: Boolean(shadow.cast),
         receiveShadow: shadow.receive !== false,
       };
@@ -69,8 +119,13 @@ export class GeometryBatcher {
     } else {
       bucket.castShadow = bucket.castShadow || Boolean(shadow.cast);
       bucket.receiveShadow = bucket.receiveShadow || shadow.receive !== false;
+      if (sumX < bucket.minX) bucket.minX = sumX;
+      if (sumX > bucket.maxX) bucket.maxX = sumX;
+      if (sumZ < bucket.minZ) bucket.minZ = sumZ;
+      if (sumZ > bucket.maxZ) bucket.maxZ = sumZ;
     }
-    bucket.geometries.push(geo);
+    bucket.totalVertices += vCount;
+    bucket.entries.push({ geometry: geo, cx: sumX, cz: sumZ, vertexCount: vCount });
   }
 
   public addBox(
@@ -147,19 +202,60 @@ export class GeometryBatcher {
     geo.dispose();
   }
 
-  public flush(name = 'batched-static-geometry'): THREE.Group {
+  public flush(name = 'batched-static-geometry', options: BatchFlushOptions = {}): THREE.Group {
     const group = new THREE.Group();
     group.name = name;
+    if (options.perfRole) {
+      group.userData.perfRole = options.perfRole;
+    }
+
+    const chunkSize = options.chunkSize ?? 220;
+    const minChunkVertices = options.minChunkVertices ?? 18000;
 
     for (const [material, bucket] of this.buckets.entries()) {
-      if (bucket.geometries.length === 0) continue;
-      const merged = mergeGeometries(bucket.geometries, false);
-      for (const g of bucket.geometries) g.dispose();
-      if (!merged) continue;
-      const mesh = new THREE.Mesh(merged, material);
-      mesh.castShadow = bucket.castShadow;
-      mesh.receiveShadow = bucket.receiveShadow;
-      group.add(mesh);
+      if (bucket.entries.length === 0) continue;
+
+      const spanX = bucket.maxX - bucket.minX;
+      const spanZ = bucket.maxZ - bucket.minZ;
+      const shouldChunk =
+        chunkSize > 0 &&
+        bucket.totalVertices >= minChunkVertices &&
+        (spanX > chunkSize * 1.15 || spanZ > chunkSize * 1.15);
+
+      if (!shouldChunk) {
+        const geos = bucket.entries.map((e) => e.geometry);
+        const merged = mergeGeometries(geos, false);
+        for (const g of geos) g.dispose();
+        if (!merged) continue;
+        merged.computeBoundingSphere();
+        const mesh = new THREE.Mesh(merged, material);
+        mesh.castShadow = bucket.castShadow;
+        mesh.receiveShadow = bucket.receiveShadow;
+        if (options.perfRole) mesh.userData.perfRole = options.perfRole;
+        group.add(mesh);
+      } else {
+        const cells = new Map<string, THREE.BufferGeometry[]>();
+        for (const entry of bucket.entries) {
+          const gx = Math.floor(entry.cx / chunkSize);
+          const gz = Math.floor(entry.cz / chunkSize);
+          const key = `${gx}:${gz}`;
+          const list = cells.get(key);
+          if (list) list.push(entry.geometry);
+          else cells.set(key, [entry.geometry]);
+        }
+        for (const [cellKey, geos] of cells.entries()) {
+          const merged = mergeGeometries(geos, false);
+          for (const g of geos) g.dispose();
+          if (!merged) continue;
+          merged.computeBoundingSphere();
+          const mesh = new THREE.Mesh(merged, material);
+          mesh.name = `${name}_chunk_${cellKey}`;
+          mesh.castShadow = bucket.castShadow;
+          mesh.receiveShadow = bucket.receiveShadow;
+          if (options.perfRole) mesh.userData.perfRole = options.perfRole;
+          group.add(mesh);
+        }
+      }
     }
 
     this.buckets.clear();
@@ -185,7 +281,8 @@ export async function buildBatchedCC0Group(
   assetKit: AssetKit,
   styleUnifier: StyleUnifier,
   placements: readonly StaticCC0Placement[],
-  groupName = 'batched-cc0-props'
+  groupName = 'batched-cc0-props',
+  flushOptions?: BatchFlushOptions
 ): Promise<THREE.Group> {
   const batcher = new GeometryBatcher();
 
@@ -251,5 +348,5 @@ export async function buildBatchedCC0Group(
     })
   );
 
-  return batcher.flush(groupName);
+  return batcher.flush(groupName, flushOptions);
 }

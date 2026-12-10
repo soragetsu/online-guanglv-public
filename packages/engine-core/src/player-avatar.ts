@@ -108,6 +108,7 @@ export class PlayerAvatarActor {
 
   constructor(private readonly styleUnifier: StyleUnifier) {
     this.root.name = 'guanglv-player-avatar';
+    this.root.userData.perfRole = 'hero';
     this.root.add(this.visualPivot);
 
     // Soft blob contact shadow grounding the character on plaza/asphalt

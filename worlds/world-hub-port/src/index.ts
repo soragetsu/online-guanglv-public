@@ -1261,16 +1261,25 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
     });
 
     const [batchedBuildings, batchedProps, batchedParkedCars] = await Promise.all([
-      buildBatchedCC0Group(assetKit, styleUnifier, cc0BuildingPlacements, 'batched-cc0-buildings'),
-      buildBatchedCC0Group(assetKit, styleUnifier, cc0PropPlacements, 'batched-cc0-street-props'),
+      buildBatchedCC0Group(assetKit, styleUnifier, cc0BuildingPlacements, 'batched-cc0-buildings', {
+        chunkSize: 220,
+        minChunkVertices: 15000,
+        perfRole: 'structure',
+      }),
+      buildBatchedCC0Group(assetKit, styleUnifier, cc0PropPlacements, 'batched-cc0-street-props', {
+        chunkSize: 220,
+        minChunkVertices: 18000,
+        perfRole: 'prop',
+      }),
       buildBatchedCC0Group(
         assetKit,
         styleUnifier,
         this.plazaSky.parkedCarPlacements,
-        'batched-cc0-parked-cars'
+        'batched-cc0-parked-cars',
+        { chunkSize: 200, minChunkVertices: 18000, perfRole: 'prop' }
       ),
     ]);
-    const buildingGeos: THREE.BufferGeometry[] = [];
+    // Share one warm-tinted material across all building chunks while preserving spatial frustum culling!
     let sharedBuildingMat: THREE.MeshStandardMaterial | THREE.MeshToonMaterial | null = null;
     batchedBuildings.traverse((obj) => {
       if (
@@ -1282,28 +1291,13 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
           sharedBuildingMat = cloneMaterialSafely(obj.material);
           sharedBuildingMat.color.multiply(new THREE.Color(0xfcefd9));
         }
-        const g = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
-        if (!g.attributes.normal) g.computeVertexNormals();
-        if (!g.attributes.uv) {
-          g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
-        }
-        for (const k of Object.keys(g.attributes)) {
-          if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
-        }
-        buildingGeos.push(g);
+        obj.material = sharedBuildingMat;
+        obj.castShadow = true;
+        obj.receiveShadow = true;
       }
     });
-    if (sharedBuildingMat && buildingGeos.length > 0) {
-      const mergedBuildings = mergeGeometries(buildingGeos, false);
-      for (const g of buildingGeos) g.dispose();
-      if (mergedBuildings) {
-        batchedBuildings.clear();
-        const m = new THREE.Mesh(mergedBuildings, sharedBuildingMat);
-        m.castShadow = true;
-        m.receiveShadow = true;
-        batchedBuildings.add(m);
-      }
-    }
+    batchedParkedCars.userData.perfRole = 'prop';
+    batchedProps.userData.perfRole = 'prop';
     // Merge all 18 static parked cars into 1 shared-material Draw Call (supports both PBR & Toon!)
     const carGeos: THREE.BufferGeometry[] = [];
     let sharedCarMat: THREE.MeshStandardMaterial | THREE.MeshToonMaterial | null = null;
@@ -1876,7 +1870,7 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
 
     const activePos = ctx.getActiveActorPosition ? ctx.getActiveActorPosition() : ctx.player.getPosition();
     updateAiTrafficFleet(this.aiCruisers, dt, activePos, this.ewRedActive, this.nsRedActive);
-    this.npcCrowd?.update(dt, this.elapsed, activePos);
+    this.npcCrowd?.update(dt, this.elapsed, activePos, ctx.quality.npcCullDistance);
   }
 
   public unmount(): void {

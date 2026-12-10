@@ -2,6 +2,7 @@ export * from './vehicle';
 export * from './landmark';
 export * from './world';
 export * from './input';
+export * from './visual';
 export * from './transition';
 export * from './profile';
 export * from './economy';

@@ -271,6 +271,8 @@ class TemplateWorld implements IWorldModule<WorldRuntimeContext> {
     }
 
     // 7. Guangxi Karst Mountain Ring & Instanced Trees
+    //    Note: engine-core automatically applies `ctx.quality` (shadow mode, shader LOD, DPR, anisotropy,
+    //    and `userData.perfRole` shadow/culling rules) across every mounted world with zero extra boilerplate!
     scene.add(
       createKarstMountainRing(styleUnifier, {
         innerRadius: 145,

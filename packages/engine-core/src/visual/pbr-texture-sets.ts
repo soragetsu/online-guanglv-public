@@ -59,6 +59,23 @@ const loader = new THREE.TextureLoader();
 const rgbeLoader = new RGBELoader();
 const baseSetCache = new Map<PbrSurfaceKind, PbrTextureSet>();
 const repeatSetCache = new Map<string, PbrTextureSet>();
+let defaultPbrAnisotropy = 8;
+
+export function setDefaultPbrAnisotropy(anisotropy: number): void {
+  const next = Math.max(1, Math.min(8, Math.round(anisotropy)));
+  if (defaultPbrAnisotropy === next) return;
+  defaultPbrAnisotropy = next;
+  const apply = (set: PbrTextureSet) => {
+    set.map.anisotropy = next;
+    set.normalMap.anisotropy = next;
+    set.armMap.anisotropy = next;
+    set.map.needsUpdate = true;
+    set.normalMap.needsUpdate = true;
+    set.armMap.needsUpdate = true;
+  };
+  for (const set of baseSetCache.values()) apply(set);
+  for (const set of repeatSetCache.values()) apply(set);
+}
 
 function configurePbrTex(
   tex: THREE.Texture,
@@ -70,7 +87,7 @@ function configurePbrTex(
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
-  tex.anisotropy = 8;
+  tex.anisotropy = defaultPbrAnisotropy;
   tex.userData.__guanglvSharedTex = true;
   tex.needsUpdate = true;
   return tex;
@@ -112,7 +129,7 @@ export function getPbrTextureSet(
     c.wrapS = THREE.RepeatWrapping;
     c.wrapT = THREE.RepeatWrapping;
     c.repeat.set(repeatX, repeatY);
-    c.anisotropy = 8;
+    c.anisotropy = defaultPbrAnisotropy;
     c.userData.__guanglvSharedTex = true;
     c.needsUpdate = true;
     return c;

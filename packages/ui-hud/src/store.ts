@@ -9,6 +9,7 @@ import {
   type PlayerProfile,
   type TransitionState,
   type VehicleTelemetry,
+  type VisualQualityTier,
   type WorldMeta,
 } from '@guanglv/shared-protocol';
 
@@ -118,6 +119,8 @@ export interface HudStoreState {
 
   // Cultural-Tourism UI State Machine
   debugVisible: boolean;
+  perfOverlayVisible: boolean;
+  qualityTier: VisualQualityTier;
   colliderDebugVisible: boolean;
   pointerLocked: boolean;
   photoMode: boolean;
@@ -183,6 +186,9 @@ export interface HudStoreState {
 
   setDebugVisible: (visible: boolean) => void;
   toggleDebugVisible: () => void;
+  setPerfOverlayVisible: (visible: boolean) => void;
+  togglePerfOverlayVisible: () => void;
+  setQualityTier: (tier: VisualQualityTier) => void;
   setColliderDebugVisible: (visible: boolean) => void;
   setPointerLocked: (locked: boolean) => void;
   setPhotoMode: (active: boolean) => void;
@@ -381,6 +387,12 @@ const detectInitialDebug = (): boolean => {
   return params.get('debug') === '1';
 };
 
+const detectInitialPerfOverlay = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  const params = new URLSearchParams(window.location.search);
+  return params.get('perf') === '1';
+};
+
 export const useHudStore = create<HudStoreState>((set) => ({
   currentWorld: null,
   worlds: [],
@@ -401,6 +413,8 @@ export const useHudStore = create<HudStoreState>((set) => ({
   coinPopups: [],
 
   debugVisible: detectInitialDebug(),
+  perfOverlayVisible: detectInitialPerfOverlay(),
+  qualityTier: detectInitialTouch() ? 'mobile-60' : 'ultra',
   colliderDebugVisible: false,
   pointerLocked: false,
   photoMode: false,
@@ -497,6 +511,10 @@ export const useHudStore = create<HudStoreState>((set) => ({
 
   setDebugVisible: (debugVisible) => set({ debugVisible }),
   toggleDebugVisible: () => set((s) => ({ debugVisible: !s.debugVisible })),
+  setPerfOverlayVisible: (perfOverlayVisible) => set({ perfOverlayVisible }),
+  togglePerfOverlayVisible: () =>
+    set((s) => ({ perfOverlayVisible: !s.perfOverlayVisible })),
+  setQualityTier: (qualityTier) => set({ qualityTier }),
   setColliderDebugVisible: (colliderDebugVisible) => set({ colliderDebugVisible }),
   setPointerLocked: (pointerLocked) => set({ pointerLocked }),
   setPhotoMode: (photoMode) => set({ photoMode }),

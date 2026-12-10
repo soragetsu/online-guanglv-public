@@ -1,10 +1,16 @@
 import * as THREE from 'three';
+import {
+  QUALITY_PROFILE_SPECS,
+  type QualityProfileSpec,
+} from '@guanglv/shared-protocol';
 import { GUANGLV_PALETTE, PALETTE_SWATCH_HEX } from './palette';
 import { createGradientSkyDome } from './procedural-textures';
-import { CsmShadowManager } from './visual/csm-shadows';
+import type { CsmShadowManager } from './visual/csm-shadows';
+import { ShadowController } from './visual/shadow-controller';
 import {
   disposeSharedPbrTextureSets,
   loadHdriEnvironmentMap,
+  setDefaultPbrAnisotropy,
 } from './visual/pbr-texture-sets';
 import { GLOBAL_VISUAL_UNIFORMS, hasAnyMaterialShaderHook } from './visual/shader-hooks';
 import {
@@ -202,15 +208,14 @@ export class StyleUnifier {
   private readonly hdriLoading = new Set<TimeOfDayPreset>();
   private readonly hdriLoaded = new Set<TimeOfDayPreset>();
   private activeScene: THREE.Scene | null = null;
-  private activeSunLight: THREE.DirectionalLight | null = null;
-  private activeCsm: CsmShadowManager | null = null;
+  private activeShadow: ShadowController | null = null;
   private activeHemiLight: THREE.HemisphereLight | null = null;
   private activeSkyDome: THREE.Group | null = null;
   private currentPreset: TimeOfDayPreset = 'day';
   private warmBindings: WarmEmissiveBinding[] = [];
   private onExposureChange: ((exposure: number, bloomIntensity: number) => void) | null = null;
-  private csmQualityCascades = 3;
-  private csmShadowMapSize = 2048;
+  private qualityProfile: QualityProfileSpec = QUALITY_PROFILE_SPECS.ultra;
+  private lastAtmosphereOptions: AtmosphereOptions = {};
 
   constructor() {
     this.gradientMap = this.createThreeBandRamp();
@@ -246,8 +251,67 @@ export class StyleUnifier {
   }
 
   public setCsmQuality(cascades: number, shadowMapSize: number): void {
-    this.csmQualityCascades = cascades;
-    this.csmShadowMapSize = shadowMapSize;
+    // Legacy compatibility shim — prefer `applyQualityProfile(profile)`
+    const mode = cascades >= 3 ? 'csm-3' : cascades === 2 ? 'csm-2' : 'follow-single';
+    this.qualityProfile = {
+      ...this.qualityProfile,
+      shadowMode: mode,
+      shadowMapSize,
+    };
+  }
+
+  public getQualityProfile(): QualityProfileSpec {
+    return this.qualityProfile;
+  }
+
+  /**
+   * Live-switches shadow mode, shader LOD, direct color boost, and texture anisotropy.
+   * Immediately rebuilds the active scene's ShadowController so switching tiers takes effect without world reload.
+   */
+  public applyQualityProfile(profile: QualityProfileSpec): void {
+    const shadowChanged =
+      this.qualityProfile.shadowMode !== profile.shadowMode ||
+      this.qualityProfile.shadowMapSize !== profile.shadowMapSize ||
+      this.qualityProfile.shadowDistance !== profile.shadowDistance;
+
+    this.qualityProfile = profile;
+    GLOBAL_VISUAL_UNIFORMS.uShaderLod.value = profile.shaderLod === 'mobile' ? 1.0 : 0.0;
+    GLOBAL_VISUAL_UNIFORMS.uDirectColorBoost.value =
+      profile.renderPath === 'direct-msaa' ? 0.14 : 0.0;
+    setDefaultPbrAnisotropy(profile.anisotropy);
+
+    if (shadowChanged && this.activeScene) {
+      this.rebuildActiveShadow(this.activeScene);
+      this.activeShadow?.bindScene(this.activeScene);
+    }
+  }
+
+  private rebuildActiveShadow(scene: THREE.Scene): void {
+    if (this.activeShadow) {
+      this.activeShadow.dispose();
+      this.activeShadow = null;
+    }
+    const cfg = TIME_OF_DAY_CONFIGS[this.currentPreset];
+    const sunPos = this.lastAtmosphereOptions.sunPosition ?? cfg.sunPosition;
+    const sunIntensity = this.lastAtmosphereOptions.sunIntensity ?? cfg.sunIntensity;
+    const distance =
+      this.qualityProfile.shadowMode === 'follow-single'
+        ? this.qualityProfile.shadowDistance
+        : Math.max(
+            this.qualityProfile.shadowDistance,
+            this.lastAtmosphereOptions.shadowBounds ?? this.qualityProfile.shadowDistance
+          );
+
+    this.activeShadow = new ShadowController({
+      scene,
+      camera: this.camera,
+      mode: this.qualityProfile.shadowMode,
+      shadowMapSize: this.qualityProfile.shadowMapSize,
+      shadowDistance: distance,
+      sunPosition: sunPos,
+      sunColor: cfg.sunColor,
+      sunIntensity,
+    });
   }
 
   public setExposureHandler(fn: (exposure: number, bloomIntensity: number) => void): void {
@@ -259,7 +323,11 @@ export class StyleUnifier {
   }
 
   public getActiveCsm(): CsmShadowManager | null {
-    return this.activeCsm;
+    return this.activeShadow?.getCsm() ?? null;
+  }
+
+  public getActiveShadowController(): ShadowController | null {
+    return this.activeShadow;
   }
 
   /**
@@ -406,7 +474,8 @@ export class StyleUnifier {
         if (inferredPreset === 'vehicle') {
           const isTire = meshName.includes('wheel') || meshName.includes('tire') || matName.includes('tire');
           const isGlass = meshName.includes('window') || meshName.includes('glass') || matName.includes('glass');
-          const texKey = `veh|${map ? map.uuid : 'solid'}|${baseColor.getHexString()}|${isTire ? 't' : isGlass ? 'g' : 'b'}`;
+          const usePhysical = this.qualityProfile.usePhysicalClearcoat;
+          const texKey = `veh|${usePhysical ? 'p' : 's'}|${map ? map.uuid : 'solid'}|${baseColor.getHexString()}|${isTire ? 't' : isGlass ? 'g' : 'b'}`;
           let vehMat = this.texturedMaterialCache.get(texKey);
           if (!vehMat) {
             if (isTire) {
@@ -418,26 +487,42 @@ export class StyleUnifier {
                 envMapIntensity: 0.65,
               });
             } else if (isGlass) {
-              vehMat = new THREE.MeshPhysicalMaterial({
-                color: baseColor.clone().multiplyScalar(0.55),
-                map: map ?? undefined,
-                roughness: 0.08,
-                metalness: 0.65,
-                clearcoat: 1.0,
-                clearcoatRoughness: 0.05,
-                envMapIntensity: 1.85,
-              });
+              vehMat = usePhysical
+                ? new THREE.MeshPhysicalMaterial({
+                    color: baseColor.clone().multiplyScalar(0.55),
+                    map: map ?? undefined,
+                    roughness: 0.08,
+                    metalness: 0.65,
+                    clearcoat: 1.0,
+                    clearcoatRoughness: 0.05,
+                    envMapIntensity: 1.85,
+                  })
+                : new THREE.MeshStandardMaterial({
+                    color: baseColor.clone().multiplyScalar(0.55),
+                    map: map ?? undefined,
+                    roughness: 0.1,
+                    metalness: 0.68,
+                    envMapIntensity: 1.75,
+                  });
             } else {
-              // Glossy automotive clearcoat car paint with crisp IBL sky reflections!
-              vehMat = new THREE.MeshPhysicalMaterial({
-                color: baseColor,
-                map: map ?? undefined,
-                roughness: 0.24,
-                metalness: 0.32,
-                clearcoat: 0.88,
-                clearcoatRoughness: 0.14,
-                envMapIntensity: 1.55,
-              });
+              // Glossy automotive clearcoat on desktop; single-lobe metallic sheen on mobile-60
+              vehMat = usePhysical
+                ? new THREE.MeshPhysicalMaterial({
+                    color: baseColor,
+                    map: map ?? undefined,
+                    roughness: 0.24,
+                    metalness: 0.32,
+                    clearcoat: 0.88,
+                    clearcoatRoughness: 0.14,
+                    envMapIntensity: 1.55,
+                  })
+                : new THREE.MeshStandardMaterial({
+                    color: baseColor,
+                    map: map ?? undefined,
+                    roughness: 0.22,
+                    metalness: 0.34,
+                    envMapIntensity: 1.48,
+                  });
             }
             patchStylizedPbrMaterial(vehMat, { hueShiftStrength: 0.2, heightFog: true });
             (vehMat as unknown as Record<string, boolean>)[SHARED_MATERIAL_TAG] = true;
@@ -517,12 +602,11 @@ export class StyleUnifier {
 
   public clearSceneBindings(): void {
     this.warmBindings = [];
-    if (this.activeCsm) {
-      this.activeCsm.dispose();
-      this.activeCsm = null;
+    if (this.activeShadow) {
+      this.activeShadow.dispose();
+      this.activeShadow = null;
     }
     this.activeScene = null;
-    this.activeSunLight = null;
     this.activeHemiLight = null;
     this.activeSkyDome = null;
   }
@@ -640,10 +724,11 @@ export class StyleUnifier {
   public applyAtmosphere(scene: THREE.Scene, options: AtmosphereOptions = {}): void {
     const preset = options.preset ?? this.currentPreset;
     const cfg = TIME_OF_DAY_CONFIGS[preset];
+    this.lastAtmosphereOptions = { ...options };
 
-    if (this.activeCsm) {
-      this.activeCsm.dispose();
-      this.activeCsm = null;
+    if (this.activeShadow) {
+      this.activeShadow.dispose();
+      this.activeShadow = null;
     }
 
     const skyColor = options.skyColor ?? cfg.horizonColor;
@@ -660,10 +745,12 @@ export class StyleUnifier {
     if (envTex) {
       scene.environment = envTex;
     }
-    // Pre-warm the other HDRI presets in the background so switching Day/Golden/Sunset is instant!
-    this.triggerAsyncHdriLoad('day');
-    this.triggerAsyncHdriLoad('golden');
-    this.triggerAsyncHdriLoad('sunset');
+    // Pre-warm all 3 HDRIs only on desktop ultra; mobile loads HDRIs strictly on demand to save VRAM & bandwidth!
+    if (this.qualityProfile.hdrPreloadAll) {
+      this.triggerAsyncHdriLoad('day');
+      this.triggerAsyncHdriLoad('golden');
+      this.triggerAsyncHdriLoad('sunset');
+    }
 
     if (options.useSkyDome !== false) {
       const dome = createGradientSkyDome({
@@ -685,39 +772,7 @@ export class StyleUnifier {
     this.activeHemiLight = hemi;
     scene.add(hemi);
 
-    const sunPos = options.sunPosition ?? cfg.sunPosition;
-    const sunIntensity = options.sunIntensity ?? cfg.sunIntensity;
-
-    if (this.camera) {
-      this.activeCsm = new CsmShadowManager({
-        camera: this.camera,
-        scene,
-        sunPosition: sunPos,
-        sunColor: cfg.sunColor,
-        sunIntensity,
-        cascades: this.csmQualityCascades,
-        maxFar: Math.max(240, options.shadowBounds ?? 260),
-        shadowMapSize: this.csmShadowMapSize,
-      });
-      this.activeSunLight = null;
-    } else {
-      const sun = new THREE.DirectionalLight(cfg.sunColor, sunIntensity);
-      sun.position.set(...sunPos);
-      sun.castShadow = true;
-      sun.shadow.mapSize.set(2048, 2048);
-      sun.shadow.camera.near = 10;
-      sun.shadow.camera.far = Math.max(520, (options.shadowBounds ?? 260) * 3.2);
-      const shadowBounds = options.shadowBounds ?? 220;
-      sun.shadow.camera.left = -shadowBounds;
-      sun.shadow.camera.right = shadowBounds;
-      sun.shadow.camera.top = shadowBounds;
-      sun.shadow.camera.bottom = -shadowBounds;
-      sun.shadow.bias = -0.0004;
-      sun.shadow.normalBias = 0.04;
-      this.activeSunLight = sun;
-      scene.add(sun);
-    }
-
+    this.rebuildActiveShadow(scene);
     this.applyTimeOfDay(preset);
   }
 
@@ -758,14 +813,8 @@ export class StyleUnifier {
       this.activeHemiLight.intensity = cfg.hemiIntensity;
     }
 
-    if (this.activeCsm) {
-      this.activeCsm.setSun(cfg.sunPosition, cfg.sunColor, cfg.sunIntensity);
-    }
-
-    if (this.activeSunLight) {
-      this.activeSunLight.color.setHex(cfg.sunColor);
-      this.activeSunLight.intensity = cfg.sunIntensity;
-      this.activeSunLight.position.set(...cfg.sunPosition);
+    if (this.activeShadow) {
+      this.activeShadow.setSun(cfg.sunPosition, cfg.sunColor, cfg.sunIntensity);
     }
 
     if (this.activeSkyDome) {
@@ -799,9 +848,9 @@ export class StyleUnifier {
   }
 
   /**
-   * Advances shared shader animation time (wind sway, sky clouds) and updates CSM frustums.
+   * Advances shared shader animation time (wind sway, sky clouds) and updates active shadows.
    */
-  public updateFrame(dt: number): void {
+  public updateFrame(dt: number, focusWorldPos?: [number, number, number]): void {
     GLOBAL_VISUAL_UNIFORMS.uTime.value += dt;
     if (this.activeSkyDome) {
       const skyMat = this.activeSkyDome.userData.skyMaterial as THREE.ShaderMaterial | undefined;
@@ -809,21 +858,21 @@ export class StyleUnifier {
         skyMat.uniforms.uTime.value = GLOBAL_VISUAL_UNIFORMS.uTime.value;
       }
     }
-    this.activeCsm?.update();
+    this.activeShadow?.update(focusWorldPos);
   }
 
   public syncCameraProjection(): void {
-    this.activeCsm?.updateFrustums();
+    this.activeShadow?.updateFrustums();
   }
 
   public bindSceneToCsm(scene: THREE.Scene): void {
-    this.activeCsm?.bindScene(scene);
+    this.activeShadow?.bindScene(scene);
   }
 
   /**
    * Registers any dynamically added or re-painted Object3D subtree (player avatar, remote players,
    * live vehicle liveries, M5 extra accessories, 3D fishing rod/fish) with Stylized PBR Height Fog
-   * and the active Cascaded Shadow Map so dynamic objects never lose shadows or render dark!
+   * and the active ShadowController so dynamic objects never lose shadows or render dark!
    */
   public registerDynamicSubtree(root: THREE.Object3D): void {
     root.traverse((obj) => {
@@ -839,7 +888,7 @@ export class StyleUnifier {
           patchStylizedPbrMaterial(m, { hueShiftStrength: 0.2, heightFog: true });
         }
         if (!obj.userData?.skipCsm) {
-          this.activeCsm?.bindMaterial(m);
+          this.activeShadow?.bindMaterial(m);
         }
       }
     });
