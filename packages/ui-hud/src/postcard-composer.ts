@@ -1,11 +1,8 @@
-import type { PhotoFilterId } from './store';
+import { PHOTO_FILTER_CATALOG, type PhotoFilterId } from '@guanglv/shared-protocol';
 
-export const PHOTO_FILTER_CSS: Record<PhotoFilterId, string> = {
-  none: 'none',
-  'qinglv-film': 'contrast(1.06) saturate(1.18) hue-rotate(-5deg)',
-  'warm-vintage': 'sepia(0.18) saturate(1.12) brightness(1.03) contrast(1.04)',
-  'fresh-bright': 'brightness(1.07) contrast(1.04) saturate(1.2)',
-};
+export const PHOTO_FILTER_CSS: Record<PhotoFilterId, string> = Object.fromEntries(
+  PHOTO_FILTER_CATALOG.map((f) => [f.id, f.cssFilter])
+) as Record<PhotoFilterId, string>;
 
 export interface PostcardComposeOptions {
   frameDataUrl: string;

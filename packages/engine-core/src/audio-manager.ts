@@ -1,4 +1,29 @@
-import type { Vec3Tuple, VehicleKind } from '@guanglv/shared-protocol';
+import type { AcousticZoneDef, Vec3Tuple, VehicleKind } from '@guanglv/shared-protocol';
+import { resolveRoadSurface } from './handling-profiles';
+import {
+  VehicleAudioEngine,
+  type AudioSurfaceKind,
+  type VehicleAudioDiagnostics,
+  type VehicleAudioFrameState,
+} from './vehicle-audio';
+
+function evaluateAcousticZoneProximity(pos: Vec3Tuple, zone: AcousticZoneDef): number {
+  const [x, , z] = pos;
+  const falloff = Math.max(1, zone.falloffM ?? 45);
+  let dist = 0;
+  if (zone.shape === 'axis-x') {
+    dist = Math.max(0, Math.abs(x - zone.center[0]) - (zone.radiusM ?? 35));
+  } else if (zone.shape === 'box') {
+    const [hx, hz] = zone.halfExtents ?? [40, 40];
+    const dx = Math.max(0, Math.abs(x - zone.center[0]) - hx);
+    const dz = Math.max(0, Math.abs(z - zone.center[2]) - hz);
+    dist = Math.hypot(dx, dz);
+  } else {
+    dist = Math.max(0, Math.hypot(x - zone.center[0], z - zone.center[2]) - (zone.radiusM ?? 35));
+  }
+  const raw = Math.max(0, 1 - dist / falloff);
+  return Math.min(1, raw * (zone.intensity ?? 1.0));
+}
 
 export type FootstepSurface = 'stone' | 'asphalt' | 'grass';
 
@@ -31,45 +56,84 @@ export interface BgmStateSnapshot {
   effectiveGain: number;
 }
 
+export interface AudioFrameState extends VehicleAudioFrameState {
+  onFootSpeedMs: number;
+  onFootGrounded: boolean;
+  onFootSprinting: boolean;
+}
+
+export interface AudioManagerDiagnostics {
+  unlocked: boolean;
+  muted: boolean;
+  sampleRate: number;
+  compressorReductionDb: number;
+  qilouProximity: number;
+  riverProximity: number;
+  engineDuckDb: number;
+  vehicle: VehicleAudioDiagnostics | null;
+}
+
 /**
- * Three-Layer Procedural Web Audio Soundscape Manager (zero external audio dependencies):
- * - Layer 1 (Ambient): Subtropical city breeze, periodic distant birdsong, and distance-faded Yongjiang river flow.
- * - Layer 2 (Physics Foley): Surface-aware footsteps (stone/asphalt/grass), jump/land, vehicle door/ignition,
- *   real-time speed/throttle-modulated E-Scooter electric hum & Car/SUV/Bus engine growl, and vehicle horns.
- * - Layer 3 (UI & Feedback): Cultural confirm chime, Guanglv passport stamp ceremony, camera shutter click.
+ * M4 Cinematic Six-Layer Vehicle & Spatial Soundscape AudioManager:
+ * - Master Bus: DynamicsCompressorNode + gentle soft-clip safety limiter calibrated to -14 ~ -16 LUFS (0 clipping).
+ * - Smart Frequency Ducking: Automatically attenuates BGM low-mid band (190 Hz) when engine load rises.
+ * - Spatial Ambience Zones:
+ *   - Subtropical Nanning city breeze + distant birdsong
+ *   - Yongjiang River two-layer water waves + periodic distant cruise ferry horn
+ *   - Sanjie Liangxiang Qilou market warm chatter + periodic Laoyoufen wok sizzle
+ * - Vehicle Soundscape (delegated to VehicleAudioEngine):
+ *   - 5 distinct AudioWorklet engines/motors + fallback, tire roll, quadratic wind, tunnel IR reverb,
+ *     dual-formant tire screech, ignition crank, bus air-brake hiss, suspension thump, speed-graded collision,
+ *     multi-harmonic dual-tone horns, and highway lamppost whooshes.
  */
 export class AudioManager {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private masterCompressor: DynamicsCompressorNode | null = null;
+  private masterLimiter: WaveShaperNode | null = null;
+  private sfxBus: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
 
-  // Layer 1: Continuous Ambient Nodes
-  private windGain: GainNode | null = null;
-  private riverGain: GainNode | null = null;
-  private birdCooldownSec = 3.5;
-
-  // Layer 2: Continuous Vehicle Engine / E-Motor Nodes
-  private motorOscMain: OscillatorNode | null = null;
-  private motorOscSub: OscillatorNode | null = null;
-  private motorFilter: BiquadFilterNode | null = null;
+  // Exposed vehicle bus tap (kept as `motorGain` for M0/M4 verification compatibility)
   private motorGain: GainNode | null = null;
-  private activeMotorKind: VehicleKind | null = null;
-  private stepAccumSec = 0;
+  private vehicleAudio: VehicleAudioEngine | null = null;
 
+  // Layer 1 & 6: Continuous Spatial Ambient Zones
+  private windGain: GainNode | null = null;
+  private riverLowGain: GainNode | null = null;
+  private riverHighGain: GainNode | null = null;
+  private qilouChatterGain: GainNode | null = null;
+  private birdCooldownSec = 3.5;
+  private wokCooldownSec = 4.2;
+  private boatHornCooldownSec = 9.5;
+  private lastQilouProx = 0;
+  private lastRiverProx = 0;
+  private worldAcousticZones: readonly AcousticZoneDef[] = [];
+
+  public setWorldAcousticZones(zones: readonly AcousticZoneDef[]): void {
+    this.worldAcousticZones = zones;
+    this.vehicleAudio?.setWorldAcousticZones(zones);
+  }
+
+  private stepAccumSec = 0;
   private muted = false;
   private unlocked = false;
   private disposed = false;
 
-  // Layer 4: Multi-Track Adaptive BGM + Ducking
+  // Adaptive BGM + Exhibition & Engine Frequency-Selective Ducking
+  private static readonly DEFAULT_MASTER_GAIN = 0.38;
   private bgmElement: HTMLAudioElement | null = null;
   private bgmSource: MediaElementAudioSourceNode | null = null;
   private bgmFilter: BiquadFilterNode | null = null;
+  private bgmDuckEq: BiquadFilterNode | null = null;
   private bgmGain: GainNode | null = null;
   private bgmTrackIndex = 0;
   private bgmMuted = false;
-  private bgmVolume = 0.38;
+  private bgmVolume = 0.34;
   private bgmDucking = false;
   private bgmTunnelMode = false;
+  private engineDuckFactor = 1.0;
+  private lastEngineDuckDb = 0;
 
   public isMuted(): boolean {
     return this.muted;
@@ -84,7 +148,7 @@ export class AudioManager {
     if (this.ctx && this.masterGain) {
       const now = this.ctx.currentTime;
       this.masterGain.gain.cancelScheduledValues(now);
-      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.82, now, 0.04);
+      this.masterGain.gain.setTargetAtTime(muted ? 0 : AudioManager.DEFAULT_MASTER_GAIN, now, 0.04);
     }
   }
 
@@ -106,13 +170,38 @@ export class AudioManager {
     try {
       if (!this.ctx) {
         this.ctx = new AudioCtor();
+
+        // Mastering Chain: sfxBus / motorGain / bgmGain -> DynamicsCompressor -> Soft Limiter -> MasterGain -> Destination
+        this.masterCompressor = this.ctx.createDynamicsCompressor();
+        this.masterCompressor.threshold.value = -16;
+        this.masterCompressor.knee.value = 14;
+        this.masterCompressor.ratio.value = 3.5;
+        this.masterCompressor.attack.value = 0.005;
+        this.masterCompressor.release.value = 0.16;
+
+        this.masterLimiter = this.ctx.createWaveShaper();
+        this.masterLimiter.curve = this.createMasterLimiterCurve();
+        this.masterLimiter.oversample = '2x';
+
         this.masterGain = this.ctx.createGain();
-        this.masterGain.gain.value = this.muted ? 0 : 0.82;
+        this.masterGain.gain.value = this.muted ? 0 : AudioManager.DEFAULT_MASTER_GAIN;
+
+        this.sfxBus = this.ctx.createGain();
+        this.sfxBus.gain.value = 1.0;
+
+        this.motorGain = this.ctx.createGain();
+        this.motorGain.gain.value = 1.0;
+
+        this.sfxBus.connect(this.masterCompressor);
+        this.motorGain.connect(this.masterCompressor);
+        this.masterCompressor.connect(this.masterLimiter);
+        this.masterLimiter.connect(this.masterGain);
         this.masterGain.connect(this.ctx.destination);
 
-        this.noiseBuffer = this.createNoiseBuffer(this.ctx, 2.5);
+        this.noiseBuffer = this.createNoiseBuffer(this.ctx, 2.8);
         this.setupAmbientLayer(this.ctx);
-        this.setupMotorLayer(this.ctx);
+        this.vehicleAudio = new VehicleAudioEngine(this.ctx, this.noiseBuffer, this.motorGain);
+        this.vehicleAudio.setWorldAcousticZones(this.worldAcousticZones);
         this.setupBgmLayer(this.ctx);
       }
 
@@ -130,11 +219,32 @@ export class AudioManager {
     }
   }
 
+  private createMasterLimiterCurve(): Float32Array<ArrayBuffer> {
+    // Linear up to ~0.78 (-2.1 dBFS), then smooth knee ceiling at 0.93 (-0.63 dBFS) -> 0 hard digital clipping
+    const n = 2048;
+    const curve = new Float32Array(new ArrayBuffer(n * 4));
+    const knee = 0.78;
+    const ceiling = 0.93;
+    const headroom = ceiling - knee;
+    for (let i = 0; i < n; i++) {
+      const x = (i * 2) / (n - 1) - 1;
+      const absX = Math.abs(x);
+      if (absX <= knee) {
+        curve[i] = x;
+      } else {
+        const excess = absX - knee;
+        const shaped = knee + headroom * Math.tanh(excess / headroom);
+        curve[i] = Math.sign(x) * shaped;
+      }
+    }
+    return curve;
+  }
+
   private createNoiseBuffer(ctx: AudioContext, seconds: number): AudioBuffer {
     const length = Math.floor(ctx.sampleRate * seconds);
     const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
     const data = buffer.getChannelData(0);
-    // Warm pink-ish noise via simple 3-tap IIR filter
+    // Warm pink-ish noise via 3-tap Paul Kellet IIR filter
     let b0 = 0;
     let b1 = 0;
     let b2 = 0;
@@ -143,15 +253,15 @@ export class AudioManager {
       b0 = 0.99765 * b0 + white * 0.099046;
       b1 = 0.96300 * b1 + white * 0.2965164;
       b2 = 0.57000 * b2 + white * 1.0526913;
-      data[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + white * 0.1848) * 0.16));
+      data[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + white * 0.1848) * 0.17));
     }
     return buffer;
   }
 
   private setupAmbientLayer(ctx: AudioContext): void {
-    if (!this.noiseBuffer || !this.masterGain) return;
+    if (!this.noiseBuffer || !this.sfxBus) return;
 
-    // 1A. Subtropical City Breeze (gentle modulated low-pass pink noise)
+    // 1A. Subtropical City Breeze
     const windSrc = ctx.createBufferSource();
     windSrc.buffer = this.noiseBuffer;
     windSrc.loop = true;
@@ -169,67 +279,88 @@ export class AudioManager {
     windLfoDepth.connect(windFilter.frequency);
 
     this.windGain = ctx.createGain();
-    this.windGain.gain.value = 0.045;
+    this.windGain.gain.value = 0.042;
 
     windSrc.connect(windFilter);
     windFilter.connect(this.windGain);
-    this.windGain.connect(this.masterGain);
+    this.windGain.connect(this.sfxBus);
     windSrc.start();
     windLfo.start();
 
-    // 1B. Yongjiang River Water Flow (fades in smoothly when approaching West Riverbank x = -195!)
-    const riverSrc = ctx.createBufferSource();
-    riverSrc.buffer = this.noiseBuffer;
-    riverSrc.loop = true;
+    // 1B. Yongjiang River Two-Layer Water Waves (deep swell + shoreline shimmer)
+    const riverLowSrc = ctx.createBufferSource();
+    riverLowSrc.buffer = this.noiseBuffer;
+    riverLowSrc.loop = true;
+    const riverLowFilter = ctx.createBiquadFilter();
+    riverLowFilter.type = 'bandpass';
+    riverLowFilter.frequency.value = 260;
+    riverLowFilter.Q.value = 0.7;
 
-    const riverFilter = ctx.createBiquadFilter();
-    riverFilter.type = 'bandpass';
-    riverFilter.frequency.value = 780;
-    riverFilter.Q.value = 0.65;
+    const waveLfo = ctx.createOscillator();
+    waveLfo.frequency.value = 0.19;
+    const waveLfoDepth = ctx.createGain();
+    waveLfoDepth.gain.value = 95;
+    waveLfo.connect(waveLfoDepth);
+    waveLfoDepth.connect(riverLowFilter.frequency);
 
-    this.riverGain = ctx.createGain();
-    this.riverGain.gain.value = 0.0001;
+    this.riverLowGain = ctx.createGain();
+    this.riverLowGain.gain.value = 0.0001;
+    riverLowSrc.connect(riverLowFilter);
+    riverLowFilter.connect(this.riverLowGain);
+    this.riverLowGain.connect(this.sfxBus);
+    riverLowSrc.start();
+    waveLfo.start();
 
-    riverSrc.connect(riverFilter);
-    riverFilter.connect(this.riverGain);
-    this.riverGain.connect(this.masterGain);
-    riverSrc.start();
-  }
+    const riverHighSrc = ctx.createBufferSource();
+    riverHighSrc.buffer = this.noiseBuffer;
+    riverHighSrc.loop = true;
+    const riverHighFilter = ctx.createBiquadFilter();
+    riverHighFilter.type = 'bandpass';
+    riverHighFilter.frequency.value = 1040;
+    riverHighFilter.Q.value = 0.65;
+    this.riverHighGain = ctx.createGain();
+    this.riverHighGain.gain.value = 0.0001;
+    riverHighSrc.connect(riverHighFilter);
+    riverHighFilter.connect(this.riverHighGain);
+    this.riverHighGain.connect(this.sfxBus);
+    riverHighSrc.start();
 
-  private setupMotorLayer(ctx: AudioContext): void {
-    if (!this.masterGain) return;
+    // 1C. Sanjie Liangxiang Qilou Warm Market Chatter Ambience
+    const chatterSrc = ctx.createBufferSource();
+    chatterSrc.buffer = this.noiseBuffer;
+    chatterSrc.loop = true;
 
-    this.motorOscMain = ctx.createOscillator();
-    this.motorOscSub = ctx.createOscillator();
-    this.motorFilter = ctx.createBiquadFilter();
-    this.motorGain = ctx.createGain();
+    const chatterF1 = ctx.createBiquadFilter();
+    chatterF1.type = 'bandpass';
+    chatterF1.frequency.value = 460;
+    chatterF1.Q.value = 1.8;
 
-    this.motorOscMain.type = 'sine';
-    this.motorOscSub.type = 'triangle';
-    this.motorOscMain.frequency.value = 120;
-    this.motorOscSub.frequency.value = 60;
+    const chatterF2 = ctx.createBiquadFilter();
+    chatterF2.type = 'bandpass';
+    chatterF2.frequency.value = 1120;
+    chatterF2.Q.value = 2.1;
 
-    this.motorFilter.type = 'lowpass';
-    this.motorFilter.frequency.value = 420;
-    this.motorFilter.Q.value = 1.2;
+    const chatterLfo = ctx.createOscillator();
+    chatterLfo.frequency.value = 0.31;
+    const chatterLfoDepth = ctx.createGain();
+    chatterLfoDepth.gain.value = 120;
+    chatterLfo.connect(chatterLfoDepth);
+    chatterLfoDepth.connect(chatterF1.frequency);
 
-    this.motorGain.gain.value = 0.0001;
+    this.qilouChatterGain = ctx.createGain();
+    this.qilouChatterGain.gain.value = 0.0001;
 
-    const subGain = ctx.createGain();
-    subGain.gain.value = 0.45;
-
-    this.motorOscMain.connect(this.motorFilter);
-    this.motorOscSub.connect(subGain);
-    subGain.connect(this.motorFilter);
-    this.motorFilter.connect(this.motorGain);
-    this.motorGain.connect(this.masterGain);
-
-    this.motorOscMain.start();
-    this.motorOscSub.start();
+    chatterSrc.connect(chatterF1);
+    chatterSrc.connect(chatterF2);
+    chatterF1.connect(this.qilouChatterGain);
+    chatterF2.connect(this.qilouChatterGain);
+    this.qilouChatterGain.connect(this.sfxBus);
+    chatterSrc.start();
+    chatterLfo.start();
   }
 
   private setupBgmLayer(ctx: AudioContext): void {
-    if (!this.masterGain || typeof Audio === 'undefined') return;
+    if (!this.masterCompressor || typeof Audio === 'undefined') return;
     if (this.bgmElement) return;
 
     const track = BGM_TRACKS[this.bgmTrackIndex] ?? BGM_TRACKS[0];
@@ -241,24 +372,33 @@ export class AudioManager {
 
     this.bgmElement = audio;
     this.bgmSource = ctx.createMediaElementSource(audio);
+
     this.bgmFilter = ctx.createBiquadFilter();
     this.bgmFilter.type = 'lowpass';
     this.bgmFilter.frequency.value = 18000;
     this.bgmFilter.Q.value = 0.7;
 
+    // Frequency-selective engine ducking notch (carves 190 Hz low-mid out of BGM when revving!)
+    this.bgmDuckEq = ctx.createBiquadFilter();
+    this.bgmDuckEq.type = 'peaking';
+    this.bgmDuckEq.frequency.value = 190;
+    this.bgmDuckEq.Q.value = 0.85;
+    this.bgmDuckEq.gain.value = 0;
+
     this.bgmGain = ctx.createGain();
     this.bgmGain.gain.value = this.computeEffectiveBgmGain();
 
     this.bgmSource.connect(this.bgmFilter);
-    this.bgmFilter.connect(this.bgmGain);
-    this.bgmGain.connect(this.masterGain);
+    this.bgmFilter.connect(this.bgmDuckEq);
+    this.bgmDuckEq.connect(this.bgmGain);
+    this.bgmGain.connect(this.masterCompressor);
   }
 
   private computeEffectiveBgmGain(): number {
     if (this.muted || this.bgmMuted) return 0;
-    const duckFactor = this.bgmDucking ? 0.18 : 1.0;
-    const tunnelFactor = this.bgmTunnelMode ? 1.12 : 1.0;
-    return Math.min(1, this.bgmVolume * duckFactor * tunnelFactor);
+    const exhibitionFactor = this.bgmDucking ? 0.18 : 1.0;
+    const tunnelFactor = this.bgmTunnelMode ? 1.06 : 1.0;
+    return Math.min(1, this.bgmVolume * exhibitionFactor * tunnelFactor * this.engineDuckFactor);
   }
 
   private syncBgmGainSmooth(timeConst = 0.14): void {
@@ -333,28 +473,29 @@ export class AudioManager {
     };
   }
 
+  public getDiagnostics(): AudioManagerDiagnostics {
+    return {
+      unlocked: this.isUnlocked(),
+      muted: this.muted,
+      sampleRate: this.ctx?.sampleRate ?? 0,
+      compressorReductionDb: Number((this.masterCompressor?.reduction ?? 0).toFixed(2)),
+      qilouProximity: Number(this.lastQilouProx.toFixed(3)),
+      riverProximity: Number(this.lastRiverProx.toFixed(3)),
+      engineDuckDb: Number(this.lastEngineDuckDb.toFixed(2)),
+      vehicle: this.vehicleAudio?.getDiagnostics() ?? null,
+    };
+  }
+
   /**
-   * Per-frame continuous update for ambient river proximity, distant birds, footsteps, and vehicle motors.
+   * Per-frame continuous update for spatial ambience zones, footsteps,
+   * six-layer vehicle soundscape, and engine-triggered BGM frequency ducking.
    */
-  public update(
-    dt: number,
-    state: {
-      position: Vec3Tuple;
-      inTunnel: boolean;
-      isDriving: boolean;
-      vehicleKind: VehicleKind | null;
-      vehicleSpeedMs: number;
-      vehicleBoost: boolean;
-      vehicleThrottle: number;
-      onFootSpeedMs: number;
-      onFootGrounded: boolean;
-      onFootSprinting: boolean;
-    }
-  ): void {
+  public update(dt: number, state: AudioFrameState): void {
     if (!this.ctx || this.ctx.state !== 'running' || this.disposed) return;
     const now = this.ctx.currentTime;
+    const clampedDt = Math.min(0.08, Math.max(0.001, dt));
 
-    // --- Layer 4: Adaptive BGM Tunnel Transition ---
+    // --- Adaptive BGM Tunnel Transition ---
     if (this.bgmTunnelMode !== state.inTunnel) {
       this.bgmTunnelMode = state.inTunnel;
       this.syncBgmGainSmooth(0.25);
@@ -363,114 +504,173 @@ export class AudioManager {
       }
     }
 
-    // --- Layer 1: Ambient Environment ---
+    // --- Six-Layer Vehicle Soundscape ---
+    this.vehicleAudio?.update(clampedDt, state);
+
+    // --- Smart Frequency-Selective BGM Ducking when engine is revving ---
+    const engineLoad = state.isDriving ? (this.vehicleAudio?.getEngineLoad() ?? 0) : 0;
+    const targetDuckDb = state.isDriving ? -Math.max(0, engineLoad - 0.15) * 7.8 : 0;
+    const targetDuckFactor = state.isDriving ? 1 - Math.max(0, engineLoad - 0.15) * 0.34 : 1.0;
+    this.lastEngineDuckDb = targetDuckDb;
+    if (this.bgmDuckEq) {
+      this.bgmDuckEq.gain.setTargetAtTime(targetDuckDb, now, 0.12);
+    }
+    if (Math.abs(targetDuckFactor - this.engineDuckFactor) > 0.015) {
+      this.engineDuckFactor = targetDuckFactor;
+      this.syncBgmGainSmooth(0.14);
+    }
+
+    // --- Spatial Ambience Zones ---
     if (this.windGain) {
-      const targetWind = state.inTunnel ? 0.015 : 0.042 + Math.min(0.055, state.vehicleSpeedMs * 0.0014);
-      this.windGain.gain.setTargetAtTime(targetWind, now, 0.15);
+      const targetWind = state.inTunnel
+        ? 0.012
+        : state.isDriving
+          ? 0.025
+          : 0.042 + Math.min(0.025, state.onFootSpeedMs * 0.003);
+      this.windGain.gain.setTargetAtTime(targetWind, now, 0.18);
     }
 
-    if (this.riverGain) {
-      // West Yongjiang River center runs along x = -195 (banks at -152..-238)
-      const distToRiver = Math.max(0, Math.abs(state.position[0] + 195) - 42);
-      const proximity = state.inTunnel ? 0 : Math.max(0, 1 - distToRiver / 95);
-      const targetRiver = proximity * proximity * 0.16;
-      this.riverGain.gain.setTargetAtTime(targetRiver, now, 0.2);
+    // World-declared water/river/waterfall acoustic zones (0 when world declares none!)
+    let riverProx = 0;
+    let qilouProx = 0;
+    if (!state.inTunnel) {
+      for (const zone of this.worldAcousticZones) {
+        if (zone.kind === 'river' || zone.kind === 'waterfall') {
+          riverProx = Math.max(riverProx, evaluateAcousticZoneProximity(state.position, zone));
+        } else if (zone.kind === 'market') {
+          qilouProx = Math.max(qilouProx, evaluateAcousticZoneProximity(state.position, zone));
+        }
+      }
+    }
+    this.lastRiverProx = riverProx;
+    if (this.riverLowGain && this.riverHighGain) {
+      const atten = state.isDriving ? 0.65 : 1.0;
+      const rSq = riverProx * riverProx * atten;
+      this.riverLowGain.gain.setTargetAtTime(Math.max(0.0001, rSq * 0.2), now, 0.22);
+      this.riverHighGain.gain.setTargetAtTime(Math.max(0.0001, rSq * 0.11), now, 0.22);
     }
 
-    // Periodic gentle subtropical birdsong (only outdoors & not at highway top speed)
-    if (!state.inTunnel && state.vehicleSpeedMs < 22) {
-      this.birdCooldownSec -= dt;
+    // Distant ferry horn when near water zone & outdoors
+    if (!state.inTunnel && riverProx > 0.25 && Math.abs(state.vehicleSpeedMs) < 25) {
+      this.boatHornCooldownSec -= clampedDt;
+      if (this.boatHornCooldownSec <= 0) {
+        this.boatHornCooldownSec = 14 + Math.random() * 11;
+        this.playDistantRiverBoatHorn(riverProx);
+      }
+    }
+
+    // World-declared market/arcade acoustic zone
+    this.lastQilouProx = qilouProx;
+    if (this.qilouChatterGain) {
+      const atten = state.isDriving ? 0.42 : 1.0;
+      const targetChatter = qilouProx * qilouProx * 0.14 * atten;
+      this.qilouChatterGain.gain.setTargetAtTime(Math.max(0.0001, targetChatter), now, 0.25);
+    }
+
+    // Periodic market wok sizzle near declared market zones
+    if (!state.inTunnel && qilouProx > 0.35 && Math.abs(state.vehicleSpeedMs) < 16) {
+      this.wokCooldownSec -= clampedDt;
+      if (this.wokCooldownSec <= 0) {
+        this.wokCooldownSec = 4.2 + Math.random() * 5.0;
+        this.playLaoyoufenWokSizzle(qilouProx * (state.isDriving ? 0.45 : 1.0));
+      }
+    }
+
+    // Periodic gentle subtropical birdsong (outdoors & not at highway top speed)
+    if (!state.inTunnel && Math.abs(state.vehicleSpeedMs) < 22) {
+      this.birdCooldownSec -= clampedDt;
       if (this.birdCooldownSec <= 0) {
         this.birdCooldownSec = 4.8 + Math.random() * 5.2;
         this.playDistantBirdChirp();
       }
     }
 
-    // --- Layer 2A: On-Foot Surface-Aware Footsteps ---
+    // --- On-Foot Surface-Aware Footsteps (shared world querySurface) ---
     if (!state.isDriving && !state.inTunnel && state.onFootGrounded && state.onFootSpeedMs > 0.8) {
       const interval = state.onFootSprinting ? 0.27 : 0.42;
-      this.stepAccumSec += dt;
+      this.stepAccumSec += clampedDt;
       if (this.stepAccumSec >= interval) {
         this.stepAccumSec = 0;
         const surface = this.detectSurface(state.position);
         this.playFootstep(surface, state.onFootSprinting);
       }
     } else {
-      this.stepAccumSec = 0.28; // Prompt first step when starting to walk
-    }
-
-    // --- Layer 2B: Dynamic Vehicle Motor / Engine Pitch & Timbre ---
-    if (this.motorOscMain && this.motorOscSub && this.motorFilter && this.motorGain) {
-      if (state.isDriving && state.vehicleKind) {
-        const speedAbs = Math.abs(state.vehicleSpeedMs);
-        const throttleAmt = Math.abs(state.vehicleThrottle);
-
-        if (this.activeMotorKind !== state.vehicleKind) {
-          this.activeMotorKind = state.vehicleKind;
-          if (state.vehicleKind === 'escooter') {
-            this.motorOscMain.type = 'sine';
-            this.motorOscSub.type = 'triangle';
-          } else if (state.vehicleKind === 'bus') {
-            this.motorOscMain.type = 'sawtooth';
-            this.motorOscSub.type = 'triangle';
-          } else {
-            this.motorOscMain.type = 'sawtooth';
-            this.motorOscSub.type = 'sine';
-          }
-        }
-
-        if (state.vehicleKind === 'escooter') {
-          // Light crisp electric motor whirr that rises smoothly with scooter speed!
-          const freq = 175 + speedAbs * 22 + (state.vehicleBoost ? 48 : 0);
-          const gain = speedAbs > 0.25 ? Math.min(0.068, 0.015 + speedAbs * 0.0028) : 0.004;
-          this.motorOscMain.frequency.setTargetAtTime(freq, now, 0.06);
-          this.motorOscSub.frequency.setTargetAtTime(freq * 2.0, now, 0.06);
-          this.motorFilter.frequency.setTargetAtTime(950 + speedAbs * 45, now, 0.08);
-          this.motorGain.gain.setTargetAtTime(gain, now, 0.07);
-        } else {
-          // Sports / SUV / Taxi / Bus dynamic combustion engine note
-          const baseHz =
-            state.vehicleKind === 'convertible'
-              ? 72
-              : state.vehicleKind === 'bus'
-                ? 46
-                : 58;
-          const speedHz = speedAbs * (state.vehicleKind === 'convertible' ? 4.4 : 3.2);
-          const revBump = throttleAmt * 18 + (state.vehicleBoost ? 28 : 0);
-          const mainFreq = baseHz + speedHz + revBump;
-          const cutoff = 260 + speedAbs * 22 + throttleAmt * 240 + (state.vehicleBoost ? 340 : 0);
-          const gain = 0.026 + Math.min(0.055, speedAbs * 0.0014 + throttleAmt * 0.016);
-
-          this.motorOscMain.frequency.setTargetAtTime(mainFreq, now, 0.07);
-          this.motorOscSub.frequency.setTargetAtTime(mainFreq * 0.5, now, 0.07);
-          this.motorFilter.frequency.setTargetAtTime(cutoff, now, 0.08);
-          this.motorGain.gain.setTargetAtTime(gain, now, 0.08);
-        }
-      } else {
-        this.activeMotorKind = null;
-        this.motorGain.gain.setTargetAtTime(0.0001, now, 0.08);
-      }
+      this.stepAccumSec = 0.28;
     }
   }
 
   private detectSurface(pos: Vec3Tuple): FootstepSurface {
-    const [x, , z] = pos;
-    // HQ Granite Plaza core
-    if (Math.abs(x) <= 68 && z >= -135 && z <= 54) return 'stone';
-    // Main E-W & N-S asphalt roads
-    if (
-      Math.abs(z - 66) <= 11 ||
-      Math.abs(z + 148) <= 10 ||
-      Math.abs(x - 156) <= 9 ||
-      Math.abs(x) <= 10
-    ) {
+    const surface = resolveRoadSurface(pos, 0);
+    if (surface === 'grass' || surface === 'gravel' || surface === 'offroad-ramp') {
+      return 'grass';
+    }
+    if (surface === 'asphalt' || surface === 'speedbump') {
       return 'asphalt';
     }
     return 'stone';
   }
 
+  // =========================================================================
+  // Spatial Ambient One-Shots (Qilou Wok Sizzle, Yongjiang Ferry Horn, Birds)
+  // =========================================================================
+
+  private playLaoyoufenWokSizzle(proximity: number): void {
+    if (!this.ctx || !this.sfxBus || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const dur = 0.9 + Math.random() * 0.65;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'bandpass';
+    hp.frequency.setValueAtTime(3400 + Math.random() * 800, now);
+    hp.frequency.exponentialRampToValueAtTime(2100, now + dur);
+    hp.Q.value = 0.9;
+
+    const g = this.ctx.createGain();
+    const peak = 0.085 * Math.min(1, proximity);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(peak, now + 0.09);
+    g.gain.setValueAtTime(peak * 0.78, now + dur * 0.55);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    src.connect(hp);
+    hp.connect(g);
+    g.connect(this.sfxBus);
+    src.start(now, Math.random() * 1.0, dur + 0.05);
+  }
+
+  private playDistantRiverBoatHorn(proximity: number): void {
+    if (!this.ctx || !this.sfxBus) return;
+    const now = this.ctx.currentTime;
+    const dur = 1.65;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 390;
+    lp.Q.value = 0.8;
+
+    const g = this.ctx.createGain();
+    const peak = 0.052 * Math.min(1, proximity);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(peak, now + 0.24);
+    g.gain.setValueAtTime(peak * 0.88, now + 1.1);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    lp.connect(g);
+    g.connect(this.sfxBus);
+
+    for (const freq of [130.81, 164.81]) {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.connect(lp);
+      osc.start(now);
+      osc.stop(now + dur + 0.05);
+    }
+  }
+
   private playDistantBirdChirp(): void {
-    if (!this.ctx || !this.masterGain) return;
+    if (!this.ctx || !this.sfxBus) return;
     const now = this.ctx.currentTime;
     const notes = Math.random() > 0.45 ? 2 : 3;
     const baseFreq = 2500 + Math.random() * 900;
@@ -489,14 +689,18 @@ export class AudioManager {
       gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.12);
 
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(this.sfxBus);
       osc.start(start);
       osc.stop(start + 0.13);
     }
   }
 
+  // =========================================================================
+  // On-Foot & Vehicle Foley Public Methods
+  // =========================================================================
+
   public playFootstep(surface: FootstepSurface, sprinting: boolean): void {
-    if (!this.ctx || !this.masterGain || !this.noiseBuffer) return;
+    if (!this.ctx || !this.sfxBus || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
 
     const src = this.ctx.createBufferSource();
@@ -516,12 +720,12 @@ export class AudioManager {
 
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(this.sfxBus);
     src.start(now, Math.random() * 1.4, 0.08);
   }
 
   public playJump(): void {
-    if (!this.ctx || !this.masterGain) return;
+    if (!this.ctx || !this.sfxBus) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -532,13 +736,13 @@ export class AudioManager {
     gain.gain.linearRampToValueAtTime(0.055, now + 0.015);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
     osc.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(this.sfxBus);
     osc.start(now);
     osc.stop(now + 0.13);
   }
 
   public playLand(): void {
-    if (!this.ctx || !this.masterGain) return;
+    if (!this.ctx || !this.sfxBus) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -549,93 +753,52 @@ export class AudioManager {
     gain.gain.linearRampToValueAtTime(0.085, now + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.1);
     osc.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(this.sfxBus);
     osc.start(now);
     osc.stop(now + 0.11);
   }
 
   public playVehicleDoor(kind: VehicleKind, entering: boolean): void {
-    if (!this.ctx || !this.masterGain) return;
-    const now = this.ctx.currentTime;
-
-    if (kind === 'escooter') {
-      // Friendly e-scooter power-on / lock chime ("叮咚")
-      const freqs = entering ? [587.33, 880] : [880, 587.33];
-      freqs.forEach((f, idx) => {
-        if (!this.ctx || !this.masterGain) return;
-        const t = now + idx * 0.075;
-        const osc = this.ctx.createOscillator();
-        const g = this.ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(f, t);
-        g.gain.setValueAtTime(0.0001, t);
-        g.gain.linearRampToValueAtTime(0.065, t + 0.01);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
-        osc.connect(g);
-        g.connect(this.masterGain);
-        osc.start(t);
-        osc.stop(t + 0.14);
-      });
-      return;
-    }
-
-    // Solid metallic car door latch thump
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(entering ? 155 : 125, now);
-    osc.frequency.exponentialRampToValueAtTime(48, now + 0.11);
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(0.11, now + 0.012);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
-    osc.connect(gain);
-    gain.connect(this.masterGain);
-    osc.start(now);
-    osc.stop(now + 0.14);
+    this.unlock();
+    if (!this.ctx || !this.vehicleAudio) return;
+    this.vehicleAudio.playIgnition(kind, entering);
   }
 
   public playHorn(kind: VehicleKind, freqs: number[]): void {
     this.unlock();
-    if (!this.ctx || !this.masterGain) return;
-    const now = this.ctx.currentTime;
-
-    if (kind === 'escooter') {
-      // Iconic Nanning e-scooter crisp double-beep ("滴滴")
-      for (const offset of [0, 0.13]) {
-        const osc = this.ctx.createOscillator();
-        const g = this.ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freqs[0] ?? 740, now + offset);
-        g.gain.setValueAtTime(0.0001, now + offset);
-        g.gain.linearRampToValueAtTime(0.08, now + offset + 0.01);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.095);
-        osc.connect(g);
-        g.connect(this.masterGain);
-        osc.start(now + offset);
-        osc.stop(now + offset + 0.11);
-      }
-      return;
-    }
-
-    for (const freq of freqs) {
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = kind === 'bus' ? 'sawtooth' : 'triangle';
-      osc.frequency.setValueAtTime(freq, now);
-      g.gain.setValueAtTime(0.0001, now);
-      g.gain.linearRampToValueAtTime(kind === 'bus' ? 0.065 : 0.08, now + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.3);
-      osc.connect(g);
-      g.connect(this.masterGain);
-      osc.start(now);
-      osc.stop(now + 0.32);
-    }
+    if (!this.ctx || !this.vehicleAudio) return;
+    this.vehicleAudio.playHorn(kind, freqs);
   }
 
-  // --- Layer 3: UI & Positive-Feedback SFX ---
+  public playVehicleCollision(impactSpeedMs: number): void {
+    if (!this.ctx || !this.vehicleAudio || this.ctx.state !== 'running') return;
+    this.vehicleAudio.playCollisionImpact(impactSpeedMs);
+  }
+
+  public playSuspensionThump(intensity = 0.7, kind: VehicleKind = 'suv'): void {
+    if (!this.ctx || !this.vehicleAudio || this.ctx.state !== 'running') return;
+    this.vehicleAudio.playSuspensionThump(intensity, kind);
+  }
+
+  public playAirBrakeRelease(intensity = 0.85): void {
+    if (!this.ctx || !this.vehicleAudio || this.ctx.state !== 'running') return;
+    this.vehicleAudio.playAirBrakeRelease(intensity);
+  }
+
+  public triggerBackfire(intensity = 0.85): void {
+    if (!this.ctx || !this.vehicleAudio || this.ctx.state !== 'running') return;
+    this.vehicleAudio.triggerBackfire(intensity);
+  }
+
+  public triggerBov(intensity = 0.85): void {
+    if (!this.ctx || !this.vehicleAudio || this.ctx.state !== 'running') return;
+    this.vehicleAudio.triggerBov(intensity);
+  }
+
+  // --- UI & Positive-Feedback SFX ---
   public playUiConfirm(): void {
     this.unlock();
-    if (!this.ctx || !this.masterGain) return;
+    if (!this.ctx || !this.sfxBus) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
@@ -646,16 +809,15 @@ export class AudioManager {
     g.gain.linearRampToValueAtTime(0.065, now + 0.012);
     g.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
     osc.connect(g);
-    g.connect(this.masterGain);
+    g.connect(this.sfxBus);
     osc.start(now);
     osc.stop(now + 0.15);
   }
 
   public playStampCeremony(): void {
     this.unlock();
-    if (!this.ctx || !this.masterGain) return;
+    if (!this.ctx || !this.sfxBus) return;
     const now = this.ctx.currentTime;
-    // Cushioned physical stamp thud
     const thud = this.ctx.createOscillator();
     const tg = this.ctx.createGain();
     thud.type = 'triangle';
@@ -665,14 +827,13 @@ export class AudioManager {
     tg.gain.linearRampToValueAtTime(0.14, now + 0.01);
     tg.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
     thud.connect(tg);
-    tg.connect(this.masterGain);
+    tg.connect(this.sfxBus);
     thud.start(now);
     thud.stop(now + 0.13);
 
-    // Bright Qinglv celebratory triad chime (C5 -> E5 -> G5 -> C6)
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((f, idx) => {
-      if (!this.ctx || !this.masterGain) return;
+      if (!this.ctx || !this.sfxBus) return;
       const t = now + 0.08 + idx * 0.075;
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
@@ -682,7 +843,7 @@ export class AudioManager {
       g.gain.linearRampToValueAtTime(0.075, t + 0.012);
       g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
       osc.connect(g);
-      g.connect(this.masterGain);
+      g.connect(this.sfxBus);
       osc.start(t);
       osc.stop(t + 0.3);
     });
@@ -690,9 +851,8 @@ export class AudioManager {
 
   public playCameraShutter(): void {
     this.unlock();
-    if (!this.ctx || !this.masterGain || !this.noiseBuffer) return;
+    if (!this.ctx || !this.sfxBus || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
-    // Crisp two-stage mechanical shutter click-clack
     for (const [offset, freq] of [
       [0, 2600],
       [0.045, 1900],
@@ -708,7 +868,7 @@ export class AudioManager {
       g.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.042);
       src.connect(filter);
       filter.connect(g);
-      g.connect(this.masterGain);
+      g.connect(this.sfxBus);
       src.start(now + offset, Math.random() * 1.0, 0.05);
     }
   }
@@ -722,15 +882,13 @@ export class AudioManager {
       this.bgmElement.load();
       this.bgmElement = null;
     }
-    try {
-      this.motorOscMain?.stop();
-      this.motorOscSub?.stop();
-    } catch {
-      // Ignore already stopped
-    }
+    this.vehicleAudio?.dispose();
+    this.vehicleAudio = null;
     if (this.ctx) {
       void this.ctx.close();
       this.ctx = null;
     }
   }
 }
+
+export type { AudioSurfaceKind, VehicleAudioDiagnostics, VehicleAudioFrameState };

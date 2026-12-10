@@ -6,6 +6,90 @@ import type { PhysicsWorld } from '../physics';
 import { createGranitePlazaTexture, createWaterRippleTexture } from '../procedural-textures';
 import type { SpatialRegistry } from '../spatial-registry';
 import type { StyleUnifier } from '../style-unifier';
+import { patchStylizedPbrMaterial } from '../visual/stylized-pbr';
+
+/**
+ * Generates paired PBR Roughness + Normal maps for Guanglv HQ curtain wall:
+ * mirror-smooth glass panes (roughness ~0.07) vs matte brushed aluminum mullions (roughness ~0.58)
+ * with subtle beveled window recess normals for dramatic IBL sky reflections!
+ */
+function createGlassFacadePbrMaps(): {
+  roughnessMap: THREE.CanvasTexture;
+  normalMap: THREE.CanvasTexture;
+} {
+  const size = 512;
+  const rCanvas = document.createElement('canvas');
+  rCanvas.width = size;
+  rCanvas.height = size;
+  const rCtx = rCanvas.getContext('2d');
+
+  const nCanvas = document.createElement('canvas');
+  nCanvas.width = size;
+  nCanvas.height = size;
+  const nCtx = nCanvas.getContext('2d');
+
+  const cols = 32;
+  const rows = 44;
+  const cw = size / cols;
+  const rh = size / rows;
+
+  if (rCtx) {
+    // Glossy glass base (roughness ~0.08 -> RGB ~22)
+    rCtx.fillStyle = '#181818';
+    rCtx.fillRect(0, 0, size, size);
+    // Matte aluminum mullion grid (roughness ~0.62 -> RGB ~160)
+    rCtx.strokeStyle = '#a0a0a0';
+    rCtx.lineWidth = 2;
+    for (let c = 0; c <= cols; c++) {
+      rCtx.beginPath();
+      rCtx.moveTo(c * cw, 0);
+      rCtx.lineTo(c * cw, size);
+      rCtx.stroke();
+    }
+    for (let r = 0; r <= rows; r++) {
+      rCtx.beginPath();
+      rCtx.moveTo(0, r * rh);
+      rCtx.lineTo(size, r * rh);
+      rCtx.stroke();
+    }
+    // Mechanical floor band (matte louver grille)
+    rCtx.fillStyle = '#c8c8c8';
+    rCtx.fillRect(0, Math.round(size * 0.53), size, 12);
+  }
+
+  if (nCtx) {
+    // Neutral flat OpenGL normal (128, 128, 255)
+    nCtx.fillStyle = 'rgb(128, 128, 255)';
+    nCtx.fillRect(0, 0, size, size);
+    // Subtle raised bevel edges along mullions
+    for (let c = 0; c < cols; c++) {
+      nCtx.fillStyle = 'rgb(168, 128, 245)';
+      nCtx.fillRect(c * cw, 0, 1.5, size);
+      nCtx.fillStyle = 'rgb(88, 128, 245)';
+      nCtx.fillRect((c + 1) * cw - 1.5, 0, 1.5, size);
+    }
+    for (let r = 0; r < rows; r++) {
+      nCtx.fillStyle = 'rgb(128, 168, 245)';
+      nCtx.fillRect(0, r * rh, size, 1.2);
+    }
+  }
+
+  const roughnessMap = new THREE.CanvasTexture(rCanvas);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.ClampToEdgeWrapping;
+  roughnessMap.repeat.set(2, 1);
+  roughnessMap.anisotropy = 8;
+  roughnessMap.needsUpdate = true;
+
+  const normalMap = new THREE.CanvasTexture(nCanvas);
+  normalMap.wrapS = THREE.RepeatWrapping;
+  normalMap.wrapT = THREE.ClampToEdgeWrapping;
+  normalMap.repeat.set(2, 1);
+  normalMap.anisotropy = 8;
+  normalMap.needsUpdate = true;
+
+  return { roughnessMap, normalMap };
+}
 
 function createGuanglvGlassFacadeTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -566,25 +650,25 @@ export function createGuanglvHQComplex(
   const bushBrightMat = styleUnifier.getToonMaterial(GUANGLV_PALETTE.karstLight);
 
   // ===========================================================================
-  // 1. Towering 96m–108m Sculpted Main Guanglv HQ Tower (PMREM Reflective Glass!)
+  // 1. Towering 96m–108m Sculpted Main Guanglv HQ Tower (PMREM HDRI Reflective Glass!)
   // ===========================================================================
   const towerGeo = createSlantedEllipticalTowerGeo(15.2, 9.4, 96, 12);
   const glassTex = createGuanglvGlassFacadeTexture();
-  const towerMat = new THREE.MeshStandardMaterial({
+  const glassPbrMaps = createGlassFacadePbrMaps();
+  const towerMat = new THREE.MeshPhysicalMaterial({
     map: glassTex,
-    roughness: 0.14,
-    metalness: 0.48,
-    envMapIntensity: 1.65,
-    emissive: new THREE.Color(0x2d5e6d),
-    emissiveIntensity: 0.24,
+    roughnessMap: glassPbrMaps.roughnessMap,
+    normalMap: glassPbrMaps.normalMap,
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    roughness: 0.92,
+    metalness: 0.62,
+    clearcoat: 0.92,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 1.95,
+    emissive: new THREE.Color(0x16323c),
+    emissiveIntensity: 0.08,
   });
-  styleUnifier.registerWarmMaterial({
-    material: towerMat,
-    dayColor: 0x265260,
-    sunsetColor: 0x8a4b1e,
-    dayIntensity: 0.16,
-    sunsetIntensity: 0.24,
-  });
+  patchStylizedPbrMaterial(towerMat, { hueShiftStrength: 0.14, heightFog: true });
 
   const mainTower = new THREE.Mesh(towerGeo, towerMat);
   mainTower.castShadow = true;
@@ -625,23 +709,20 @@ export function createGuanglvHQComplex(
 
   // ===========================================================================
   // 3. Soft-Denial Closed Reflective Ground Lobby Curtain Wall + Cantilever Canopy
-  //    (NO misleading glowing white doorway!)
+  //    (Physically shaded smoked glass — reflects real HDRI sky/sun without fake orange tint!)
   // ===========================================================================
-  const closedLobbyMat = new THREE.MeshStandardMaterial({
-    map: createClosedLobbyCurtainTexture(),
-    roughness: 0.1,
+  const lobbyCurtainTex = createClosedLobbyCurtainTexture();
+  const closedLobbyMat = new THREE.MeshPhysicalMaterial({
+    map: lobbyCurtainTex,
+    roughness: 0.12,
     metalness: 0.56,
-    envMapIntensity: 1.7,
-    emissive: new THREE.Color(0x0f2d36),
-    emissiveIntensity: 0.22,
+    clearcoat: 0.88,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 1.65,
+    emissive: new THREE.Color(0x0b1f26),
+    emissiveIntensity: 0.1,
   });
-  styleUnifier.registerWarmMaterial({
-    material: closedLobbyMat,
-    dayColor: 0x0f2d36,
-    sunsetColor: 0xf59e0b,
-    dayIntensity: 0.2,
-    sunsetIntensity: 0.48,
-  });
+  patchStylizedPbrMaterial(closedLobbyMat, { hueShiftStrength: 0.14, heightFog: true });
   const lobbyCurtain = new THREE.Mesh(
     new THREE.CylinderGeometry(15.45, 15.45, 7.6, 28, 1, true, -Math.PI * 0.34, Math.PI * 0.68),
     closedLobbyMat
@@ -689,23 +770,20 @@ export function createGuanglvHQComplex(
 
   // ===========================================================================
   // 4. Right Glass Podium Wing & Left Architectural Official Brand-Wall Pavilion
-  //    (Batched by shared material to minimize Draw Calls!)
+  //    (Dedicated uniform smoked-teal architectural curtain wall — NO skyscraper gradient split
+  //     and NO artificial orange tint across Day/Golden/Sunset!)
   // ===========================================================================
-  const podiumGlassMat = new THREE.MeshStandardMaterial({
-    map: glassTex,
-    roughness: 0.15,
-    metalness: 0.45,
-    envMapIntensity: 1.55,
-    emissive: new THREE.Color(0x285461),
-    emissiveIntensity: 0.18,
+  const podiumGlassMat = new THREE.MeshPhysicalMaterial({
+    map: lobbyCurtainTex,
+    roughness: 0.14,
+    metalness: 0.52,
+    clearcoat: 0.86,
+    clearcoatRoughness: 0.1,
+    envMapIntensity: 1.6,
+    emissive: new THREE.Color(0x0d242c),
+    emissiveIntensity: 0.08,
   });
-  styleUnifier.registerWarmMaterial({
-    material: podiumGlassMat,
-    dayColor: 0x26515e,
-    sunsetColor: 0xf59e0b,
-    dayIntensity: 0.18,
-    sunsetIntensity: 0.44,
-  });
+  patchStylizedPbrMaterial(podiumGlassMat, { hueShiftStrength: 0.14, heightFog: true });
   batcher.addBox(22, 13.0, 15.5, podiumGlassMat, [23, 6.5, 1.5], { castShadow: true });
   batcher.addBox(22.6, 1.1, 16.1, silverMetalMat, [23, 13.2, 1.5], { castShadow: true });
   batcher.addBox(22.6, 0.55, 16.0, darkMetalMat, [23, 6.6, 1.5]);
@@ -750,16 +828,10 @@ export function createGuanglvHQComplex(
     roughness: 0.36,
     metalness: 0.32,
     envMapIntensity: 1.05,
-    emissive: new THREE.Color(0x334155),
-    emissiveIntensity: 0.12,
+    emissive: new THREE.Color(0x1e293b),
+    emissiveIntensity: 0.06,
   });
-  styleUnifier.registerWarmMaterial({
-    material: sideTowerMat,
-    dayColor: 0x334155,
-    sunsetColor: 0x925422,
-    dayIntensity: 0.1,
-    sunsetIntensity: 0.22,
-  });
+  patchStylizedPbrMaterial(sideTowerMat, { hueShiftStrength: 0.16, heightFog: true });
 
   batcher.addBox(18, 44, 18, sideTowerMat, [-48, 22, -6], { castShadow: true });
   physics.addStaticBox([ox - 48, oy + 22, oz - 6], [9, 22, 9]);
@@ -917,10 +989,16 @@ export function createGuanglvHQComplex(
   totemFront.position.set(0, 2.32, pillarZ + 0.24);
   group.add(totemFront);
 
-  // Floating rotating golden-teal beacon diamond above the check-in pillar
+  // Floating rotating golden-teal beacon diamond above the check-in pillar (HDR emissive for Selective Bloom!)
   const checkinBeacon = new THREE.Mesh(
     new THREE.OctahedronGeometry(0.55, 0),
-    new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+    new THREE.MeshStandardMaterial({
+      color: 0xfbbf24,
+      emissive: new THREE.Color(0xffb830),
+      emissiveIntensity: 1.65,
+      roughness: 0.18,
+      metalness: 0.72,
+    })
   );
   checkinBeacon.position.set(0, 4.95, pillarZ);
   group.add(checkinBeacon);
@@ -964,9 +1042,17 @@ export function createGuanglvHQComplex(
 
   const posterTex = texLoader.load(CC0_ASSETS.media.guanglvHqAerialImg);
   posterTex.colorSpace = THREE.SRGBColorSpace;
-  const screenMat = new THREE.MeshBasicMaterial({ map: posterTex });
+  const screenMat = new THREE.MeshStandardMaterial({
+    map: posterTex,
+    emissive: new THREE.Color(0xffffff),
+    emissiveMap: posterTex,
+    emissiveIntensity: 0.78,
+    roughness: 0.22,
+    metalness: 0.1,
+  });
 
   let videoEl: HTMLVideoElement | null = null;
+  let disposedScreen = false;
   if (typeof document !== 'undefined') {
     videoEl = document.createElement('video');
     videoEl.src = CC0_ASSETS.media.guanglvHqAerialClip;
@@ -977,23 +1063,35 @@ export function createGuanglvHQComplex(
     videoEl.autoplay = true;
 
     videoEl.addEventListener(
-      'canplay',
+      'timeupdate',
       () => {
-        if (!videoEl) return;
+        if (disposedScreen || !videoEl || videoEl.currentTime < 0.08 || videoEl.readyState < 2) return;
         const vidTex = new THREE.VideoTexture(videoEl);
         vidTex.colorSpace = THREE.SRGBColorSpace;
         screenMat.map = vidTex;
+        screenMat.emissiveMap = vidTex;
         screenMat.needsUpdate = true;
-        void videoEl.play().catch(() => {
-          // Keep sharp aerial JPG poster if browser blocks autoplay
-        });
+        posterTex.dispose();
       },
       { once: true }
     );
+    void videoEl.play().catch(() => {
+      // Keep crisp DJI aerial JPG poster cleanly when autoplay is paused/headless
+    });
   }
 
   const screenFace = new THREE.Mesh(new THREE.PlaneGeometry(16.4, 9.2), screenMat);
   screenFace.position.set(0, 10.2, 0.42);
+  screenFace.userData.__onDispose = () => {
+    disposedScreen = true;
+    if (videoEl) {
+      videoEl.pause();
+      videoEl.removeAttribute('src');
+      videoEl.load();
+      videoEl = null;
+    }
+    posterTex.dispose();
+  };
   screenGroup.add(screenFace);
 
   group.add(screenGroup);

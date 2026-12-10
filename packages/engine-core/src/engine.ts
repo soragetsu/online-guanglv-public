@@ -1,35 +1,51 @@
 import * as THREE from 'three';
-import type {
-  ActiveEmoteState,
-  AvatarConfig,
-  ControlMode,
-  EnginePerformanceStats,
-  IWorldModule,
-  LocalPosePacket,
-  NearbyInteractableHint,
-  NearbyVehicleHint,
-  NearestPortalHint,
-  PlayerPresenceState,
-  TransitionState,
-  Vec3Tuple,
-  VehicleTelemetry,
-  WorldMeta,
-  WorldPortalConfig,
-  WorldVehicleSpawnConfig,
+import {
+  landmarkToInteractable,
+  registerLandmark,
+  type ActiveEmoteState,
+  type AvatarConfig,
+  type ControlMode,
+  type EnginePerformanceStats,
+  type IWorldModule,
+  type LandmarkDefinition,
+  type LocalPosePacket,
+  type NearbyInteractableHint,
+  type NearbyVehicleHint,
+  type NearestPortalHint,
+  type PlayerPresenceState,
+  type TransitionState,
+  type Vec3Tuple,
+  type VehiclePaintId,
+  type VehicleTelemetry,
+  type WorldMeta,
+  type WorldPortalConfig,
+  type WorldVehicleSpawnConfig,
 } from '@guanglv/shared-protocol';
 import { AssetKit } from './asset-kit';
 import { AudioManager } from './audio-manager';
+import { YongjiangFishingController, type FishingStartOptions } from './fishing-3d';
+import { setActiveWorldSurfaceQuery } from './handling-profiles';
 import { InputManager, type TouchActionKey } from './input-manager';
 import { PhotoCameraController, type PhotoCameraStatus } from './photo-camera';
 import { PhysicsWorld } from './physics';
 import { PlayerAvatarActor } from './player-avatar';
 import { RemotePlayerManager } from './remote-players';
+import { EngineSeatSystem } from './seat-system';
 import { StyleUnifier, type TimeOfDayPreset } from './style-unifier';
 import {
   IDLE_TRANSITION_STATE,
   TransitionManager,
 } from './transition/transition-manager';
 import { VehicleActor } from './vehicle';
+import { VehicleEffectsLayer } from './vehicle-effects';
+import { applyVehicleLiveryToActor } from './vehicle-livery';
+import { VehicleTweakpaneController } from './vehicle-tweakpane';
+import {
+  RenderPipeline,
+  type VisualQualityTier,
+} from './visual/render-pipeline';
+import { enhanceMountedWorld } from './visual/scene-visual-enhancer';
+import { setWorldWetShoreLines } from './visual/shader-hooks';
 import type {
   GuanglvWorldRegistryEntry,
   WorldInteractableConfig,
@@ -71,6 +87,7 @@ export class GuanglvEngine {
 
   public readonly renderer: THREE.WebGLRenderer;
   public readonly camera: THREE.PerspectiveCamera;
+  public readonly renderPipeline: RenderPipeline;
   public readonly styleUnifier: StyleUnifier;
   public readonly assetKit: AssetKit;
   public readonly audio: AudioManager;
@@ -79,12 +96,21 @@ export class GuanglvEngine {
   public readonly player: PlayerAvatarActor;
   public readonly remotePlayers: RemotePlayerManager;
   public readonly defaultVehicle: VehicleActor;
+  public readonly vehicleEffects: VehicleEffectsLayer;
+  public readonly vehicleTweakpane: VehicleTweakpaneController;
   public readonly transitions: TransitionManager;
+  public readonly fishing = new YongjiangFishingController();
+  public readonly seatSystem = new EngineSeatSystem();
 
   /** Points to whichever vehicle is currently active (or defaultVehicle for legacy callers). */
   public get vehicle(): VehicleActor {
     return this.activeVehicle ?? this.defaultVehicle;
   }
+
+  private readonly hornListeners = new Set<(pos: Vec3Tuple) => void>();
+  private activeVehiclePaint: VehiclePaintId = 'default';
+  private modalOpen = false;
+  private fallbackBeaconGroup: THREE.Group | null = null;
 
   private controlMode: ControlMode = 'on-foot';
   private activeVehicle: VehicleActor | null = null;
@@ -120,6 +146,8 @@ export class GuanglvEngine {
   private currentFps = 60;
   private resetWasDown = false;
   private interactWasDown = false;
+  private prevDrivingSpeedMs = 0;
+  private collisionAudioCooldown = 0;
   private disposed = false;
   private resizeObserver: ResizeObserver | null = null;
 
@@ -134,7 +162,7 @@ export class GuanglvEngine {
     const maxDpr = isMobile ? 1.5 : 2.0;
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: false,
       powerPreference: 'high-performance',
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
@@ -163,6 +191,19 @@ export class GuanglvEngine {
 
     this.styleUnifier = new StyleUnifier();
     this.styleUnifier.attachRenderer(this.renderer);
+    this.styleUnifier.attachCamera(this.camera);
+
+    this.renderPipeline = new RenderPipeline(
+      this.renderer,
+      Math.max(1, this.container.clientWidth),
+      Math.max(1, this.container.clientHeight)
+    );
+    const tier = this.renderPipeline.getQualityTier();
+    this.styleUnifier.setCsmQuality(tier === 'low' ? 2 : 3, tier === 'low' ? 1024 : 2048);
+    this.styleUnifier.setExposureHandler((exp, bloom) => {
+      this.renderPipeline.setExposureBias(exp);
+      this.renderPipeline.setBloomStrength(bloom);
+    });
     this.assetKit = new AssetKit();
     this.audio = new AudioManager();
     this.input = new InputManager();
@@ -186,7 +227,31 @@ export class GuanglvEngine {
       kind: 'suv',
       name: '广旅高速专车 SUV',
     });
-    this.defaultVehicle.setHornHandler((kind, freqs) => this.audio.playHorn(kind, freqs));
+    this.defaultVehicle.setHornHandler((kind, freqs) => {
+      this.audio.playHorn(kind, freqs);
+      this.emitHornEvent(this.defaultVehicle.getPosition());
+    });
+    this.vehicleEffects = new VehicleEffectsLayer();
+    this.defaultVehicle.setEffectsLayer(this.vehicleEffects);
+    this.vehicleTweakpane = new VehicleTweakpaneController({
+      getActiveVehicleKind: () => this.activeVehicle?.kind ?? null,
+      getHandlingProfile: (kind) => {
+        const active = this.activeVehicle?.kind === kind ? this.activeVehicle : null;
+        const match = active ?? this.worldVehicles.find((v) => v.kind === kind) ?? null;
+        return match ? match.handling : null;
+      },
+      resetHandlingProfile: (kind) => {
+        let updated = null;
+        for (const v of this.worldVehicles) {
+          if (v.kind === kind) updated = v.resetHandlingProfile();
+        }
+        if (this.defaultVehicle.kind === kind) {
+          updated = this.defaultVehicle.resetHandlingProfile();
+        }
+        return updated;
+      },
+    });
+    window.addEventListener('keydown', this.handleTweakpaneKeyDown);
 
     this.transitions = new TransitionManager({
       getDriverContext: () => ({
@@ -245,6 +310,9 @@ export class GuanglvEngine {
       physics.dispose();
       return;
     }
+    this.registerModuleLandmarks(mod, interactables);
+    this.applyWorldEnvironmentHooks(mod);
+    enhanceMountedWorld(scene, this.styleUnifier, mod.meta.id);
 
     if (mod.getPortals) {
       for (const p of mod.getPortals()) {
@@ -262,11 +330,18 @@ export class GuanglvEngine {
     this.activeInteractables = interactables;
     this.worldVehicles = vehicles;
     this.remotePlayers.attachToScene(this.worldScene);
+    this.vehicleEffects.attachToScene(this.worldScene);
     if (
       typeof window !== 'undefined' &&
       new URLSearchParams(window.location.search).get('colliders') === '1'
     ) {
       this.setColliderDebugVisible(true);
+    }
+    if (
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('tweakpane') === '1'
+    ) {
+      this.vehicleTweakpane.setVisible(true);
     }
 
     // Start ON FOOT just like GTA / 网上南宁!
@@ -274,6 +349,7 @@ export class GuanglvEngine {
     this.controlMode = 'on-foot';
     this.activeVehicle = null;
     this.worldScene.add(this.player.root);
+    this.styleUnifier.registerDynamicSubtree(this.player.root);
     this.player.attachToPhysics(this.worldPhysics, spawn.position, spawn.yaw);
     this.input.alignCameraTo(spawn.yaw);
 
@@ -284,12 +360,79 @@ export class GuanglvEngine {
     this.rafId = requestAnimationFrame(this.loop);
   }
 
+  public isUiOrActivityBlocking(): boolean {
+    return (
+      this.modalOpen ||
+      this.fishing.isActive() ||
+      this.photoCamera.isActive() ||
+      this.avatarPreviewMode ||
+      this.transitions.isBusy()
+    );
+  }
+
+  public toggleSeatAction(): boolean {
+    if (this.isUiOrActivityBlocking() || this.controlMode !== 'on-foot') return false;
+    return this.seatSystem.toggleSeat();
+  }
+
+  private emitHornEvent(pos: Vec3Tuple): void {
+    for (const listener of this.hornListeners) {
+      try {
+        listener(pos);
+      } catch (err) {
+        console.warn('[GuanglvEngine] Horn listener error:', err);
+      }
+    }
+  }
+
+  private registerModuleLandmarks(
+    mod: IWorldModule<WorldRuntimeContext>,
+    interactables: WorldInteractableConfig[]
+  ): void {
+    const landmarks = mod.getLandmarks?.();
+    if (!landmarks) return;
+    for (const lm of landmarks) {
+      registerLandmark(lm);
+      const item = landmarkToInteractable(lm);
+      if (!interactables.some((existing) => existing.id === item.id)) {
+        interactables.push(item);
+      }
+    }
+  }
+
+  private applyWorldEnvironmentHooks(mod: IWorldModule<WorldRuntimeContext>): void {
+    setActiveWorldSurfaceQuery(
+      mod.querySurface ? (pos, slope) => mod.querySurface!(pos, slope) : null
+    );
+    this.audio.setWorldAcousticZones(mod.getAcousticZones?.() ?? []);
+    setWorldWetShoreLines(mod.getWetShoreLines?.());
+  }
+
+  private renderTunnelScene(): void {
+    const prevToneMapping = this.renderer.toneMapping;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.render(this.transitions.highwayTunnelDriver.scene, this.camera);
+    this.renderer.toneMapping = prevToneMapping;
+  }
+
   /**
-   * Pause/resume pointer lock when UI modals (e.g. Guanglv Exhibition Hall) open/close.
+   * Pause/resume pointer lock, 3D actor displacement & BGM ducking when UI modals or mini-games open/close.
    */
   public setModalOpen(open: boolean): void {
-    this.input.setPointerLockEnabled(!open);
-    this.audio.setExhibitionDucking(open);
+    this.modalOpen = open;
+    if (open) {
+      this.input.exitPointerLock();
+      if (this.seatSystem.isSeated()) {
+        this.seatSystem.standUp(true);
+      }
+    }
+    const keepLockedOut = open || this.fishing.isActive() || this.avatarPreviewMode;
+    this.input.setPointerLockEnabled(!keepLockedOut);
+    this.audio.setExhibitionDucking(open || this.fishing.isActive());
+    if (!this.photoCamera.isActive() && !this.avatarPreviewMode && !this.fishing.isActive()) {
+      this.player.setMovementFrozen(open);
+      this.activeVehicle?.setMovementFrozen(open);
+    }
   }
 
   public enterPhotoMode(): void {
@@ -345,8 +488,110 @@ export class GuanglvEngine {
     return this.styleUnifier.getTimeOfDay();
   }
 
+  public setTiltShiftEnabled(enabled: boolean): void {
+    this.renderPipeline.setTiltShiftEnabled(enabled);
+  }
+
+  public isTiltShiftEnabled(): boolean {
+    return this.renderPipeline.isTiltShiftEnabled();
+  }
+
   public async setAvatarAppearance(avatar: AvatarConfig, nickname?: string): Promise<void> {
     await this.player.setAppearance(this.assetKit, avatar, nickname);
+    if (avatar.vehiclePaint) {
+      this.setVehiclePaint(avatar.vehiclePaint);
+    }
+  }
+
+  public setVehiclePaint(paintId: VehiclePaintId): number {
+    this.activeVehiclePaint = paintId;
+    let total = applyVehicleLiveryToActor(this.defaultVehicle, paintId, this.styleUnifier);
+    for (const v of this.worldVehicles) {
+      total += applyVehicleLiveryToActor(v, paintId, this.styleUnifier);
+    }
+    return total;
+  }
+
+  public getVehiclePaint(): VehiclePaintId {
+    return this.activeVehiclePaint;
+  }
+
+  /**
+   * Registers fallback landmark/activity interactables only when not already registered
+   * by the active world module (e.g. M2 world-hub-port), ensuring 0 duplicates & 0 merge conflicts.
+   */
+  public ensureInteractables(items: readonly WorldInteractableConfig[]): number {
+    if (!this.worldScene) return 0;
+    let added = 0;
+    for (const item of items) {
+      if (this.activeInteractables.some((existing) => existing.id === item.id)) {
+        continue;
+      }
+      this.activeInteractables.push(item);
+      added += 1;
+
+      if (!this.fallbackBeaconGroup) {
+        this.fallbackBeaconGroup = new THREE.Group();
+        this.fallbackBeaconGroup.name = 'm5-fallback-interactable-beacons';
+        this.worldScene.add(this.fallbackBeaconGroup);
+      }
+      const beacon = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.32, 0),
+        new THREE.MeshBasicMaterial({ color: 0xfde047 })
+      );
+      beacon.position.set(item.position[0], item.position[1] + 2.3, item.position[2]);
+      beacon.userData.__baseY = beacon.position.y;
+      this.fallbackBeaconGroup.add(beacon);
+    }
+    return added;
+  }
+
+  public teleportOnFoot(position: Vec3Tuple, yaw: number): void {
+    if (!this.worldScene || !this.worldPhysics || this.transitions.isInTunnel()) return;
+    if (this.seatSystem.isSeated()) {
+      this.seatSystem.standUp(true);
+    }
+    if (this.fishing.isActive()) {
+      this.exitFishingSession();
+    }
+    if (this.controlMode === 'driving' && this.activeVehicle) {
+      this.exitCurrentVehicle();
+    }
+    this.player.teleport(position, yaw);
+    this.player.snapCameraNextFrame();
+    this.input.alignCameraTo(yaw);
+    this.input.resetCameraOrbit(yaw);
+  }
+
+  public startFishingSession(options: FishingStartOptions): boolean {
+    if (!this.worldScene || !this.worldPhysics || this.transitions.isInTunnel()) return false;
+    if (this.seatSystem.isSeated()) {
+      this.seatSystem.standUp(true);
+    }
+    if (this.controlMode === 'driving' && this.activeVehicle) {
+      this.exitCurrentVehicle();
+    }
+    if (this.photoCamera.isActive()) {
+      this.exitPhotoMode();
+    }
+    const legacyDirX = options.castDirX ?? -1;
+    const standYaw = options.castYaw ?? (legacyDirX < 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
+    this.player.teleport(options.standPos, standYaw);
+    this.player.setMovementFrozen(true);
+    this.input.exitPointerLock();
+    this.input.setPointerLockEnabled(false);
+    this.audio.setExhibitionDucking(true);
+    this.fishing.start(this.worldScene, this.camera, options, this.styleUnifier);
+    return true;
+  }
+
+  public exitFishingSession(): void {
+    if (!this.fishing.isActive()) return;
+    this.fishing.stop();
+    this.player.setMovementFrozen(this.modalOpen || this.avatarPreviewMode);
+    this.player.snapCameraNextFrame();
+    this.input.setPointerLockEnabled(!this.modalOpen && !this.avatarPreviewMode);
+    this.audio.setExhibitionDucking(this.modalOpen);
   }
 
   public setAvatarPreviewMode(active: boolean): void {
@@ -471,6 +716,23 @@ export class GuanglvEngine {
     }
   }
 
+  public setVisualQuality(tier: VisualQualityTier): void {
+    this.renderPipeline.setQualityTier(tier);
+    this.styleUnifier.setCsmQuality(tier === 'low' ? 2 : 3, tier === 'low' ? 1024 : 2048);
+  }
+
+  /**
+   * Synchronously updates CSM frustums for the current camera pose/projection and renders
+   * the active world through the full N8AO + Selective Bloom + SMAA + AgX postprocessing pipeline.
+   */
+  public renderActiveWorld(dt = 0.016): void {
+    if (this.disposed || !this.worldScene) return;
+    this.camera.updateMatrixWorld(true);
+    this.styleUnifier.syncCameraProjection();
+    this.styleUnifier.updateFrame(dt);
+    this.renderPipeline.render(this.worldScene, this.camera, dt);
+  }
+
   /**
    * Synchronously render the active scene and capture a guaranteed non-blank PNG Data URL
    * for Postcard Photo Mode (without preserveDrawingBuffer overhead).
@@ -478,9 +740,9 @@ export class GuanglvEngine {
   public captureFrameDataUrl(): string | null {
     if (this.disposed) return null;
     if (this.transitions.isInTunnel()) {
-      this.renderer.render(this.transitions.highwayTunnelDriver.scene, this.camera);
+      this.renderTunnelScene();
     } else if (this.worldScene) {
-      this.renderer.render(this.worldScene, this.camera);
+      this.renderActiveWorld(0);
     } else {
       return null;
     }
@@ -552,11 +814,13 @@ export class GuanglvEngine {
     }
 
     // Activate dynamic driving physics on chosen vehicle
+    target.setEffectsLayer(this.vehicleEffects);
     target.attachToPhysics(this.worldPhysics, pos, yaw);
     target.snapCameraNextFrame();
 
     this.activeVehicle = target;
     this.controlMode = 'driving';
+    this.vehicleTweakpane.syncActiveVehicle(target.kind);
     this.input.alignCameraTo(yaw);
     this.audio.playVehicleDoor(target.kind, true);
   }
@@ -718,6 +982,9 @@ export class GuanglvEngine {
     );
 
     await nextModule.mount(nextCtx);
+    this.registerModuleLandmarks(nextModule, nextInteractables);
+    this.applyWorldEnvironmentHooks(nextModule);
+    enhanceMountedWorld(nextScene, this.styleUnifier, nextModule.meta.id);
     if (nextModule.getPortals) {
       for (const p of nextModule.getPortals()) {
         if (!nextPortals.some((existing) => existing.id === p.id)) {
@@ -754,6 +1021,7 @@ export class GuanglvEngine {
     this.worldVehicles = this.stagedVehicles;
     this.remotePlayers.clear();
     this.remotePlayers.attachToScene(this.worldScene);
+    this.vehicleEffects.attachToScene(this.worldScene);
     if (this.colliderDebugEnabled) {
       this.refreshColliderDebugMesh();
     }
@@ -778,6 +1046,7 @@ export class GuanglvEngine {
       this.activeVehicle = null;
       this.controlMode = 'on-foot';
       this.worldScene.add(this.player.root);
+      this.styleUnifier.registerDynamicSubtree(this.player.root);
       this.player.attachToPhysics(this.worldPhysics, spawn.position, spawn.yaw);
       this.player.snapCameraNextFrame();
     } else {
@@ -786,6 +1055,7 @@ export class GuanglvEngine {
         this.worldVehicles.push(carrier);
       }
       this.worldScene.add(carrier.root);
+      this.styleUnifier.registerDynamicSubtree(carrier.root);
       carrier.attachToPhysics(this.worldPhysics, spawn.position, spawn.yaw);
       carrier.teleport(spawn.position, spawn.yaw, spawn.entrySpeed ?? 16);
       carrier.setHeadlights(false);
@@ -798,11 +1068,22 @@ export class GuanglvEngine {
     this.portalCooldownSec = 2.2;
 
     this.callbacks.onWorldChanged?.(this.currentWorld.meta);
+    if (this.activeVehiclePaint !== 'default') {
+      this.setVehiclePaint(this.activeVehiclePaint);
+    }
   }
 
   private async disposeActiveWorld(): Promise<void> {
+    this.fishing.stop();
+    this.seatSystem.clearForWorldChange();
+    this.hornListeners.clear();
+    setActiveWorldSurfaceQuery(null);
+    this.audio.setWorldAcousticZones([]);
+    setWorldWetShoreLines([]);
+    this.fallbackBeaconGroup = null;
     this.styleUnifier.clearSceneBindings();
     this.remotePlayers.attachToScene(null);
+    this.vehicleEffects.attachToScene(null);
     if (this.colliderDebugMesh) {
       this.colliderDebugMesh.parent?.remove(this.colliderDebugMesh);
       this.colliderDebugMesh.geometry.dispose();
@@ -853,6 +1134,7 @@ export class GuanglvEngine {
     const engine = this;
     return {
       scene,
+      camera: this.camera,
       physics,
       styleUnifier: this.styleUnifier,
       assetKit: this.assetKit,
@@ -877,6 +1159,45 @@ export class GuanglvEngine {
           interactables.push(interactable);
         }
       },
+      registerLandmark: (landmark: LandmarkDefinition) => {
+        registerLandmark(landmark);
+        const item = landmarkToInteractable(landmark);
+        if (!interactables.some((i) => i.id === item.id)) {
+          interactables.push(item);
+        }
+      },
+      registerSeat: (seat) => {
+        this.seatSystem.registerSeat(seat);
+      },
+      registerBenchSeats: (
+        idPrefix,
+        label,
+        cx,
+        cz,
+        seatTopY,
+        facingYaw,
+        benchLength,
+        seatCount,
+        hasBackrest
+      ) => {
+        this.seatSystem.registerBenchSeats(
+          idPrefix,
+          label,
+          cx,
+          cz,
+          seatTopY,
+          facingYaw,
+          benchLength,
+          seatCount,
+          hasBackrest
+        );
+      },
+      onHorn: (listener) => {
+        this.hornListeners.add(listener);
+        return () => {
+          this.hornListeners.delete(listener);
+        };
+      },
       spawnVehicle: async (config: WorldVehicleSpawnConfig) => {
         const actor = new VehicleActor(this.styleUnifier, {
           id: config.id,
@@ -885,7 +1206,11 @@ export class GuanglvEngine {
           bodyColor: config.bodyColor,
           accentColor: config.accentColor,
         });
-        actor.setHornHandler((kind, freqs) => this.audio.playHorn(kind, freqs));
+        actor.setHornHandler((kind, freqs) => {
+          this.audio.playHorn(kind, freqs);
+          this.emitHornEvent(actor.getPosition());
+        });
+        actor.setEffectsLayer(this.vehicleEffects);
         await actor.loadModel(this.assetKit);
         scene.add(actor.root);
         actor.parkInWorld(physics, config.position, config.yaw);
@@ -895,6 +1220,44 @@ export class GuanglvEngine {
       requestTravel: (targetId) => {
         this.travelTo(targetId);
       },
+    };
+  }
+
+  private extractExtendedAudioTelemetry(
+    veh: VehicleActor,
+    inputState: ReturnType<InputManager['sample']>,
+    inTunnel: boolean
+  ) {
+    // Gracefully consumes M3 extended telemetry fields when present, zero coupling when standalone
+    const raw = veh.getTelemetry(inputState, null, inTunnel) as VehicleTelemetry & {
+      rpm?: number;
+      idleRpm?: number;
+      redlineRpm?: number;
+      gearIndex?: number;
+      maxGear?: number;
+      isDrifting?: boolean;
+      driftAngleDeg?: number;
+      slipRatio?: number;
+      surfaceKind?: 'asphalt' | 'granite' | 'gravel' | 'grass' | 'speedbump' | 'offroad-ramp';
+      isBraking?: boolean;
+      throttleLoad?: number;
+      shiftKick?: number;
+      suspensionCompression?: number;
+    };
+    return {
+      rpm: raw.rpm,
+      idleRpm: raw.idleRpm,
+      redlineRpm: raw.redlineRpm,
+      gearIndex: raw.gearIndex,
+      maxGear: raw.maxGear,
+      isDrifting: raw.isDrifting,
+      driftAngleDeg: raw.driftAngleDeg,
+      slipRatio: raw.slipRatio,
+      surfaceKind: raw.surfaceKind,
+      isBraking: raw.isBraking,
+      throttleLoad: raw.throttleLoad,
+      shiftKick: raw.shiftKick,
+      suspensionCompression: raw.suspensionCompression,
     };
   }
 
@@ -931,7 +1294,7 @@ export class GuanglvEngine {
     }
     this.resetWasDown = inputState.cameraReset;
 
-    if (inputState.interact && !this.interactWasDown && !inTunnel) {
+    if (inputState.interact && !this.interactWasDown && !inTunnel && !this.modalOpen && !this.fishing.isActive()) {
       this.toggleVehicleInteract();
     }
     this.interactWasDown = inputState.interact;
@@ -951,6 +1314,7 @@ export class GuanglvEngine {
         this.player.updateSeated(dt);
       }
       carrier.updateChaseCamera(this.camera, dt, this.input.getCameraState(), true, null);
+      const tunnelAudioExtra = this.extractExtendedAudioTelemetry(carrier, inputState, true);
       this.audio.update(dt, {
         position: [0, 0, 0],
         inTunnel: true,
@@ -959,11 +1323,14 @@ export class GuanglvEngine {
         vehicleSpeedMs: carrier.getForwardSpeed(),
         vehicleBoost: inputState.boost,
         vehicleThrottle: inputState.throttle,
+        ...tunnelAudioExtra,
+        isBraking: tunnelAudioExtra.isBraking ?? (inputState.brake || inputState.handbrake),
+        steerAmount: inputState.steer,
         onFootSpeedMs: 0,
         onFootGrounded: false,
         onFootSprinting: false,
       });
-      this.renderer.render(this.transitions.highwayTunnelDriver.scene, this.camera);
+      this.renderTunnelScene();
     } else if (this.worldScene && this.worldPhysics && this.currentWorld && this.currentWorldCtx) {
       this.portalCooldownSec = Math.max(0, this.portalCooldownSec - dt);
 
@@ -997,10 +1364,33 @@ export class GuanglvEngine {
         if (this.photoCamera.isActive()) {
           this.photoCamera.update(dt, this.camera, this.input.getPressedKeys(), this.worldPhysics);
         } else {
-          veh.updateChaseCamera(this.camera, dt, camState, false, this.worldPhysics);
+          veh.updateChaseCamera(
+            this.camera,
+            dt,
+            camState,
+            false,
+            this.worldPhysics,
+            inputState.boost
+          );
         }
         actorPos = veh.getPosition();
 
+        // Speed-graded vehicle collision impact audio detection (non-braking sudden velocity drop)
+        const currentSpeedMs = Math.abs(veh.getForwardSpeed());
+        this.collisionAudioCooldown = Math.max(0, this.collisionAudioCooldown - dt);
+        const speedDrop = this.prevDrivingSpeedMs - currentSpeedMs;
+        const brakingNow = inputState.brake || inputState.handbrake || inputState.throttle < -0.2;
+        if (
+          this.collisionAudioCooldown <= 0 &&
+          speedDrop > (brakingNow ? 7.2 : 4.2) &&
+          this.prevDrivingSpeedMs > 4.5
+        ) {
+          this.audio.playVehicleCollision(speedDrop);
+          this.collisionAudioCooldown = 0.35;
+        }
+        this.prevDrivingSpeedMs = currentSpeedMs;
+
+        const driveAudioExtra = this.extractExtendedAudioTelemetry(veh, inputState, false);
         this.audio.update(dt, {
           position: actorPos,
           inTunnel: false,
@@ -1009,11 +1399,15 @@ export class GuanglvEngine {
           vehicleSpeedMs: veh.getForwardSpeed(),
           vehicleBoost: inputState.boost,
           vehicleThrottle: inputState.throttle,
+          ...driveAudioExtra,
+          isBraking: driveAudioExtra.isBraking ?? brakingNow,
+          steerAmount: inputState.steer,
           onFootSpeedMs: 0,
           onFootGrounded: false,
           onFootSprinting: false,
         });
       } else {
+        this.prevDrivingSpeedMs = 0;
         this.input.updateCamera(dt, { isDriving: false });
         const camState = this.input.getCameraState();
 
@@ -1028,14 +1422,25 @@ export class GuanglvEngine {
         );
         const alpha = this.worldPhysics.getInterpolationAlpha();
         this.player.syncVisual(dt, alpha);
+        this.seatSystem.update(dt, this.player, true, this.isUiOrActivityBlocking());
         this.currentWorld.update(dt, this.currentWorldCtx);
 
-        if (this.photoCamera.isActive()) {
+        if (this.fishing.isActive()) {
+          this.fishing.update(dt, this.camera);
+        } else if (this.photoCamera.isActive()) {
           this.photoCamera.update(dt, this.camera, this.input.getPressedKeys(), this.worldPhysics);
         } else if (this.avatarPreviewMode) {
           this.player.updatePreviewCamera(this.camera, dt);
         } else {
           this.player.updateFollowCamera(this.camera, dt, camState, this.worldPhysics);
+        }
+        if (this.fallbackBeaconGroup) {
+          const t = performance.now() * 0.0025;
+          for (const child of this.fallbackBeaconGroup.children) {
+            child.rotation.y += dt * 1.8;
+            const by = (child.userData.__baseY as number | undefined) ?? child.position.y;
+            child.position.y = by + Math.sin(t + child.position.x * 0.1) * 0.16;
+          }
         }
         actorPos = this.player.getPosition();
         nearbyInteractable = this.findNearestInteractable(actorPos);
@@ -1069,11 +1474,13 @@ export class GuanglvEngine {
         }
       }
 
+      this.vehicleEffects.update(dt);
       this.remotePlayers.update(dt);
       if (this.colliderDebugEnabled) {
         this.refreshColliderDebugMesh();
       }
-      this.renderer.render(this.worldScene, this.camera);
+      this.styleUnifier.updateFrame(dt);
+      this.renderPipeline.render(this.worldScene, this.camera, dt);
     }
 
     // Throttle multiplayer local pose broadcast (~12Hz)
@@ -1105,6 +1512,9 @@ export class GuanglvEngine {
           activeVehicleKind: null,
           nearbyVehicle,
           nearbyInteractable,
+          nearbySeat: this.seatSystem.getNearbySeatHint(),
+          isSeated: this.seatSystem.isSeated(),
+          seatedLabel: this.seatSystem.getActiveSeatLabel(),
           speedKmh,
           gear: 'W',
           rpmNormalized: Math.min(1, speedKmh / 42),
@@ -1174,6 +1584,44 @@ export class GuanglvEngine {
     return best;
   }
 
+  public toggleVehicleTweakpane(): boolean {
+    return this.vehicleTweakpane.toggle();
+  }
+
+  public setVehicleTweakpaneVisible(visible: boolean): void {
+    this.vehicleTweakpane.setVisible(visible);
+  }
+
+  private readonly handleTweakpaneKeyDown = (e: KeyboardEvent): void => {
+    if (
+      e.target instanceof HTMLInputElement ||
+      e.target instanceof HTMLTextAreaElement ||
+      e.target instanceof HTMLSelectElement
+    ) {
+      return;
+    }
+    if (e.code === 'F6') {
+      e.preventDefault();
+      this.vehicleTweakpane.toggle();
+      return;
+    }
+    if (this.isUiOrActivityBlocking()) return;
+
+    // On-foot KeyH horn / wave cue broadcast (driving horn fires via VehicleActor hornHandler)
+    if (e.code === 'KeyH' && !e.repeat && this.controlMode === 'on-foot') {
+      this.emitHornEvent(this.player.getPosition());
+    }
+
+    // Unified Seat System priority chain (yields to interactables & nearby vehicles on F/E)
+    if (this.controlMode === 'on-foot') {
+      const pos = this.player.getPosition();
+      const hasHigherPriority = Boolean(
+        this.findNearestInteractable(pos) || this.findNearestVehicle(pos, 4.6)
+      );
+      this.seatSystem.handleKeyDown(e.code, e.repeat, hasHigherPriority);
+    }
+  };
+
   private readonly handleResize = (): void => {
     if (this.disposed) return;
     const width = Math.max(1, this.container.clientWidth);
@@ -1181,6 +1629,8 @@ export class GuanglvEngine {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
+    this.renderPipeline.setSize(width, height);
+    this.styleUnifier.syncCameraProjection();
   };
 
   public dispose(): void {
@@ -1191,15 +1641,19 @@ export class GuanglvEngine {
       this.rafId = null;
     }
     window.removeEventListener('resize', this.handleResize);
+    window.removeEventListener('keydown', this.handleTweakpaneKeyDown);
     this.resizeObserver?.disconnect();
     this.input.detach();
     this.audio.dispose();
 
     void this.disposeActiveWorld();
+    this.vehicleTweakpane.dispose();
+    this.vehicleEffects.dispose();
     this.remotePlayers.clear();
     this.transitions.dispose();
     this.player.dispose();
     this.defaultVehicle.dispose();
+    this.renderPipeline.dispose();
     this.styleUnifier.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {

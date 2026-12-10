@@ -12,12 +12,90 @@ export type HeadAccessoryId =
   | 'none'
   | 'hat-cap'
   | 'hat-bamboo'
-  | 'glasses-cool';
+  | 'glasses-cool'
+  | 'hat-angler';
 
 export type BackAccessoryId =
   | 'none'
   | 'pack-travel'
-  | 'scarf-zhuang';
+  | 'scarf-zhuang'
+  | 'basket-fish'
+  | 'pendant-xiuqiu';
+
+export type VehiclePaintId =
+  | 'default'
+  | 'qinglv-jade'
+  | 'zhuang-gold'
+  | 'zhujin-sunset'
+  | 'baishawan-azure';
+
+export type UnlockableFilterId =
+  | 'ink-qinglv'
+  | 'yongjiang-sunset-film'
+  | 'guilin-mist';
+
+export type PhotoFilterId =
+  | 'none'
+  | 'qinglv-film'
+  | 'warm-vintage'
+  | 'fresh-bright'
+  | UnlockableFilterId;
+
+export interface PhotoFilterDef {
+  id: PhotoFilterId;
+  label: string;
+  cssFilter: string;
+  unlockItemId?: string;
+}
+
+/**
+ * Single Source of Truth for all postcard/camera photo filters (free + unlockable).
+ * Consumed by `ui-hud/store.ts`, `postcard-composer.ts`, and `PostcardOverlay.tsx`.
+ */
+export const PHOTO_FILTER_CATALOG: readonly PhotoFilterDef[] = [
+  { id: 'none', label: '原片', cssFilter: 'none' },
+  {
+    id: 'qinglv-film',
+    label: '青绿胶片',
+    cssFilter: 'contrast(1.06) saturate(1.18) hue-rotate(-5deg)',
+  },
+  {
+    id: 'warm-vintage',
+    label: '骑楼暖调',
+    cssFilter: 'sepia(0.18) saturate(1.12) brightness(1.03) contrast(1.04)',
+  },
+  {
+    id: 'fresh-bright',
+    label: '明媚邕城',
+    cssFilter: 'brightness(1.07) contrast(1.04) saturate(1.2)',
+  },
+  {
+    id: 'ink-qinglv',
+    label: '水墨青绿画卷',
+    cssFilter: 'contrast(1.18) saturate(0.82) hue-rotate(-14deg) brightness(1.02)',
+    unlockItemId: 'photo-filter:ink-qinglv',
+  },
+  {
+    id: 'yongjiang-sunset-film',
+    label: '邕江晚霞映画',
+    cssFilter: 'sepia(0.28) saturate(1.42) contrast(1.08) hue-rotate(-8deg)',
+    unlockItemId: 'photo-filter:yongjiang-sunset-film',
+  },
+  {
+    id: 'guilin-mist',
+    label: '桂林烟雨胶片',
+    cssFilter: 'brightness(1.08) contrast(0.92) saturate(0.76) hue-rotate(8deg)',
+    unlockItemId: 'photo-filter:guilin-mist',
+  },
+];
+
+export function getPhotoFilterById(id: PhotoFilterId | string): PhotoFilterDef {
+  return PHOTO_FILTER_CATALOG.find((f) => f.id === id) ?? PHOTO_FILTER_CATALOG[0];
+}
+
+export function getPhotoFilterCss(id: PhotoFilterId | string): string {
+  return getPhotoFilterById(id).cssFilter;
+}
 
 export interface AvatarConfig {
   gender: AvatarGender;
@@ -26,6 +104,7 @@ export interface AvatarConfig {
   accentColor: string;
   headAccessory: HeadAccessoryId;
   backAccessory: BackAccessoryId;
+  vehiclePaint?: VehiclePaintId;
 }
 
 export interface PlayerProfile {
@@ -37,18 +116,27 @@ export interface PlayerProfile {
   updatedAt: number;
 }
 
-export type CosmeticCategory = 'outfit' | 'head' | 'back';
+export type CosmeticCategory = 'outfit' | 'head' | 'back' | 'vehicle-paint' | 'photo-filter';
 
 export interface CosmeticItemDef {
   id: string;
   category: CosmeticCategory;
-  value: OutfitPresetId | HeadAccessoryId | BackAccessoryId;
+  value:
+    | OutfitPresetId
+    | HeadAccessoryId
+    | BackAccessoryId
+    | VehiclePaintId
+    | UnlockableFilterId;
   name: string;
   description: string;
   priceCoins: number;
   freeByDefault?: boolean;
   primaryColor?: string;
   accentColor?: string;
+  /** Optional metallic finish factor (0..1) for vehicle paints. */
+  metalness?: number;
+  /** Optional roughness factor (0..1) for vehicle paints. */
+  roughness?: number;
 }
 
 export const DEFAULT_AVATAR_CONFIG: AvatarConfig = {
@@ -58,6 +146,7 @@ export const DEFAULT_AVATAR_CONFIG: AvatarConfig = {
   accentColor: '#fbbf24',
   headAccessory: 'none',
   backAccessory: 'none',
+  vehiclePaint: 'default',
 };
 
 export const COSMETIC_CATALOG: readonly CosmeticItemDef[] = [
@@ -162,6 +251,14 @@ export const COSMETIC_CATALOG: readonly CosmeticItemDef[] = [
     description: '桂林山水风味编织竹笠',
     priceCoins: 150,
   },
+  {
+    id: 'head:hat-angler',
+    category: 'head',
+    value: 'hat-angler',
+    name: '邕江渔夫草帽',
+    description: '邕江木码头垂钓达人宽檐草帽（配青绿丝带）',
+    priceCoins: 60,
+  },
 
   // Back Accessories (attached to GLB `torso` bone)
   {
@@ -189,6 +286,115 @@ export const COSMETIC_CATALOG: readonly CosmeticItemDef[] = [
     name: '壮锦青绿披肩',
     description: '民族纹样限定文旅披肩',
     priceCoins: 180,
+  },
+  {
+    id: 'back:basket-fish',
+    category: 'back',
+    value: 'basket-fish',
+    name: '八桂竹编鱼篓',
+    description: '手工竹编背篓，邕江钓客专属挂件',
+    priceCoins: 90,
+  },
+  {
+    id: 'back:pendant-xiuqiu',
+    category: 'back',
+    value: 'pendant-xiuqiu',
+    name: '壮锦绣球背饰',
+    description: '广西非遗靖西绣球吉祥挂饰',
+    priceCoins: 110,
+  },
+
+  // Limited Vehicle Paints (applied live to drivable vehicles in the 3D world)
+  {
+    id: 'vehicle-paint:default',
+    category: 'vehicle-paint',
+    value: 'default',
+    name: '原厂经典漆',
+    description: '保留每款车型的南宁街头原厂配色',
+    priceCoins: 0,
+    freeByDefault: true,
+    primaryColor: '#64748b',
+    accentColor: '#cbd5e1',
+  },
+  {
+    id: 'vehicle-paint:qinglv-jade',
+    category: 'vehicle-paint',
+    value: 'qinglv-jade',
+    name: '青绿山水金属漆',
+    description: '广旅限定翡翠青绿高光车漆，阳光下流光溢彩',
+    priceCoins: 80,
+    primaryColor: '#0d9488',
+    accentColor: '#5eead4',
+    metalness: 0.62,
+    roughness: 0.22,
+  },
+  {
+    id: 'vehicle-paint:zhuang-gold',
+    category: 'vehicle-paint',
+    value: 'zhuang-gold',
+    name: '壮乡鎏金竞速漆',
+    description: '八桂荣耀香槟鎏金车漆，小游戏高分车手首选',
+    priceCoins: 120,
+    primaryColor: '#d97706',
+    accentColor: '#fde047',
+    metalness: 0.75,
+    roughness: 0.18,
+  },
+  {
+    id: 'vehicle-paint:zhujin-sunset',
+    category: 'vehicle-paint',
+    value: 'zhujin-sunset',
+    name: '朱槿落日珠光漆',
+    description: '南宁市花朱槿红融合邕江晚霞的珠光渐变漆',
+    priceCoins: 140,
+    primaryColor: '#e11d48',
+    accentColor: '#fb923c',
+    metalness: 0.58,
+    roughness: 0.2,
+  },
+  {
+    id: 'vehicle-paint:baishawan-azure',
+    category: 'vehicle-paint',
+    value: 'baishawan-azure',
+    name: '白沙湾海天蓝漆',
+    description: '防城港国际康养度假区限定深海蔚蓝车漆',
+    priceCoins: 160,
+    primaryColor: '#0284c7',
+    accentColor: '#7dd3fc',
+    metalness: 0.66,
+    roughness: 0.19,
+  },
+
+  // Unlockable Postcard Photo Filters
+  {
+    id: 'photo-filter:ink-qinglv',
+    category: 'photo-filter',
+    value: 'ink-qinglv',
+    name: '水墨青绿画卷',
+    description: '青绿山水高对比映画滤镜，适合拍摄喀斯特峰林',
+    priceCoins: 60,
+    primaryColor: '#0f766e',
+    accentColor: '#99f6e4',
+  },
+  {
+    id: 'photo-filter:yongjiang-sunset-film',
+    category: 'photo-filter',
+    value: 'yongjiang-sunset-film',
+    name: '邕江晚霞映画',
+    description: '琥珀金橙日落胶片色调，邕江码头出片利器',
+    priceCoins: 80,
+    primaryColor: '#ea580c',
+    accentColor: '#fed7aa',
+  },
+  {
+    id: 'photo-filter:guilin-mist',
+    category: 'photo-filter',
+    value: 'guilin-mist',
+    name: '桂林烟雨胶片',
+    description: '柔雾清透淡雅青灰质感，自带江南八桂意境',
+    priceCoins: 100,
+    primaryColor: '#475569',
+    accentColor: '#bae6fd',
   },
 ];
 

@@ -1,10 +1,25 @@
 import React, { useCallback, useEffect, useRef } from 'react';
-import { GuanglvEngine } from '@guanglv/engine-core';
+import { GuanglvEngine, type FishingHookedTarget } from '@guanglv/engine-core';
 import {
-  PASSPORT_TOTAL_COUNT,
+  ALL_MINI_GAME_MANIFESTS,
+  BAGUI_FISH_CATALOG,
+  M5_SPDX_AUDIT_LIST,
+  getMiniGamePlugin,
+  miniGameSfx,
+  resolveMiniGameFromInteractable,
+  rollBaguiFishSpecies,
+  type MiniGameResult,
+  type MiniGameSlotId,
+} from '@guanglv/mini-games';
+import {
   QUICK_EMOTES,
+  VEHICLE_KINDS,
+  getLandmarkById,
+  getPassportTotalCount,
   type AvatarConfig,
   type QuickEmoteId,
+  type UnlockableFilterId,
+  type VehiclePaintId,
 } from '@guanglv/shared-protocol';
 import {
   HudOverlay,
@@ -27,6 +42,15 @@ declare global {
   interface Window {
     __guanglvEngine?: GuanglvEngine;
     __guanglvBridge?: HybridGuanglvBridge;
+    __guanglvM5?: {
+      manifests: typeof ALL_MINI_GAME_MANIFESTS;
+      fishCatalog: typeof BAGUI_FISH_CATALOG;
+      spdxAudit: typeof M5_SPDX_AUDIT_LIST;
+      launchMiniGame: (gameId: MiniGameSlotId) => void;
+      openHub: (tab?: 'games' | 'dex' | 'garage') => void;
+      closeAll: () => void;
+      getStoreSnapshot: () => ReturnType<typeof useHudStore.getState>;
+    };
   }
 }
 
@@ -68,6 +92,168 @@ export const App: React.FC = () => {
       }, 2800);
     }
   }, []);
+
+  const launchYongjiangFishing = useCallback(
+    (pierId = 'north', payload?: Record<string, unknown>) => {
+      const eng = engineRef.current;
+      if (!eng) return;
+      const currentWorldId = useHudStore.getState().currentWorld?.id ?? DEFAULT_WORLD_ID;
+      const landmarkId =
+        typeof payload?.landmarkId === 'string'
+          ? payload.landmarkId
+          : pierId === 'south'
+            ? 'yongjiang-pier-south'
+            : 'yongjiang-pier-north';
+      const landmark = getLandmarkById(landmarkId);
+      const targetWorldId = landmark?.worldId ?? 'world-hub-port';
+      if (currentWorldId !== targetWorldId) {
+        showToast('邕江木码头位于「广旅总部活力城」，正在为您开启返程隧道…');
+        eng.setModalOpen(false);
+        useHudStore.getState().setMiniGameHubOpen(false);
+        eng.travelTo(targetWorldId);
+        return;
+      }
+
+      const isSouth = pierId === 'south';
+      const payloadStand = Array.isArray(payload?.standPos)
+        ? (payload.standPos as [number, number, number])
+        : null;
+      const standPos: [number, number, number] =
+        payloadStand ?? (isSouth ? [-156.2, 0.14, 102] : [-156.2, 0.14, 34]);
+      const waterY = typeof payload?.waterY === 'number' ? payload.waterY : -0.58;
+      const castDirX = typeof payload?.castDirX === 'number' ? payload.castDirX : -1;
+      const castYaw = typeof payload?.castYaw === 'number' ? payload.castYaw : undefined;
+      const pierLabel = isSouth ? '邕江南木码头' : '邕江北木码头';
+
+      useHudStore.getState().setMiniGameHubOpen(false);
+      useHudStore.getState().setActiveMiniGame(null);
+      useHudStore.getState().setLastFishCatchBanner(null);
+
+      eng.startFishingSession({
+        pierId,
+        pierLabel,
+        standPos,
+        waterY,
+        castDirX,
+        castYaw,
+        rollTarget: (): FishingHookedTarget => {
+          const rolled = rollBaguiFishSpecies(0.15);
+          return {
+            speciesId: rolled.species.id,
+            speciesName: rolled.species.name,
+            rarity: rolled.species.rarity,
+            rarityLabel: rolled.species.rarityLabel,
+            weightKg: rolled.weightKg,
+            lengthCm: rolled.lengthCm,
+            rewardCoins: rolled.species.rewardCoins,
+            difficulty: rolled.species.difficulty,
+            aiBehavior: rolled.species.aiBehavior,
+            bodyColor: rolled.species.bodyColor,
+            finColor: rolled.species.finColor,
+            badgeColor: rolled.species.badgeColor,
+            icon: rolled.species.icon,
+            description: rolled.species.description,
+            bonusVoucherTemplateId: rolled.species.bonusVoucherTemplateId,
+          };
+        },
+        onEvent: (ev) => {
+          if (ev.type === 'cast') miniGameSfx.playCast();
+          else if (ev.type === 'splash') miniGameSfx.playSplash(false);
+          else if (ev.type === 'nibble') miniGameSfx.playTone(540, 0.06, 'sine', 0.07, 460);
+          else if (ev.type === 'bite') miniGameSfx.playBiteAlert();
+          else if (ev.type === 'reel-tick') miniGameSfx.playReelTick();
+          else if (ev.type === 'escaped') {
+            miniGameSfx.playFail();
+            showToast('鱼儿挣脱回邕江了，调整节奏再抛一竿吧！');
+          } else if (ev.type === 'caught' && ev.target) {
+            miniGameSfx.playWin();
+            const target = ev.target;
+            const bridge = bridgeRef.current;
+            const worldId = useHudStore.getState().currentWorld?.id ?? DEFAULT_WORLD_ID;
+            if (bridge) {
+              void bridge
+                .recordFishCatch({
+                  speciesId: target.speciesId,
+                  speciesName: target.speciesName,
+                  rarity: target.rarity,
+                  weightKg: target.weightKg,
+                  lengthCm: target.lengthCm,
+                  rewardCoins: target.rewardCoins,
+                  worldId,
+                  pierId,
+                  bonusVoucherTemplateId: target.bonusVoucherTemplateId,
+                })
+                .then((res) => {
+                  useHudStore.getState().setEconomy(res.economy);
+                  useHudStore.getState().setLastFishCatchBanner({
+                    speciesId: target.speciesId,
+                    speciesName: target.speciesName,
+                    rarity: target.rarity,
+                    rarityLabel: target.rarityLabel,
+                    icon: target.icon,
+                    weightKg: target.weightKg,
+                    lengthCm: target.lengthCm,
+                    deltaCoins: res.deltaCoins,
+                    isNewSpecies: res.isNewSpecies,
+                    isNewRecord: res.isNewRecord,
+                    description: target.description,
+                    bonusVoucherCode: res.bonusVoucher?.code,
+                  });
+                  flashCoinPopup(res.deltaCoins, `邕江钓获·${target.speciesName}`);
+                  showToast(res.message);
+                });
+            }
+          }
+        },
+        onSnapshot: (snap) => {
+          useHudStore.getState().setFishingState({
+            active: snap.active,
+            pierId: snap.pierId,
+            pierLabel: snap.pierLabel,
+            phase: snap.phase,
+            chargePower: snap.chargePower,
+            castDistanceM: snap.castDistanceM,
+            biteTimeLeft: snap.biteTimeLeft,
+            fishPos: snap.fishPos,
+            barPos: snap.barPos,
+            barSize: snap.barSize,
+            captureProgress: snap.captureProgress,
+            isBarOverlapping: snap.isBarOverlapping,
+            hooked: snap.hooked
+              ? {
+                  speciesId: snap.hooked.speciesId,
+                  speciesName: snap.hooked.speciesName,
+                  rarity: snap.hooked.rarity,
+                  rarityLabel: snap.hooked.rarityLabel,
+                  icon: snap.hooked.icon,
+                }
+              : null,
+            statusHint: snap.statusHint,
+            sessionCatches: snap.sessionCatches,
+          });
+        },
+      });
+    },
+    [flashCoinPopup, showToast]
+  );
+
+  const launchMiniGame = useCallback(
+    (gameId: MiniGameSlotId, interactableId?: string, payload?: Record<string, unknown>) => {
+      const plugin = getMiniGamePlugin(gameId);
+      if (!plugin) return;
+      const eng = engineRef.current;
+      if (plugin.manifest.hostMode === 'world-3d') {
+        const pierId = typeof payload?.pierId === 'string' ? payload.pierId : 'north';
+        launchYongjiangFishing(pierId, payload);
+        return;
+      }
+      eng?.audio.playUiConfirm();
+      eng?.setModalOpen(true);
+      useHudStore.getState().setMiniGameHubOpen(false);
+      useHudStore.getState().setActiveMiniGame({ gameId, interactableId, payload });
+    },
+    [launchYongjiangFishing]
+  );
 
   useEffect(() => {
     const container = canvasContainerRef.current;
@@ -146,6 +332,15 @@ export const App: React.FC = () => {
             return;
           }
 
+          // M5 Mini-Game & 3D Yongjiang Fishing Landmark Binding
+          if (interactable.kind === 'activity') {
+            const matchedPlugin = resolveMiniGameFromInteractable(interactable);
+            if (matchedPlugin) {
+              launchMiniGame(matchedPlugin.manifest.id, interactable.id, interactable.payload);
+              return;
+            }
+          }
+
           // Generic unified reward/landmark/activity handler across ALL worlds!
           const curWorldId = useHudStore.getState().currentWorld?.id ?? DEFAULT_WORLD_ID;
           const rewardKey = interactable.rewardKey ?? `interactable:${interactable.id}`;
@@ -164,19 +359,20 @@ export const App: React.FC = () => {
             .then((res) => {
               useHudStore.getState().setEconomy(res.economy);
               const total = res.economy.stamps.length;
+              const catalogTotal = Math.max(getPassportTotalCount(), total);
               if (res.granted) {
                 engine.audio.playStampCeremony();
                 flashCoinPopup(res.deltaCoins, interactable.sublabel ?? interactable.label);
                 showToast(
                   stampId
-                    ? `已点亮「${interactable.sublabel ?? interactable.label}」（${total}/${PASSPORT_TOTAL_COUNT}）· 广旅币 +${res.deltaCoins}！`
+                    ? `已点亮「${interactable.sublabel ?? interactable.label}」（${total}/${catalogTotal}）· 广旅币 +${res.deltaCoins}！`
                     : `${res.message}！`
                 );
               } else {
                 engine.audio.playUiConfirm();
                 showToast(
                   stampId
-                    ? `「${interactable.sublabel ?? interactable.label}」已打卡（当前护照 ${total}/${PASSPORT_TOTAL_COUNT}）`
+                    ? `「${interactable.sublabel ?? interactable.label}」已打卡（当前护照 ${total}/${catalogTotal}）`
                     : res.message
                 );
               }
@@ -187,6 +383,23 @@ export const App: React.FC = () => {
 
     engineRef.current = engine;
     window.__guanglvEngine = engine;
+    window.__guanglvM5 = {
+      manifests: ALL_MINI_GAME_MANIFESTS,
+      fishCatalog: BAGUI_FISH_CATALOG,
+      spdxAudit: M5_SPDX_AUDIT_LIST,
+      launchMiniGame: (gameId) => launchMiniGame(gameId),
+      openHub: (tab = 'games') => {
+        engine.setModalOpen(true);
+        useHudStore.getState().setMiniGameHubOpen(true, tab);
+      },
+      closeAll: () => {
+        useHudStore.getState().setActiveMiniGame(null);
+        useHudStore.getState().setMiniGameHubOpen(false);
+        engine.exitFishingSession();
+        engine.setModalOpen(false);
+      },
+      getStoreSnapshot: () => useHudStore.getState(),
+    };
 
     let cancelled = false;
     const initialWorldId = resolveInitialWorldId();
@@ -234,11 +447,12 @@ export const App: React.FC = () => {
       if (window.__guanglvBridge === bridge) {
         delete window.__guanglvBridge;
       }
+      delete window.__guanglvM5;
       engineRef.current = null;
       bridgeRef.current = null;
       mpRef.current = null;
     };
-  }, [flashCoinPopup, showToast]);
+  }, [flashCoinPopup, launchMiniGame, showToast]);
 
   // Sync PhotoMode entry/exit with engine Free-Fly PhotoCameraController & actor freeze
   const photoMode = useHudStore((s) => s.photoMode);
@@ -287,6 +501,9 @@ export const App: React.FC = () => {
           state.onboardingOpen ||
           state.wardrobeOpen ||
           state.walletOpen ||
+          state.activeMiniGame ||
+          state.miniGameHubOpen ||
+          state.fishing.active ||
           state.transition.active
         ) {
           return;
@@ -301,7 +518,13 @@ export const App: React.FC = () => {
       }
       if (e.code === 'Escape') {
         const state = useHudStore.getState();
-        if (state.exhibitionOpen) {
+        if (state.activeMiniGame) {
+          state.setActiveMiniGame(null);
+          engineRef.current?.setModalOpen(false);
+        } else if (state.miniGameHubOpen) {
+          state.setMiniGameHubOpen(false);
+          engineRef.current?.setModalOpen(false);
+        } else if (state.exhibitionOpen) {
           state.setExhibitionOpen(false);
           engineRef.current?.setModalOpen(false);
         } else if (state.walletOpen) {
@@ -349,6 +572,7 @@ export const App: React.FC = () => {
     if (!eng) return;
     eng.audio.unlock();
     const muted = eng.audio.toggleMute();
+    miniGameSfx.setMuted(muted);
     useHudStore.getState().setAudioMuted(muted);
     showToast(muted ? '已静音全部声音' : '已开启环境、驾驶音效与 BGM');
   }, [showToast]);
@@ -377,7 +601,16 @@ export const App: React.FC = () => {
 
   const handleTogglePhotoMode = useCallback(() => {
     const state = useHudStore.getState();
-    if (state.exhibitionOpen || state.onboardingOpen || state.wardrobeOpen || state.walletOpen || state.transition.active) {
+    if (
+      state.exhibitionOpen ||
+      state.onboardingOpen ||
+      state.wardrobeOpen ||
+      state.walletOpen ||
+      state.miniGameHubOpen ||
+      state.activeMiniGame ||
+      state.fishing.active ||
+      state.transition.active
+    ) {
       return;
     }
     const nextPhoto = !state.photoMode;
@@ -385,6 +618,10 @@ export const App: React.FC = () => {
     else engineRef.current?.exitPhotoMode();
     engineRef.current?.audio.playUiConfirm();
     state.setPhotoMode(nextPhoto);
+  }, []);
+
+  const handleToggleSeat = useCallback(() => {
+    engineRef.current?.toggleSeatAction();
   }, []);
 
   const handleChangePhotoPose = useCallback((pose: PhotoPoseId) => {
@@ -407,6 +644,16 @@ export const App: React.FC = () => {
     },
     [showToast]
   );
+
+  const handleToggleTiltShift = useCallback(() => {
+    const eng = engineRef.current;
+    if (!eng) return;
+    const next = !useHudStore.getState().tiltShiftEnabled;
+    eng.audio.playUiConfirm();
+    eng.setTiltShiftEnabled(next);
+    useHudStore.getState().setTiltShiftEnabled(next);
+    showToast(next ? '已开启微缩移轴景深（沙盘效果）' : '已关闭移轴景深');
+  }, [showToast]);
 
   const handleCloseExhibition = useCallback(() => {
     useHudStore.getState().setExhibitionOpen(false);
@@ -535,6 +782,120 @@ export const App: React.FC = () => {
     [showToast]
   );
 
+  const handleOpenMiniGameHub = useCallback((tab: 'games' | 'dex' | 'garage' = 'games') => {
+    engineRef.current?.audio.playUiConfirm();
+    engineRef.current?.setModalOpen(true);
+    useHudStore.getState().setMiniGameHubOpen(true, tab);
+  }, []);
+
+  const handleCloseMiniGameHub = useCallback(() => {
+    useHudStore.getState().setMiniGameHubOpen(false);
+    engineRef.current?.setModalOpen(false);
+  }, []);
+
+  const handleCloseMiniGame = useCallback(() => {
+    useHudStore.getState().setActiveMiniGame(null);
+    engineRef.current?.setModalOpen(false);
+  }, []);
+
+  const handleCompleteMiniGame = useCallback(
+    async (result: MiniGameResult) => {
+      const bridge = bridgeRef.current;
+      if (!bridge) return;
+      const plugin = getMiniGamePlugin(result.gameId);
+      const worldId = useHudStore.getState().currentWorld?.id ?? DEFAULT_WORLD_ID;
+      const res = await bridge.recordMiniGameScore({
+        gameId: result.gameId,
+        gameTitle: plugin?.manifest.title ?? result.gameId,
+        score: result.score,
+        worldId,
+        rewardCoins: result.rewardCoins,
+        achievementIds: result.achievementIds,
+      });
+      useHudStore.getState().setEconomy(res.economy);
+      if (res.deltaCoins > 0) {
+        engineRef.current?.audio.playStampCeremony();
+        flashCoinPopup(res.deltaCoins, plugin?.manifest.title ?? '广旅小游戏');
+      }
+      showToast(res.message);
+      return { deltaCoins: res.deltaCoins, message: res.message };
+    },
+    [flashCoinPopup, showToast]
+  );
+
+  const handleTeleportToLandmark = useCallback(
+    (coords: [number, number, number], yaw: number, label: string, targetWorldId?: string) => {
+      const currentWorldId = useHudStore.getState().currentWorld?.id ?? DEFAULT_WORLD_ID;
+      engineRef.current?.setModalOpen(false);
+      if (targetWorldId && targetWorldId !== currentWorldId) {
+        showToast(`「${label}」位于另一片世界，正在为您开启高速隧道前往…`);
+        engineRef.current?.travelTo(targetWorldId);
+        return;
+      }
+      engineRef.current?.teleportOnFoot(coords, yaw);
+      engineRef.current?.audio.playUiConfirm();
+      showToast(`已传送至「${label}」，走近按 [F] 即可开玩！`);
+    },
+    [showToast]
+  );
+
+  const handleSelectVehiclePaint = useCallback(
+    async (paintId: VehiclePaintId) => {
+      const bridge = bridgeRef.current;
+      const curProfile = useHudStore.getState().profile;
+      const nextAvatar: AvatarConfig = { ...curProfile.avatar, vehiclePaint: paintId };
+      engineRef.current?.setVehiclePaint(paintId);
+      if (bridge) {
+        const updated = await bridge.updateProfile({ avatar: nextAvatar });
+        useHudStore.getState().setProfile(updated);
+        mpRef.current?.syncProfile(updated.nickname, updated.avatar);
+      }
+      engineRef.current?.audio.playStampCeremony();
+      showToast(
+        paintId === 'default'
+          ? '已恢复全城载具原厂经典漆！'
+          : `限定载具涂装已实装到全城 ${VEHICLE_KINDS.length} 款车，快去驾驶广场看看吧！`
+      );
+    },
+    [showToast]
+  );
+
+  const handleEquipPhotoFilter = useCallback(
+    (filterId: UnlockableFilterId) => {
+      useHudStore.getState().setPhotoFilter(filterId);
+      engineRef.current?.audio.playUiConfirm();
+      showToast('已切换限定明信片滤镜，按 P 进入拍照模式即可出片！');
+    },
+    [showToast]
+  );
+
+  const handleFishingStartCharge = useCallback(() => {
+    engineRef.current?.fishing.startCharge();
+  }, []);
+
+  const handleFishingReleaseCast = useCallback(() => {
+    engineRef.current?.fishing.releaseCast();
+  }, []);
+
+  const handleFishingStrike = useCallback(() => {
+    engineRef.current?.fishing.strikeOrInteract();
+  }, []);
+
+  const handleFishingSetReelHeld = useCallback((held: boolean) => {
+    engineRef.current?.fishing.setReelHeld(held);
+  }, []);
+
+  const handleFishingContinue = useCallback(() => {
+    useHudStore.getState().setLastFishCatchBanner(null);
+    engineRef.current?.fishing.resetToReady();
+  }, []);
+
+  const handleFishingExit = useCallback(() => {
+    useHudStore.getState().setLastFishCatchBanner(null);
+    engineRef.current?.exitFishingSession();
+    showToast('已收竿返回邕江木码头');
+  }, [showToast]);
+
   const handleTriggerEmote = useCallback((emoteId: QuickEmoteId) => {
     const def = QUICK_EMOTES.find((e) => e.id === emoteId);
     if (!def) return;
@@ -605,6 +966,7 @@ export const App: React.FC = () => {
         onStickChange={handleStickChange}
         onActionChange={handleActionChange}
         onToggleInteract={handleToggleInteract}
+        onToggleSeat={handleToggleSeat}
         onResetVehicle={handleResetVehicle}
         onToggleMute={handleToggleMute}
         onToggleBgmMute={handleToggleBgmMute}
@@ -614,6 +976,7 @@ export const App: React.FC = () => {
         onChangePhotoPose={handleChangePhotoPose}
         onChangePhotoFov={handleChangePhotoFov}
         onChangeTimeOfDay={handleChangeTimeOfDay}
+        onToggleTiltShift={handleToggleTiltShift}
         onCloseExhibition={handleCloseExhibition}
         onStampEarned={handleStampEarned}
         onOpenWardrobe={handleOpenWardrobe}
@@ -626,6 +989,20 @@ export const App: React.FC = () => {
         onCloseWallet={handleCloseWallet}
         onRedeemVoucher={handleRedeemVoucher}
         onTriggerEmote={handleTriggerEmote}
+        onOpenMiniGameHub={handleOpenMiniGameHub}
+        onCloseMiniGameHub={handleCloseMiniGameHub}
+        onLaunchMiniGame={launchMiniGame}
+        onCompleteMiniGame={handleCompleteMiniGame}
+        onCloseMiniGame={handleCloseMiniGame}
+        onTeleportToLandmark={handleTeleportToLandmark}
+        onSelectVehiclePaint={handleSelectVehiclePaint}
+        onEquipPhotoFilter={handleEquipPhotoFilter}
+        onFishingStartCharge={handleFishingStartCharge}
+        onFishingReleaseCast={handleFishingReleaseCast}
+        onFishingStrike={handleFishingStrike}
+        onFishingSetReelHeld={handleFishingSetReelHeld}
+        onFishingContinue={handleFishingContinue}
+        onFishingExit={handleFishingExit}
       />
     </div>
   );

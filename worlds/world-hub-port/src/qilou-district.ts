@@ -5,6 +5,7 @@ import {
   type SpatialRegistry,
   type StyleUnifier,
 } from '@guanglv/engine-core';
+import type { CitySeatController } from './seat-system';
 
 export interface QilouSignSpec {
   x: number;
@@ -44,6 +45,7 @@ export function buildEastQilouDistrict(
   physics: PhysicsWorld,
   styleUnifier: StyleUnifier,
   spatial: SpatialRegistry,
+  seats: CitySeatController,
   addFramedSign: (
     x: number,
     y: number,
@@ -119,24 +121,27 @@ export function buildEastQilouDistrict(
     const zMid = (blk.zStart + blk.zEnd) * 0.5;
 
     for (const side of [-1, 1] as const) {
-      // Strict cross-section X coordinates:
+      // Strict cross-section X coordinates (zero protruding overhang past column line!):
       // Road edge: 148 (W) / 164 (E)
       // Furnishing band: 146.4 (W) / 165.6 (E)
       // Clear 2.8m sidewalk: [143.0..145.8] (W) / [166.2..169.0] (E)
-      // Qilou front column line: 142.2 (W) / 169.8 (E)
+      // Qilou front column line: 142.2 (W) / 169.8 (E) (col outer edge = 142.52 W / 169.48 E)
       // Covered arcade interior: [138.0..142.2] (W) / [169.8..174.0] (E) -> 4.2m deep!
       // Solid ground shopfront wall: 137.8 (W) / 174.2 (E)
-      // Upper 2F+3F overhanging Qilou building mass: [129.6..142.6] (W) / [169.4..182.4] (E) -> 13m deep!
+      // Upper 2F+3F Qilou building mass aligned FLUSH with front columns & rear wall:
+      //   [129.6..142.52] (W) / [169.48..182.4] (E) -> 12.92m deep!
       const colX = side === -1 ? 142.2 : 169.8;
       const shopWallX = side === -1 ? 137.8 : 174.2;
-      const upperCenterX = side === -1 ? 136.1 : 175.9;
-      const upperDepth = 13.0;
-      const rearBackDepth = 8.2;
-      const rearGroundCenterX = side === -1 ? 133.7 : 178.3;
+      const rearOuterX = side === -1 ? 129.6 : 182.4;
+      const frontOuterX = side === -1 ? 142.52 : 169.48;
+      const upperDepth = Math.abs(frontOuterX - rearOuterX);
+      const upperCenterX = (frontOuterX + rearOuterX) * 0.5;
+      const rearBackDepth = Math.abs(shopWallX - rearOuterX);
+      const rearGroundCenterX = (shopWallX + rearOuterX) * 0.5;
       const faceYaw = side === -1 ? Math.PI / 2 : -Math.PI / 2;
 
-      // 1. Solid Ground-Floor Shopfront Building Core (behind arcade, y = 0.22..4.4m) + Collider!
-      urbanBatcher.addBox(rearBackDepth, 4.3, segLen, qilouCreamMat, [rearGroundCenterX, 2.35, zMid], {
+      // 1. Solid Ground-Floor Shopfront Building Core (strictly y = 0.20..4.38, zero coplanar seam with 2F at y=4.40!)
+      urbanBatcher.addBox(rearBackDepth, 4.18, segLen, qilouCreamMat, [rearGroundCenterX, 2.29, zMid], {
         castShadow: true,
       });
       physics.addStaticBox(
@@ -151,50 +156,56 @@ export function buildEastQilouDistrict(
         { hasCollider: true, hardBlocker: true }
       );
 
-      // 2. Integrated 2F & 3F Overhanging Qilou Mass resting DIRECTLY atop the columns (y = 4.4..11.8m)!
-      //    Alternating warm cream & ochre bay facades give rich authentic Lingnan streetscape rhythm!
+      // 2. Integrated 2F & 3F Overhanging Qilou Mass resting FLUSH atop the columns (y = 4.4..11.8m)!
       for (let i = 0; i < blk.bayCount; i++) {
         const bayZ0 = blk.zStart + i * baySize;
         const bayZMid = bayZ0 + baySize * 0.5;
         const bayHeight = i % 3 === 0 ? 7.8 : i % 3 === 1 ? 6.6 : 7.2;
         const plasterMat = i % 2 === 0 ? qilouCreamMat : qilouOchreMat;
 
-        // Upper overhanging Qilou story directly spanning from rear wall out over the front columns
+        // Upper overhanging Qilou story aligned cleanly to front column outer face & rear wall
         urbanBatcher.addBox(
           upperDepth,
           bayHeight,
-          baySize - 0.14,
+          baySize - 0.08,
           plasterMat,
           [upperCenterX, 4.4 + bayHeight * 0.5, bayZMid],
           { castShadow: true }
         );
 
-        // Sculpted Lingnan Qinglv pitched roof parapet + timber frieze cornice
+        // Sculpted Lingnan Qinglv pitched roof parapet (flush along Z at block ends — zero side protrusion!)
         const topY = 4.4 + bayHeight;
         urbanBatcher.addBox(
-          upperDepth + 0.6,
-          0.42,
-          baySize,
+          upperDepth + 0.36,
+          0.38,
+          baySize - 0.04,
           qilouRoofTileMat,
-          [upperCenterX, topY + 0.2, bayZMid],
+          [upperCenterX, topY + 0.18, bayZMid],
           { castShadow: true }
         );
         // Ornamental Lingnan stepped gable crest facing the street
-        const crestX = colX + (side === -1 ? -0.15 : 0.15);
-        urbanBatcher.addBox(0.45, 0.95, 3.6, plasterMat, [crestX, topY + 0.72, bayZMid]);
-        urbanBatcher.addBox(0.58, 0.2, 4.0, qilouRoofTileMat, [crestX, topY + 1.25, bayZMid]);
+        const crestX = colX + (side === -1 ? -0.05 : 0.05);
+        urbanBatcher.addBox(0.42, 0.9, 3.6, plasterMat, [crestX, topY + 0.7, bayZMid]);
+        urbanBatcher.addBox(0.54, 0.2, 4.0, qilouRoofTileMat, [crestX, topY + 1.2, bayZMid]);
 
-        // Framed 2F & 3F windows facing the avenue (zero Z-fighting, cleanly inset/protruding 0.08m)
-        const winX = colX + (side === -1 ? 0.42 : -0.42);
+        // Framed 2F & 3F windows facing the avenue
+        const winX = frontOuterX + (side === -1 ? 0.08 : -0.08);
         for (const wzOff of [-2.0, 2.0]) {
-          // 2F window
           urbanBatcher.addBox(0.16, 1.85, 1.45, qilouTimberMat, [winX, 6.4, bayZMid + wzOff]);
           urbanBatcher.addBox(0.22, 1.5, 1.15, qilouWindowMat, [winX, 6.4, bayZMid + wzOff]);
-          // 3F window
           if (bayHeight >= 7.0) {
             urbanBatcher.addBox(0.16, 1.55, 1.4, qilouTimberMat, [winX, 9.2, bayZMid + wzOff]);
             urbanBatcher.addBox(0.22, 1.22, 1.1, qilouWindowMat, [winX, 9.2, bayZMid + wzOff]);
           }
+        }
+
+        // Articulated REAR facade windows (facing backstreets/Minzu approaches — ZERO blank rear wall!)
+        const backWinX = rearOuterX + (side === -1 ? -0.08 : 0.08);
+        urbanBatcher.addBox(0.16, 1.65, 1.5, qilouTimberMat, [backWinX, 6.4, bayZMid]);
+        urbanBatcher.addBox(0.22, 1.32, 1.2, qilouWindowMat, [backWinX, 6.4, bayZMid]);
+        if (bayHeight >= 7.0) {
+          urbanBatcher.addBox(0.16, 1.45, 1.4, qilouTimberMat, [backWinX, 9.2, bayZMid]);
+          urbanBatcher.addBox(0.22, 1.14, 1.1, qilouWindowMat, [backWinX, 9.2, bayZMid]);
         }
 
         // Ground-floor warm shopfront window & dark timber doorframe recessed cleanly onto shopWallX
@@ -207,16 +218,55 @@ export function buildEastQilouDistrict(
         lanternPositions.push([colX + (side === -1 ? 0.45 : -0.45), 3.72, bayZMid]);
       }
 
-      // Continuous timber arcade fascia beam + ceiling soffit
-      urbanBatcher.addBox(0.55, 0.52, segLen, qilouTimberMat, [colX, 4.3, zMid], {
+      // 2B. Clean End-Wall Corner Articulation (North & South block ends facing Minzu Blvd & Ring Roads!)
+      //     Adds timber cornice fascia spanning end beam + 1F/2F/3F framed end-wall windows + corner pilaster
+      //     so end gables look like finished Lingnan corner architecture instead of blank protruding boxes!
+      for (const endIdx of [0, 1] as const) {
+        const endZ = endIdx === 0 ? blk.zStart : blk.zEnd;
+        const endOutDir = endIdx === 0 ? -1 : 1;
+        const endFaceZ = endZ + endOutDir * 0.06;
+        const endBayHeight = endIdx === 0 ? 7.8 : (blk.bayCount - 1) % 3 === 0 ? 7.8 : (blk.bayCount - 1) % 3 === 1 ? 6.6 : 7.2;
+
+        // End-wall horizontal timber cornice beam proudly projecting 0.08m outward at y ∈ [3.96..4.38] (ZERO Z-fighting!)
+        urbanBatcher.addBox(
+          upperDepth + 0.16,
+          0.42,
+          0.22,
+          qilouTimberMat,
+          [upperCenterX, 4.17, endZ + endOutDir * 0.08]
+        );
+        // Rear ground-floor decorative window on the solid end-wall section (x ∈ [rearOuterX..shopWallX])
+        urbanBatcher.addBox(2.4, 2.1, 0.16, qilouTimberMat, [rearGroundCenterX, 1.95, endFaceZ]);
+        urbanBatcher.addBox(2.05, 1.75, 0.22, qilouWindowMat, [rearGroundCenterX, 1.95, endFaceZ]);
+
+        // Framed 2F & 3F windows across the full end gable wall (balanced 3-window Lingnan rhythm!)
+        for (const t of [-0.32, 0.0, 0.32]) {
+          const wx = upperCenterX + t * upperDepth;
+          urbanBatcher.addBox(1.5, 1.85, 0.16, qilouTimberMat, [wx, 6.4, endFaceZ]);
+          urbanBatcher.addBox(1.18, 1.5, 0.22, qilouWindowMat, [wx, 6.4, endFaceZ]);
+          if (endBayHeight >= 7.0) {
+            urbanBatcher.addBox(1.42, 1.5, 0.16, qilouTimberMat, [wx, 9.2, endFaceZ]);
+            urbanBatcher.addBox(1.12, 1.18, 0.22, qilouWindowMat, [wx, 9.2, endFaceZ]);
+          }
+        }
+        // Decorative Lingnan gable parapet accent on end facade
+        const endTopY = 4.4 + endBayHeight;
+        urbanBatcher.addBox(4.4, 0.85, 0.36, qilouCreamMat, [upperCenterX, endTopY + 0.68, endZ]);
+        urbanBatcher.addBox(4.8, 0.2, 0.48, qilouRoofTileMat, [upperCenterX, endTopY + 1.18, endZ]);
+      }
+
+      // Continuous timber arcade fascia beam (projects 0.04m proudly past columns, strictly y ∈ [3.96..4.38] below 2F!)
+      // Ceiling soffit recessed cleanly INSIDE the arcade between shopWallX and column inner face (ZERO coplanar overlap!)
+      urbanBatcher.addBox(0.72, 0.42, segLen, qilouTimberMat, [colX, 4.17, zMid], {
         castShadow: true,
       });
+      const soffitInnerFrontX = colX + (side === -1 ? -0.34 : 0.34);
       urbanBatcher.addBox(
-        Math.abs(colX - shopWallX) + 0.6,
-        0.24,
-        segLen,
+        Math.abs(soffitInnerFrontX - shopWallX),
+        0.22,
+        segLen - 0.1,
         qilouRoofTileMat,
-        [(colX + shopWallX) * 0.5, 4.55, zMid]
+        [(soffitInnerFrontX + shopWallX) * 0.5, 4.27, zMid]
       );
       spatial.registerBox(
         `qilou-canopy-${blk.id}-${side}`,
@@ -226,10 +276,11 @@ export function buildEastQilouDistrict(
         { hasCollider: false, hardBlocker: false }
       );
 
-      // 3. Qilou Structural Columns at EXACT bay boundaries (zStart + k*8) — ALL with Rapier colliders!
+      // 3. Qilou Structural Columns stopping cleanly at y = 3.96 (underside of fascia beam — ZERO top Z-fighting!)
       for (let k = 0; k <= blk.bayCount; k++) {
-        const pz = blk.zStart + k * baySize;
-        urbanBatcher.addBox(0.64, 4.2, 0.64, qilouCreamMat, [colX, 2.32, pz], {
+        const rawPz = blk.zStart + k * baySize;
+        const pz = k === 0 ? rawPz + 0.32 : k === blk.bayCount ? rawPz - 0.32 : rawPz;
+        urbanBatcher.addBox(0.64, 3.74, 0.64, qilouCreamMat, [colX, 2.09, pz], {
           castShadow: true,
         });
         urbanBatcher.addBox(0.84, 0.42, 0.84, qilouTimberMat, [colX, 0.42, pz]);
@@ -248,7 +299,8 @@ export function buildEastQilouDistrict(
       const furnX = side === -1 ? 146.4 : 165.6;
       if (blk.id === 'north') {
         // Carefully curated rhythm across the 20 bays of the flagship Golden Route block!
-        const lampBays = [1, 6, 11, 16];
+        // Keep lamp bays clear of hero 3D plaque & vertical blade sign bays (z = -32, -8, 0, +8, +16, +24)!
+        const lampBays = [1, 6, 11, 19];
         const benchBays = [3, 8, 13, 18];
         const lightboxBays = side === -1 ? [4, 12, 17] : [9, 17];
         for (const bIdx of lampBays) {
@@ -278,6 +330,7 @@ export function buildEastQilouDistrict(
     const lanternGeo = new THREE.SphereGeometry(0.26, 8, 6);
     lanternGeo.scale(1.0, 1.25, 1.0);
     const lanternInst = new THREE.InstancedMesh(lanternGeo, lanternMat, lanternPositions.length);
+    lanternInst.userData.visualRole = 'legacy-lantern-replace';
     const lDummy = new THREE.Object3D();
     lanternPositions.forEach(([lx, ly, lz], idx) => {
       lDummy.position.set(lx, ly, lz);
@@ -324,18 +377,46 @@ export function buildEastQilouDistrict(
         ]);
       }
     }
-    for (const ox of [-0.7, 0.7]) {
-      urbanBatcher.addCylinder(0.22, 0.22, 0.42, 8, qilouCreamMat, [
-        sx + ox * cos + 0.95 * sin,
-        0.42,
-        bayMidZ - ox * sin + 0.95 * cos,
-      ]);
+    // 2 ergonomic round wooden stools spaced 1.38m from counter center (0.78m clear legroom!) — ALL SITTABLE!
+    const stallSeatName =
+      id === 'laoyoufen' ? '老友粉摊圆凳' : id === 'suanye' ? '酸嘢摊圆凳' : '六堡茶摊圆凳';
+    for (const [sIdx, ox] of [-0.78, 0.78].entries()) {
+      const stX = sx + ox * cos + 1.38 * sin;
+      const stZ = bayMidZ - ox * sin + 1.38 * cos;
+      urbanBatcher.addCylinder(0.28, 0.25, 0.52, 10, qilouCreamMat, [stX, 0.48, stZ]);
+      const facingYaw = side === -1 ? Math.PI / 2 : -Math.PI / 2;
+      seats.registerSeat({
+        id: `qilou-stall-stool-${id}-${sIdx}`,
+        label: stallSeatName,
+        x: stX,
+        z: stZ,
+        seatTopY: 0.74,
+        facingYaw,
+        exitOffsetM: -0.8,
+        hasBackrest: false,
+      });
     }
 
-    // Stall sign mounted flush on the awning + single flagship shopfront fascia sign centered on the 1F/2F frieze beam!
+    // Lively tabletop props per specialty stall (batched -> 0 extra Draw Calls!)
+    if (id === 'laoyoufen') {
+      // Steaming wok/soup cauldron + stacked ceramic noodle bowls
+      urbanBatcher.addCylinder(0.38, 0.32, 0.26, 10, mats.darkMetalMat, [sx + 0.18, 1.3, bayMidZ - 0.3]);
+      urbanBatcher.addCylinder(0.14, 0.1, 0.14, 8, qilouCreamMat, [sx + 0.15, 1.24, bayMidZ + 0.55]);
+      urbanBatcher.addCylinder(0.14, 0.1, 0.14, 8, qilouCreamMat, [sx + 0.15, 1.24, bayMidZ + 0.92]);
+    } else if (id === 'suanye') {
+      // Colorful Guangxi pickled fruit trays (green mango, papaya, red plum)
+      urbanBatcher.addBox(0.45, 0.16, 0.55, stallGreenMat, [sx - 0.12, 1.26, bayMidZ - 0.75]);
+      urbanBatcher.addBox(0.45, 0.16, 0.55, stallRedMat, [sx - 0.12, 1.26, bayMidZ]);
+      urbanBatcher.addBox(0.45, 0.16, 0.55, qilouOchreMat, [sx - 0.12, 1.26, bayMidZ + 0.75]);
+    } else if (id === 'liubao-tea') {
+      // Liubao tea tray + clay teapot + ceramic tea canisters
+      urbanBatcher.addBox(0.55, 0.08, 0.95, qilouTimberMat, [sx + 0.15, 1.22, bayMidZ]);
+      urbanBatcher.addCylinder(0.16, 0.18, 0.22, 8, stallRedMat, [sx + 0.15, 1.36, bayMidZ - 0.2]);
+      urbanBatcher.addCylinder(0.12, 0.12, 0.28, 8, mats.tealMat, [sx + 0.15, 1.38, bayMidZ + 0.45]);
+    }
+
+    // Stall sign mounted flush on the awning (upper 2F carved 3D timber plaque is mounted cleanly by signage-3d with 0 Z-fighting!)
     addFramedSign(sx + sin * 0.42, 3.12, bayMidZ + cos * 0.42, 2.7, 0.72, yaw, title, sub, bgHex, false);
-    const fasciaX = side === -1 ? 142.75 : 169.25;
-    addFramedSign(fasciaX, 4.92, bayMidZ, 4.4, 1.05, yaw, title, sub, bgHex, false);
 
     // Exact Rapier counter collider + SpatialRegistry entry
     physics.addStaticBox([sx, 1.1, bayMidZ], [0.68, 1.1, 1.55]);

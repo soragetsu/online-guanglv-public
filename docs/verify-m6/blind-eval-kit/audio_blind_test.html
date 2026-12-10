@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<title>《网上广旅》v0.6 五车型盲听辨识评测包</title>
+<style>
+  body { font-family:"Microsoft YaHei",sans-serif; background:#0b1f24; color:#eef7f5; padding:24px; max-width:860px; margin:auto; }
+  .row { background:#112c33; border:1px solid rgba(94,234,212,.2); border-radius:14px; padding:14px; margin-bottom:12px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+  select { padding:8px 12px; border-radius:10px; font-size:14px; font-weight:700; }
+  button { background:#14b8a6; color:#042f2e; border:0; border-radius:999px; padding:10px 24px; font-weight:900; font-size:15px; cursor:pointer; }
+  pre { background:#061215; padding:12px; border-radius:10px; font-size:13px; }
+</style>
+</head>
+<body>
+  <h1>《网上广旅》v0.6 五车型声景盲听测试（请佩戴耳机）</h1>
+  <p>以下 5 段 10 秒行驶录音已随机打乱顺序，请仅凭听觉判断每段对应车型（目标正确率 ≥ 80%）。</p>
+  <div id="list"></div>
+  <button id="gradeBtn">揭晓盲听正确率并导出 JSON</button>
+  <pre id="res" style="display:none"></pre>
+<script>
+const ITEMS = [{"kind": "escooter", "label": "南宁小电驴 (EV)", "file": "audio/sample_escooter.wav"}, {"kind": "convertible", "label": "广旅敞篷跑车 (6MT GT)", "file": "audio/sample_convertible.wav"}, {"kind": "suv", "label": "广旅越野 SUV (5AT)", "file": "audio/sample_suv.wav"}, {"kind": "taxi", "label": "南宁街头出租车 (5AT)", "file": "audio/sample_taxi.wav"}, {"kind": "bus", "label": "广旅文旅接驳车 (4AT 重车柴油)", "file": "audio/sample_bus.wav"}].sort(() => Math.random() - 0.5);
+const OPTS = {"escooter": "南宁小电驴 (EV)", "convertible": "广旅敞篷跑车 (6MT GT)", "suv": "广旅越野 SUV (5AT)", "taxi": "南宁街头出租车 (5AT)", "bus": "广旅文旅接驳车 (4AT 重车柴油)"};
+const list = document.getElementById('list');
+ITEMS.forEach((it, idx) => {
+  const row = document.createElement('div');
+  row.className = 'row';
+  const optsHtml = ['<option value="">-- 请选择听出的车型 --</option>']
+    .concat(Object.entries(OPTS).map(([k,v]) => `<option value="${k}">${v}</option>`))
+    .join('');
+  row.innerHTML = `<div><strong>盲听片段 #${idx+1}</strong></div><audio controls src="${it.file}"></audio><select id="sel_${idx}">${optsHtml}</select>`;
+  list.appendChild(row);
+});
+document.getElementById('gradeBtn').onclick = () => {
+  let correct = 0;
+  const details = ITEMS.map((it, idx) => {
+    const guess = document.getElementById('sel_'+idx).value;
+    const ok = guess === it.kind;
+    if (ok) correct++;
+    return { track: idx+1, actual: it.kind, guess, correct: ok };
+  });
+  const out = document.getElementById('res');
+  out.style.display = 'block';
+  out.textContent = JSON.stringify({
+    evaluatedAt: new Date().toISOString(),
+    correct,
+    total: ITEMS.length,
+    accuracyPct: Math.round((correct / ITEMS.length) * 100),
+    details,
+  }, null, 2);
+};
+</script>
+</body>
+</html>

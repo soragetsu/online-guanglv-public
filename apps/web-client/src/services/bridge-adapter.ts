@@ -1,8 +1,10 @@
 import {
   DEFAULT_AVATAR_CONFIG,
+  ECONOMY_RULES,
   FREE_COSMETIC_IDS,
   generateRandomNickname,
   getCosmeticById,
+  getFishSpeciesById,
   getOutfitColors,
   getPassportLandmark,
   getVoucherTemplate,
@@ -10,8 +12,13 @@ import {
   type AvatarConfig,
   type BridgeMode,
   type EconomySnapshot,
+  type FishCatchRequest,
+  type FishCatchResponse,
+  type FishingDexEntry,
   type IGuanglvBridgeAdapter,
   type LedgerEntry,
+  type MiniGameRecordRequest,
+  type MiniGameRecordResponse,
   type PassportStamp,
   type PlayerProfile,
   type PurchaseCosmeticResponse,
@@ -117,6 +124,9 @@ class LocalFallbackBridgeAdapter implements IGuanglvBridgeAdapter {
         unlockedItems: [...FREE_COSMETIC_IDS],
         vouchers: [],
         recentLedger: [starterEntry],
+        miniGameScores: {},
+        fishingDex: {},
+        miniGameAchievements: [],
       },
     };
     this.state = initial;
@@ -163,6 +173,13 @@ class LocalFallbackBridgeAdapter implements IGuanglvBridgeAdapter {
       }
       if (payload.avatar.backAccessory && unlocked.has(`back:${payload.avatar.backAccessory}`)) {
         nextAvatar.backAccessory = payload.avatar.backAccessory;
+      }
+      if (
+        payload.avatar.vehiclePaint &&
+        (payload.avatar.vehiclePaint === 'default' ||
+          unlocked.has(`vehicle-paint:${payload.avatar.vehiclePaint}`))
+      ) {
+        nextAvatar.vehiclePaint = payload.avatar.vehiclePaint;
       }
     }
 
@@ -316,6 +333,161 @@ class LocalFallbackBridgeAdapter implements IGuanglvBridgeAdapter {
     v.redeemedAt = Date.now();
     this.persist();
     return { ok: true, voucher: structuredClone(v) };
+  }
+
+  public async recordMiniGameScore(req: MiniGameRecordRequest): Promise<MiniGameRecordResponse> {
+    const s = this.loadOrCreate();
+    const scores = (s.economy.miniGameScores ??= {});
+    const achievements = (s.economy.miniGameAchievements ??= []);
+    const prev = scores[req.gameId];
+    const score = Math.max(0, Math.round(req.score));
+    const safeReward = ECONOMY_RULES.clampMiniGameReward(req.rewardCoins);
+    const bonus = !prev && score > 0 ? ECONOMY_RULES.minigameFirstPlayBonus : 0;
+    const deltaCoins = safeReward + bonus;
+    const now = Date.now();
+    const isNewBest = !prev || score > prev.bestScore;
+    const bestScore = Math.max(prev?.bestScore ?? 0, score);
+
+    scores[req.gameId] = {
+      gameId: req.gameId,
+      bestScore,
+      playCount: (prev?.playCount ?? 0) + 1,
+      totalCoinsEarned: (prev?.totalCoinsEarned ?? 0) + deltaCoins,
+      lastPlayedAt: now,
+    };
+
+    if (req.achievementIds) {
+      for (const aid of req.achievementIds) {
+        if (!achievements.includes(aid)) achievements.push(aid);
+      }
+    }
+
+    if (deltaCoins > 0) {
+      s.economy.coins += deltaCoins;
+      s.economy.totalEarnedCoins += deltaCoins;
+      s.economy.recentLedger.unshift({
+        id: `tx_${randomHex(8)}`,
+        userId: s.profile.userId,
+        actionKey: `mg:${req.gameId}:${now}:${randomHex(4)}`,
+        deltaCoins,
+        balanceAfter: s.economy.coins,
+        reason: `游玩「${req.gameTitle}」得分 ${score}${bonus > 0 ? '（含首玩礼遇）' : ''}`,
+        worldId: req.worldId,
+        createdAt: now,
+      });
+    }
+
+    this.persist();
+    return {
+      ok: true,
+      deltaCoins,
+      isNewBest,
+      bestScore,
+      economy: structuredClone(s.economy),
+      message:
+        deltaCoins > 0
+          ? `「${req.gameTitle}」结算 · 得分 ${score} · 广旅币 +${deltaCoins}`
+          : `「${req.gameTitle}」结算 · 得分 ${score}`,
+    };
+  }
+
+  public async recordFishCatch(req: FishCatchRequest): Promise<FishCatchResponse> {
+    const s = this.loadOrCreate();
+    const dex = (s.economy.fishingDex ??= {});
+    const scores = (s.economy.miniGameScores ??= {});
+    const achievements = (s.economy.miniGameAchievements ??= []);
+    const prev = dex[req.speciesId];
+    const now = Date.now();
+    const weightKg = Number(Math.max(0.05, Math.min(99, req.weightKg)).toFixed(2));
+    const lengthCm = Number(Math.max(5, Math.min(300, req.lengthCm)).toFixed(1));
+    const catalogFish = getFishSpeciesById(req.speciesId);
+    const safeSpeciesName = catalogFish?.name ?? req.speciesName;
+    const safeRarity = catalogFish?.rarity ?? req.rarity;
+    const safeBaseReward = catalogFish
+      ? catalogFish.rewardCoins
+      : Math.max(5, ECONOMY_RULES.clampFishReward(req.rewardCoins));
+    const safeBonusVoucherTpl = catalogFish
+      ? catalogFish.bonusVoucherTemplateId
+      : req.bonusVoucherTemplateId;
+    const isNewSpecies = !prev;
+    const isNewRecord = !prev || weightKg > prev.maxWeightKg;
+    const deltaCoins = safeBaseReward + (isNewSpecies ? ECONOMY_RULES.fishNewSpeciesBonus : 0);
+
+    const entry: FishingDexEntry = {
+      speciesId: req.speciesId,
+      speciesName: safeSpeciesName,
+      rarity: safeRarity,
+      catchCount: (prev?.catchCount ?? 0) + 1,
+      maxWeightKg: Math.max(prev?.maxWeightKg ?? 0, weightKg),
+      maxLengthCm: Math.max(prev?.maxLengthCm ?? 0, lengthCm),
+      firstCaughtAt: prev?.firstCaughtAt ?? now,
+      lastCaughtAt: now,
+    };
+    dex[req.speciesId] = entry;
+
+    s.economy.coins += deltaCoins;
+    s.economy.totalEarnedCoins += deltaCoins;
+    s.economy.recentLedger.unshift({
+      id: `tx_${randomHex(8)}`,
+      userId: s.profile.userId,
+      actionKey: `fish:${req.speciesId}:${now}:${randomHex(4)}`,
+      deltaCoins,
+      balanceAfter: s.economy.coins,
+      reason: `邕江垂钓捕获「${safeSpeciesName}」${weightKg}kg${isNewSpecies ? '（新图鉴）' : ''}`,
+      worldId: req.worldId,
+      createdAt: now,
+    });
+
+    const mgPrev = scores['yongjiang-fishing'];
+    const fishScore = ECONOMY_RULES.computeFishScore(weightKg, deltaCoins);
+    scores['yongjiang-fishing'] = {
+      gameId: 'yongjiang-fishing',
+      bestScore: Math.max(mgPrev?.bestScore ?? 0, fishScore),
+      playCount: (mgPrev?.playCount ?? 0) + 1,
+      totalCoinsEarned: (mgPrev?.totalCoinsEarned ?? 0) + deltaCoins,
+      lastPlayedAt: now,
+    };
+
+    let bonusVoucher: VoucherTicket | undefined;
+    if (safeBonusVoucherTpl && isNewSpecies) {
+      const tpl = getVoucherTemplate(safeBonusVoucherTpl);
+      if (tpl) {
+        const code = randomVoucherCode();
+        bonusVoucher = {
+          voucherId: `v_${randomHex(8)}`,
+          templateId: tpl.templateId,
+          code,
+          title: `【邕江垂钓彩蛋】${tpl.title}`,
+          discountLabel: tpl.discountLabel,
+          venueName: tpl.venueName,
+          worldId: tpl.worldId,
+          redeemUrl: `/redeem/${code}`,
+          issuedAt: now,
+          expiresAt: now + tpl.validDays * 24 * 3600 * 1000,
+          redeemed: false,
+          redeemedAt: null,
+        };
+        s.economy.vouchers.unshift(bonusVoucher);
+      }
+    }
+
+    if (isNewSpecies && !achievements.includes(`fish-dex:${req.speciesId}`)) {
+      achievements.push(`fish-dex:${req.speciesId}`);
+    }
+
+    this.persist();
+    return {
+      ok: true,
+      deltaCoins,
+      isNewSpecies,
+      isNewRecord,
+      dexEntry: structuredClone(entry),
+      bonusVoucher,
+      economy: structuredClone(s.economy),
+      message: bonusVoucher
+        ? `钓获彩蛋「${req.speciesName}」！广旅币 +${deltaCoins}，并获赠模拟礼遇券 ${bonusVoucher.code}`
+        : `成功钓起「${req.speciesName}」（${weightKg}kg / ${lengthCm}cm）· 广旅币 +${deltaCoins}`,
+    };
   }
 }
 
@@ -476,5 +648,39 @@ export class HybridGuanglvBridge implements IGuanglvBridgeAdapter {
       }
     }
     return this.fallback.markVoucherRedeemed(code);
+  }
+
+  public async recordMiniGameScore(req: MiniGameRecordRequest): Promise<MiniGameRecordResponse> {
+    if (this.activeMode === 'server') {
+      try {
+        const res = await fetchWithTimeout('/api/minigames/score', {
+          method: 'POST',
+          headers: this.authHeaders(),
+          body: JSON.stringify(req),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return (await res.json()) as MiniGameRecordResponse;
+      } catch {
+        this.activeMode = 'mock';
+      }
+    }
+    return this.fallback.recordMiniGameScore(req);
+  }
+
+  public async recordFishCatch(req: FishCatchRequest): Promise<FishCatchResponse> {
+    if (this.activeMode === 'server') {
+      try {
+        const res = await fetchWithTimeout('/api/minigames/fish-catch', {
+          method: 'POST',
+          headers: this.authHeaders(),
+          body: JSON.stringify(req),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return (await res.json()) as FishCatchResponse;
+      } catch {
+        this.activeMode = 'mock';
+      }
+    }
+    return this.fallback.recordFishCatch(req);
   }
 }

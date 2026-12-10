@@ -1,15 +1,21 @@
 import React, { useState } from 'react';
+import type { MiniGameResult, MiniGameSlotId } from '@guanglv/mini-games';
 import {
-  PASSPORT_TOTAL_COUNT,
+  getPassportTotalCount,
   QUICK_EMOTES,
   type AvatarConfig,
   type QuickEmoteId,
+  type UnlockableFilterId,
+  type VehiclePaintId,
 } from '@guanglv/shared-protocol';
 import { useHudStore, type PhotoPoseId, type TimeOfDayId } from '../store';
 import { AvatarWardrobeModal } from './AvatarWardrobeModal';
 import { CarNavBar } from './CarNavBar';
 import { DaylightBloomOverlay } from './DaylightBloomOverlay';
 import { ExhibitionModal } from './ExhibitionModal';
+import { FishingHud } from './FishingHud';
+import { MiniGameHubModal } from './MiniGameHubModal';
+import { MiniGameModal, type MiniGameSettlementOutcome } from './MiniGameModal';
 import { PostcardOverlay } from './PostcardOverlay';
 import { SpeedometerHud } from './SpeedometerHud';
 import { TunnelNavBanner } from './TunnelNavBanner';
@@ -21,6 +27,7 @@ export interface HudOverlayProps {
   onStickChange: (x: number, y: number) => void;
   onActionChange: (action: 'boost' | 'handbrake' | 'horn', pressed: boolean) => void;
   onToggleInteract: () => void;
+  onToggleSeat?: () => void;
   onResetVehicle: () => void;
   onToggleMute: () => void;
   onToggleBgmMute?: () => void;
@@ -30,6 +37,7 @@ export interface HudOverlayProps {
   onChangePhotoPose: (pose: PhotoPoseId) => void;
   onChangePhotoFov: (fov: number) => void;
   onChangeTimeOfDay?: (preset: TimeOfDayId) => void;
+  onToggleTiltShift?: () => void;
   onCloseExhibition: () => void;
   onStampEarned: () => void;
   // Unified Identity, Wardrobe, Economy & Multiplayer handlers
@@ -43,6 +51,28 @@ export interface HudOverlayProps {
   onCloseWallet: () => void;
   onRedeemVoucher: (templateId: string) => Promise<void>;
   onTriggerEmote: (emoteId: QuickEmoteId) => void;
+  // M5 Mini-Games, 3D Yongjiang Fishing & Garage handlers
+  onOpenMiniGameHub?: (tab?: 'games' | 'dex' | 'garage') => void;
+  onCloseMiniGameHub?: () => void;
+  onLaunchMiniGame?: (gameId: MiniGameSlotId) => void;
+  onCompleteMiniGame?: (
+    result: MiniGameResult
+  ) => Promise<MiniGameSettlementOutcome | void> | MiniGameSettlementOutcome | void;
+  onCloseMiniGame?: () => void;
+  onTeleportToLandmark?: (
+    coords: [number, number, number],
+    yaw: number,
+    label: string,
+    worldId?: string
+  ) => void;
+  onSelectVehiclePaint?: (paintId: VehiclePaintId) => Promise<void>;
+  onEquipPhotoFilter?: (filterId: UnlockableFilterId) => void;
+  onFishingStartCharge?: () => void;
+  onFishingReleaseCast?: () => void;
+  onFishingStrike?: () => void;
+  onFishingSetReelHeld?: (held: boolean) => void;
+  onFishingContinue?: () => void;
+  onFishingExit?: () => void;
 }
 
 export const HudOverlay: React.FC<HudOverlayProps> = ({
@@ -50,6 +80,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   onStickChange,
   onActionChange,
   onToggleInteract,
+  onToggleSeat,
   onResetVehicle,
   onToggleMute,
   onToggleBgmMute,
@@ -59,6 +90,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   onChangePhotoPose,
   onChangePhotoFov,
   onChangeTimeOfDay,
+  onToggleTiltShift,
   onCloseExhibition,
   onStampEarned,
   onOpenWardrobe,
@@ -71,6 +103,20 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   onCloseWallet,
   onRedeemVoucher,
   onTriggerEmote,
+  onOpenMiniGameHub,
+  onCloseMiniGameHub,
+  onLaunchMiniGame,
+  onCompleteMiniGame,
+  onCloseMiniGame,
+  onTeleportToLandmark,
+  onSelectVehiclePaint,
+  onEquipPhotoFilter,
+  onFishingStartCharge,
+  onFishingReleaseCast,
+  onFishingStrike,
+  onFishingSetReelHeld,
+  onFishingContinue,
+  onFishingExit,
 }) => {
   const currentWorld = useHudStore((s) => s.currentWorld);
   const telemetry = useHudStore((s) => s.telemetry);
@@ -83,6 +129,9 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   const pointerLocked = useHudStore((s) => s.pointerLocked);
   const photoMode = useHudStore((s) => s.photoMode);
   const exhibitionOpen = useHudStore((s) => s.exhibitionOpen);
+  const activeMiniGame = useHudStore((s) => s.activeMiniGame);
+  const miniGameHubOpen = useHudStore((s) => s.miniGameHubOpen);
+  const fishingActive = useHudStore((s) => s.fishing.active);
   const onboardingOpen = useHudStore((s) => s.onboardingOpen);
   const wardrobeOpen = useHudStore((s) => s.wardrobeOpen);
   const walletOpen = useHudStore((s) => s.walletOpen);
@@ -96,6 +145,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   const bgmMuted = useHudStore((s) => s.bgmMuted);
   const bgmTrackName = useHudStore((s) => s.bgmTrackName);
   const timeOfDay = useHudStore((s) => s.timeOfDay);
+  const tiltShiftEnabled = useHudStore((s) => s.tiltShiftEnabled);
   const toastMessage = useHudStore((s) => s.toastMessage);
   const touchVisible = useHudStore((s) => s.touchControlsVisible);
   const toggleTouchControls = useHudStore((s) => s.toggleTouchControls);
@@ -107,12 +157,19 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   const [emoteMenuOpen, setEmoteMenuOpen] = useState(false);
 
   const isDriving = telemetry.mode === 'driving';
-  const anyModalOpen = exhibitionOpen || onboardingOpen || wardrobeOpen || walletOpen;
+  const anyModalOpen =
+    exhibitionOpen ||
+    onboardingOpen ||
+    wardrobeOpen ||
+    walletOpen ||
+    Boolean(activeMiniGame) ||
+    miniGameHubOpen ||
+    fishingActive;
 
   return (
     <>
-      {/* Regular Minimalist Cultural-Tourism HUD (hidden in Photo Mode or Onboarding!) */}
-      {!photoMode && !onboardingOpen && (
+      {/* Regular Minimalist Cultural-Tourism HUD (hidden in Photo Mode, Onboarding, or 3D Fishing!) */}
+      {!photoMode && !onboardingOpen && !fishingActive && (
         <div className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-start justify-between gap-2 p-3 sm:p-4">
           {/* Top-Left: Official Brand Capsule + Live Online Pill + Clickable Coins/Passport */}
           <div className="flex flex-col gap-1.5">
@@ -168,7 +225,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 <span className="text-amber-700">🪙 {economy.coins}</span>
                 <span className="text-teal-900/20">|</span>
                 <span className="text-teal-800">
-                  护照 {stampedCount}/{PASSPORT_TOTAL_COUNT}
+                  护照 {stampedCount}/{Math.max(getPassportTotalCount(), stampedCount)}
                 </span>
                 {economy.vouchers.length > 0 && (
                   <>
@@ -203,6 +260,16 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           {/* Top-Right: Minimalist Action Icons + Quick Emotes + F3/F4 Debug Telemetry */}
           <div className="pointer-events-auto flex flex-col items-end gap-1.5">
             <div className="flex items-center gap-1 rounded-full border border-teal-900/12 bg-[#fbfdf9]/86 p-1 text-[#0f2926] shadow-[0_8px_24px_rgba(15,41,38,0.12)] backdrop-blur-md">
+              <button
+                type="button"
+                onClick={() => onOpenMiniGameHub?.('games')}
+                title="广旅地标小游戏、邕江渔获图鉴与限定车库"
+                className="flex h-8 cursor-pointer items-center gap-1 rounded-full bg-amber-500/15 px-2.5 text-xs font-black text-amber-900 transition hover:bg-amber-500/25"
+              >
+                <span>🎣</span>
+                <span className="hidden sm:inline">游乐/图鉴</span>
+              </button>
+
               <button
                 type="button"
                 onClick={onOpenWardrobe}
@@ -289,6 +356,21 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 <span className="hidden sm:inline">
                   {timeOfDay === 'day' ? '晴昼' : timeOfDay === 'golden' ? '暖金' : '日落'}
                 </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleTiltShift}
+                title="开关微缩移轴景深（Tilt-Shift 沙盘效果）"
+                className={[
+                  'flex h-8 cursor-pointer items-center gap-1 rounded-full px-2 text-xs font-bold transition',
+                  tiltShiftEnabled
+                    ? 'bg-teal-700 text-white shadow-xs'
+                    : 'text-teal-900 hover:bg-teal-600/12',
+                ].join(' ')}
+              >
+                <span>🎞️</span>
+                <span className="hidden sm:inline">移轴</span>
               </button>
 
               <button
@@ -384,6 +466,47 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         </div>
       )}
 
+      {/* Unified Interactive Seat Pill (auto-stacked cleanly above [F] bar when both visible — ZERO raw DOM!) */}
+      {!photoMode &&
+        !inTunnel &&
+        !anyModalOpen &&
+        !fishingActive &&
+        isReady &&
+        !isDriving &&
+        (telemetry.isSeated || telemetry.nearbySeat) && (
+          <div
+            className={[
+              'pointer-events-none fixed inset-x-0 z-30 flex justify-center px-3',
+              nearbyInteractable || nearbyVehicle ? 'bottom-34' : 'bottom-20',
+            ].join(' ')}
+          >
+            <button
+              type="button"
+              id="guanglv-seat-prompt"
+              onClick={onToggleSeat}
+              className="pointer-events-auto flex cursor-pointer items-center gap-2 rounded-full border border-teal-400/55 bg-[#0f232a]/88 px-4 py-2 text-xs font-extrabold text-slate-50 shadow-[0_8px_24px_rgba(0,0,0,0.28)] backdrop-blur-md transition hover:scale-105 active:scale-95 sm:text-sm"
+            >
+              {telemetry.isSeated ? (
+                <>
+                  <span className="rounded-full bg-teal-500 px-2 py-0.5 text-[11px] font-black text-teal-950">
+                    休憩中
+                  </span>
+                  <span>
+                    {telemetry.seatedLabel ?? '休憩长椅'} · 按 WASD / 空格 / C / F 起身
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="rounded-full bg-amber-500 px-2 py-0.5 font-mono text-[11px] font-black text-stone-950">
+                    {nearbyInteractable || nearbyVehicle ? 'C' : 'F / C'}
+                  </span>
+                  <span>坐下休息 · {telemetry.nearbySeat?.label}</span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
+
       {/* Context Interaction Floating Pill ([F] Interactable OR [F] Vehicle) */}
       {!photoMode && !inTunnel && !anyModalOpen && isReady && (nearbyInteractable || nearbyVehicle) && !isDriving && (
         <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 flex justify-center px-3">
@@ -446,7 +569,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
       )}
 
       {/* Driving Speedometer Arc / Minimal Roaming Compass */}
-      {!onboardingOpen && <SpeedometerHud />}
+      {!onboardingOpen && !fishingActive && !activeMiniGame && <SpeedometerHud />}
 
       {/* Mobile Virtual Joystick */}
       {!photoMode && !anyModalOpen && (
@@ -459,7 +582,9 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
       )}
 
       {/* World Switcher Bar */}
-      {!onboardingOpen && !wardrobeOpen && <CarNavBar onSelectWorld={onSelectWorld} />}
+      {!onboardingOpen && !wardrobeOpen && !fishingActive && !activeMiniGame && (
+        <CarNavBar onSelectWorld={onSelectWorld} />
+      )}
 
       {/* Guanglv Digital Exhibition Hall Modal */}
       <ExhibitionModal onClose={onCloseExhibition} onStampEarned={onStampEarned} />
@@ -487,6 +612,37 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         onChangePose={onChangePhotoPose}
         onChangeFov={onChangePhotoFov}
         onChangeTimeOfDay={onChangeTimeOfDay}
+        onPurchaseCosmetic={onPurchaseCosmetic}
+      />
+
+      {/* M5 Unified Mini-Game Plugin Modal (Fruit Merge / Bagui Match-3 / Drum Tower Stack / H5 Sandbox) */}
+      <MiniGameModal
+        onComplete={(res) => onCompleteMiniGame?.(res)}
+        onClose={() => onCloseMiniGame?.()}
+      />
+
+      {/* M5 Real-Scene 3D Yongjiang Fishing HUD */}
+      <FishingHud
+        onStartCharge={() => onFishingStartCharge?.()}
+        onReleaseCast={() => onFishingReleaseCast?.()}
+        onStrike={() => onFishingStrike?.()}
+        onSetReelHeld={(held) => onFishingSetReelHeld?.(held)}
+        onContinueFishing={() => onFishingContinue?.()}
+        onOpenDex={() => onOpenMiniGameHub?.('dex')}
+        onExitFishing={() => onFishingExit?.()}
+      />
+
+      {/* M5 Mini-Game Arcade, Fishing Dex & Limited Vehicle Paint / Filter Garage */}
+      <MiniGameHubModal
+        onLaunchGame={(id) => onLaunchMiniGame?.(id)}
+        onTeleportToLandmark={(coords, yaw, label) => onTeleportToLandmark?.(coords, yaw, label)}
+        onPurchaseCosmetic={onPurchaseCosmetic}
+        onSelectVehiclePaint={async (paintId) => {
+          await onSelectVehiclePaint?.(paintId);
+        }}
+        onEquipPhotoFilter={(f) => onEquipPhotoFilter?.(f)}
+        onOpenWallet={onOpenWallet}
+        onClose={() => onCloseMiniGameHub?.()}
       />
 
       {/* Diegetic Highway Tunnel Navigation Banner */}

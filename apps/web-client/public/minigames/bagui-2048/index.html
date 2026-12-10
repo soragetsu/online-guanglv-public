@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>八桂风物 2048 · 广旅受控 H5 沙箱示例</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    body {
+      margin: 0;
+      padding: 8px;
+      font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+      background: linear-gradient(160deg, #effaf7, #fffbeb);
+      color: #0f2926;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+    }
+    .bar {
+      width: 100%;
+      max-width: 300px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .score {
+      background: #0f766e;
+      color: #fff;
+      border-radius: 12px;
+      padding: 6px 14px;
+      font-weight: 900;
+      font-size: 14px;
+    }
+    .btn {
+      border: 0;
+      border-radius: 999px;
+      background: #f59e0b;
+      color: #fff;
+      font-weight: 800;
+      padding: 7px 14px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .grid {
+      width: 300px;
+      height: 300px;
+      background: #b7d7cf;
+      border-radius: 16px;
+      padding: 8px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      touch-action: none;
+    }
+    .cell {
+      border-radius: 10px;
+      background: rgba(255,255,255,0.45);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      transition: transform .12s ease;
+    }
+    .num { font-size: 17px; line-height: 1.1; }
+    .lbl { font-size: 10px; opacity: 0.88; margin-top: 2px; }
+    .hint {
+      margin-top: 10px;
+      font-size: 11px;
+      color: #476661;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <div class="score">得分：<span id="score">0</span></div>
+    <button class="btn" id="restart">重开一局</button>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div class="hint">方向键 / WASD / 手机滑动合并八桂地标 · 分数经 postMessage 实时回传主世界</div>
+
+  <script>
+    const LABELS = {
+      2: ['青竹', '#ecfdf5', '#0f766e'],
+      4: ['绣球', '#d1fae5', '#065f46'],
+      8: ['老友粉', '#fef3c7', '#92400e'],
+      16: ['酸嘢', '#fde68a', '#78350f'],
+      32: ['骑楼', '#fed7aa', '#9a3412'],
+      64: ['邕江', '#a7f3d0', '#064e3b'],
+      128: ['鼓楼', '#99f6e4', '#115e59'],
+      256: ['猫儿山', '#7dd3fc', '#0c4a6e'],
+      512: ['古龙山', '#38bdf8', '#ffffff'],
+      1024: ['白沙湾', '#0d9488', '#ffffff'],
+      2048: ['广旅巅', '#d97706', '#ffffff'],
+    };
+
+    let board = Array(16).fill(0);
+    let score = 0;
+
+    function post(type, extra) {
+      try {
+        window.parent.postMessage(Object.assign({ type, score }, extra || {}), window.location.origin);
+      } catch (e) {}
+    }
+
+    function addRandom() {
+      const empty = [];
+      for (let i = 0; i < 16; i++) if (board[i] === 0) empty.push(i);
+      if (!empty.length) return;
+      const idx = empty[Math.floor(Math.random() * empty.length)];
+      board[idx] = Math.random() < 0.85 ? 2 : 4;
+    }
+
+    function render() {
+      const g = document.getElementById('grid');
+      g.innerHTML = '';
+      for (let i = 0; i < 16; i++) {
+        const v = board[i];
+        const cell = document.createElement('div');
+        cell.className = 'cell';
+        if (v > 0) {
+          const meta = LABELS[v] || ['八桂', '#0f766e', '#ffffff'];
+          cell.style.background = meta[1];
+          cell.style.color = meta[2];
+          cell.innerHTML = `<div class="num">${v}</div><div class="lbl">${meta[0]}</div>`;
+        }
+        g.appendChild(cell);
+      }
+      document.getElementById('score').textContent = String(score);
+    }
+
+    function slideLine(arr) {
+      const nums = arr.filter(Boolean);
+      const out = [];
+      for (let i = 0; i < nums.length; i++) {
+        if (nums[i] === nums[i + 1]) {
+          const merged = nums[i] * 2;
+          out.push(merged);
+          score += merged;
+          i++;
+        } else {
+          out.push(nums[i]);
+        }
+      }
+      while (out.length < 4) out.push(0);
+      return out;
+    }
+
+    function move(dir) {
+      const before = board.join(',');
+      if (dir === 'left' || dir === 'right') {
+        for (let r = 0; r < 4; r++) {
+          let row = board.slice(r * 4, r * 4 + 4);
+          if (dir === 'right') row.reverse();
+          row = slideLine(row);
+          if (dir === 'right') row.reverse();
+          for (let c = 0; c < 4; c++) board[r * 4 + c] = row[c];
+        }
+      } else {
+        for (let c = 0; c < 4; c++) {
+          let col = [board[c], board[4 + c], board[8 + c], board[12 + c]];
+          if (dir === 'down') col.reverse();
+          col = slideLine(col);
+          if (dir === 'down') col.reverse();
+          for (let r = 0; r < 4; r++) board[r * 4 + c] = col[r];
+        }
+      }
+      if (board.join(',') !== before) {
+        addRandom();
+        render();
+        post('guanglv-minigame:score');
+        if (!canMove()) {
+          post('guanglv-minigame:complete', {
+            rewardCoins: Math.max(10, Math.min(100, Math.floor(score / 35) + 10)),
+            summary: `《八桂风物 2048》H5 沙箱得分 ${score}`,
+          });
+        }
+      }
+    }
+
+    function canMove() {
+      for (let i = 0; i < 16; i++) {
+        if (board[i] === 0) return true;
+        const r = Math.floor(i / 4), c = i % 4;
+        if (c < 3 && board[i] === board[i + 1]) return true;
+        if (r < 3 && board[i] === board[i + 4]) return true;
+      }
+      return false;
+    }
+
+    function init() {
+      board = Array(16).fill(0);
+      score = 0;
+      addRandom();
+      addRandom();
+      render();
+      post('guanglv-minigame:score');
+    }
+
+    document.getElementById('restart').addEventListener('click', init);
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') { e.preventDefault(); move('left'); }
+      else if (e.code === 'ArrowRight' || e.code === 'KeyD') { e.preventDefault(); move('right'); }
+      else if (e.code === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); move('up'); }
+      else if (e.code === 'ArrowDown' || e.code === 'KeyS') { e.preventDefault(); move('down'); }
+    });
+
+    let sx = 0, sy = 0;
+    const gEl = document.getElementById('grid');
+    gEl.addEventListener('pointerdown', (e) => { sx = e.clientX; sy = e.clientY; });
+    gEl.addEventListener('pointerup', (e) => {
+      const dx = e.clientX - sx, dy = e.clientY - sy;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 20) return;
+      if (Math.abs(dx) > Math.abs(dy)) move(dx > 0 ? 'right' : 'left');
+      else move(dy > 0 ? 'down' : 'up');
+    });
+
+    init();
+  </script>
+</body>
+</html>

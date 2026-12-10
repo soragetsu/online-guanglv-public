@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { getCosmeticById, PHOTO_FILTER_CATALOG } from '@guanglv/shared-protocol';
 import {
   useHudStore,
   type PhotoFilterId,
@@ -12,6 +13,7 @@ export interface PostcardOverlayProps {
   onChangePose: (pose: PhotoPoseId) => void;
   onChangeFov: (fov: number) => void;
   onChangeTimeOfDay?: (preset: TimeOfDayId) => void;
+  onPurchaseCosmetic?: (itemId: string) => Promise<boolean>;
 }
 
 const POSE_OPTIONS: Array<{ id: PhotoPoseId; label: string }> = [
@@ -20,12 +22,16 @@ const POSE_OPTIONS: Array<{ id: PhotoPoseId; label: string }> = [
   { id: 'cheer', label: '开心打卡' },
 ];
 
-const FILTER_OPTIONS: Array<{ id: PhotoFilterId; label: string }> = [
-  { id: 'none', label: '原色' },
-  { id: 'qinglv-film', label: '青绿胶片' },
-  { id: 'warm-vintage', label: '暖金复古' },
-  { id: 'fresh-bright', label: '通透日系' },
-];
+const FILTER_OPTIONS: Array<{ id: PhotoFilterId; label: string; cosmeticId?: string; price?: number }> =
+  PHOTO_FILTER_CATALOG.map((f) => {
+    const cosmetic = f.unlockItemId ? getCosmeticById(f.unlockItemId) : undefined;
+    return {
+      id: f.id,
+      label: f.label,
+      cosmeticId: cosmetic?.id,
+      price: cosmetic?.priceCoins,
+    };
+  });
 
 const TIME_OPTIONS: Array<{ id: TimeOfDayId; label: string }> = [
   { id: 'day', label: '晴昼' },
@@ -45,12 +51,14 @@ export const PostcardOverlay: React.FC<PostcardOverlayProps> = ({
   onChangePose,
   onChangeFov,
   onChangeTimeOfDay,
+  onPurchaseCosmetic,
 }) => {
   const photoMode = useHudStore((s) => s.photoMode);
   const photoPose = useHudStore((s) => s.photoPose);
   const setPhotoPose = useHudStore((s) => s.setPhotoPose);
   const photoFilter = useHudStore((s) => s.photoFilter);
   const setPhotoFilter = useHudStore((s) => s.setPhotoFilter);
+  const unlockedItems = useHudStore((s) => s.economy.unlockedItems);
   const photoGridVisible = useHudStore((s) => s.photoGridVisible);
   const togglePhotoGrid = useHudStore((s) => s.togglePhotoGrid);
   const photoFov = useHudStore((s) => s.photoFov);
@@ -134,23 +142,37 @@ export const PostcardOverlay: React.FC<PostcardOverlayProps> = ({
             </div>
           )}
 
-          <div className="flex items-center gap-1 border-r border-teal-900/12 pr-2">
+          <div className="flex flex-wrap items-center gap-1 border-r border-teal-900/12 pr-2">
             <span className="mr-0.5 text-[10px] text-[#476661]">滤镜</span>
-            {FILTER_OPTIONS.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setPhotoFilter(f.id)}
-                className={[
-                  'cursor-pointer rounded-full px-2.5 py-1 transition',
-                  photoFilter === f.id
-                    ? 'bg-amber-500 text-white shadow-xs'
-                    : 'hover:bg-teal-600/12 text-[#0f2926]',
-                ].join(' ')}
-              >
-                {f.label}
-              </button>
-            ))}
+            {FILTER_OPTIONS.map((f) => {
+              const locked = Boolean(f.cosmeticId && !unlockedItems.includes(f.cosmeticId));
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => {
+                    if (locked && f.cosmeticId && onPurchaseCosmetic) {
+                      void onPurchaseCosmetic(f.cosmeticId).then((ok) => {
+                        if (ok) setPhotoFilter(f.id);
+                      });
+                      return;
+                    }
+                    setPhotoFilter(f.id);
+                  }}
+                  className={[
+                    'cursor-pointer rounded-full px-2.5 py-1 transition',
+                    photoFilter === f.id
+                      ? 'bg-amber-500 text-white shadow-xs'
+                      : locked
+                        ? 'bg-amber-50 text-amber-800 hover:bg-amber-100'
+                        : 'hover:bg-teal-600/12 text-[#0f2926]',
+                  ].join(' ')}
+                >
+                  {f.label}
+                  {locked && f.price ? ` 🪙${f.price}` : ''}
+                </button>
+              );
+            })}
           </div>
 
           <div className="flex items-center gap-1 border-r border-teal-900/12 pr-2">

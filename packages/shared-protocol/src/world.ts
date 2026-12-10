@@ -1,6 +1,88 @@
-import type { ControlMode, VehicleKind } from './input';
+import type { ControlMode, VehicleKind, VehicleSurfaceKind } from './input';
+import type { LandmarkDefinition } from './landmark';
 
 export type Vec3Tuple = [number, number, number];
+
+export type AcousticZoneKind =
+  | 'river'
+  | 'market'
+  | 'highway-corridor'
+  | 'forest'
+  | 'waterfall'
+  | 'cave';
+
+/**
+ * World-declared spatial acoustic zone (replaces hardcoded Hub coordinates inside AudioManager).
+ */
+export interface AcousticZoneDef {
+  id: string;
+  kind: AcousticZoneKind;
+  /** Geometry shape: 'axis-x' measures |pos.x - center[0]|, 'box' uses halfExtents, 'sphere' uses radiusM. */
+  shape: 'axis-x' | 'box' | 'sphere';
+  center: Vec3Tuple;
+  radiusM?: number;
+  halfExtents?: [number, number];
+  /** Optional soft fade distance outside core radius/box (meters). Default 28m. */
+  falloffM?: number;
+  /** Relative gain weight (0..1.5). Default 1.0. */
+  intensity?: number;
+}
+
+/**
+ * World-declared damp shoreline line (e.g. riverbank X coordinate) consumed by Stylized PBR shader uniforms
+ * instead of hardcoding Yongjiang coordinates into `engine-core`.
+ */
+export interface WetShoreLine {
+  axis: 'x' | 'z';
+  coord: number;
+  widthM?: number;
+  target?: 'grass' | 'wood' | 'both';
+}
+
+/**
+ * Declarative seat spot registered via `WorldRuntimeContext.registerSeat` (world-agnostic).
+ */
+export interface SeatSpotDef {
+  id?: string;
+  x: number;
+  y: number;
+  z: number;
+  /** Facing yaw in radians (0 = +Z, Math.PI = -Z, Math.PI/2 = +X). */
+  facingYaw: number;
+  label: string;
+  /** Seat surface elevation in world Y (meters). Default ~0.46. */
+  seatHeight?: number;
+}
+
+export type NpcRoleKind =
+  | 'vendor'
+  | 'diner'
+  | 'tourist'
+  | 'angler'
+  | 'marshal'
+  | 'camper'
+  | 'local';
+
+/**
+ * Declarative NPC spec registered via `WorldRuntimeContext.registerNpc` (world-agnostic).
+ */
+export interface NpcSpecDef {
+  id: string;
+  name: string;
+  role: NpcRoleKind;
+  zone: string;
+  position: Vec3Tuple;
+  yaw: number;
+  shirtHex: number;
+  pantsHex: number;
+  accentHex?: number;
+  hat?: 'none' | 'bamboo' | 'cap' | 'chef' | 'sunhat';
+  prop?: 'none' | 'fishing-rod' | 'camera' | 'flag' | 'bowl';
+  seated?: boolean;
+  patrolOffset?: [number, number];
+  bubbles: string[];
+  hornReply: string;
+}
 
 export type WorldCategory =
   | 'hub'
@@ -109,6 +191,14 @@ export interface IWorldModule<TContext = unknown> {
   unmount(ctx: TContext): Promise<void> | void;
   getPortals?(): WorldPortalConfig[];
   getSpawnPoint?(fromWorldId?: string): WorldSpawnPoint;
+  /** World-declared surface material query shared by vehicle physics, tire noise & footsteps. */
+  querySurface?(pos: Vec3Tuple, slopeRad?: number): VehicleSurfaceKind;
+  /** World-declared ambient acoustic zones (river, market, highway corridor, waterfall, etc.). */
+  getAcousticZones?(): readonly AcousticZoneDef[];
+  /** World-declared shoreline wetness coordinates for PBR shader uniforms (empty = disabled). */
+  getWetShoreLines?(): readonly WetShoreLine[];
+  /** World-declared landmarks (auto-registers interactables, teleports & passport stamps). */
+  getLandmarks?(): readonly LandmarkDefinition[];
 }
 
 export interface WorldRegistryEntry<TContext = unknown> {

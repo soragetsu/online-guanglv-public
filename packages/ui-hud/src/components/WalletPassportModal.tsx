@@ -1,10 +1,29 @@
 import React, { useState } from 'react';
 import {
-  PASSPORT_CATALOG,
-  PASSPORT_TOTAL_COUNT,
+  getDynamicPassportCatalog,
   VOUCHER_CATALOG,
 } from '@guanglv/shared-protocol';
+import { buildVoucherQrMatrix } from '../qr-svg';
 import { useHudStore } from '../store';
+
+const VoucherQrSvg: React.FC<{ value: string }> = ({ value }) => {
+  const matrix = buildVoucherQrMatrix(value);
+  const size = matrix.length;
+  return (
+    <svg
+      viewBox={`0 0 ${size + 2} ${size + 2}`}
+      className="h-16 w-16 shrink-0 rounded-lg border border-teal-800/20 bg-white p-1"
+      aria-label={`核销二维码 ${value}`}
+    >
+      <rect width={size + 2} height={size + 2} fill="#ffffff" />
+      {matrix.map((row, r) =>
+        row.map((on, c) =>
+          on ? <rect key={`${r}-${c}`} x={c + 1} y={r + 1} width={1} height={1} fill="#0f2926" /> : null
+        )
+      )}
+    </svg>
+  );
+};
 
 export interface WalletPassportModalProps {
   onRedeemVoucher: (templateId: string) => Promise<void>;
@@ -27,6 +46,19 @@ export const WalletPassportModal: React.FC<WalletPassportModalProps> = ({
   if (!open) return null;
 
   const stampedIds = new Set(economy.stamps.map((s) => s.stampId));
+  const catalogEntries = getDynamicPassportCatalog();
+  const catalogIdSet = new Set(catalogEntries.map((c) => c.id));
+  const extraCollected = economy.stamps
+    .filter((s) => !catalogIdSet.has(s.stampId))
+    .map((s) => ({
+      id: s.stampId,
+      worldId: s.worldId,
+      worldName: s.worldName,
+      label: s.label,
+      rewardCoins: 0,
+    }));
+  const passportList = [...catalogEntries, ...extraCollected];
+  const passportTotal = passportList.length;
 
   const handleRedeem = async (templateId: string) => {
     setBusyTpl(templateId);
@@ -66,7 +98,7 @@ export const WalletPassportModal: React.FC<WalletPassportModalProps> = ({
                 <span className="text-amber-700">🪙 当前余额：{economy.coins} 广旅币</span>
                 <span>累计赚取：{economy.totalEarnedCoins}</span>
                 <span>
-                  护照：{economy.stamps.length}/{PASSPORT_TOTAL_COUNT}
+                  护照：{economy.stamps.length}/{passportTotal}
                 </span>
               </div>
             </div>
@@ -97,7 +129,7 @@ export const WalletPassportModal: React.FC<WalletPassportModalProps> = ({
         <div className="flex gap-2 border-b border-teal-900/10 px-5 py-2.5">
           {(
             [
-              { id: 'passport', label: `🗺️ 探索护照 (${economy.stamps.length}/${PASSPORT_TOTAL_COUNT})` },
+              { id: 'passport', label: `🗺️ 探索护照 (${economy.stamps.length}/${passportTotal})` },
               { id: 'vouchers', label: `🎟️ 文旅礼遇券 (${economy.vouchers.length})` },
               { id: 'ledger', label: `📒 广旅币账本 (${economy.recentLedger.length})` },
             ] as const
@@ -122,7 +154,7 @@ export const WalletPassportModal: React.FC<WalletPassportModalProps> = ({
         <div className="flex-1 overflow-y-auto p-5">
           {tab === 'passport' && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {PASSPORT_CATALOG.map((lm) => {
+              {passportList.map((lm) => {
                 const done = stampedIds.has(lm.id);
                 return (
                   <div
@@ -167,14 +199,20 @@ export const WalletPassportModal: React.FC<WalletPassportModalProps> = ({
                     {economy.vouchers.map((v) => (
                       <div
                         key={v.voucherId}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-teal-600/25 bg-teal-50/70 p-3"
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-600/25 bg-teal-50/70 p-3"
                       >
-                        <div>
-                          <div className="text-xs font-black text-teal-950">
-                            {v.title} · <span className="text-amber-700">{v.discountLabel}</span>
-                          </div>
-                          <div className="mt-0.5 font-mono text-[11px] font-bold text-teal-800">
-                            核销码：{v.code} · {v.redeemed ? '已核销' : '待核销'}
+                        <div className="flex items-center gap-3">
+                          <VoucherQrSvg value={v.redeemUrl || v.code} />
+                          <div>
+                            <div className="text-xs font-black text-teal-950">
+                              {v.title} · <span className="text-amber-700">{v.discountLabel}</span>
+                            </div>
+                            <div className="mt-0.5 font-mono text-[11px] font-bold text-teal-800">
+                              核销码：{v.code} · {v.redeemed ? '已核销 ✓' : '待核销'}
+                            </div>
+                            <div className="mt-0.5 text-[10px] text-[#476661]">
+                              门店扫码或点击右侧进入模拟核销页
+                            </div>
                           </div>
                         </div>
                         <a
@@ -183,7 +221,7 @@ export const WalletPassportModal: React.FC<WalletPassportModalProps> = ({
                           rel="noreferrer"
                           className="rounded-full bg-teal-700 px-3 py-1.5 text-[11px] font-extrabold text-white hover:bg-teal-800"
                         >
-                          打开模拟核销 H5 ↗
+                          扫码/打开核销页 ↗
                         </a>
                       </div>
                     ))}

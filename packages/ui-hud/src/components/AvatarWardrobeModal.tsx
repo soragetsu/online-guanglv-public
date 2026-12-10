@@ -9,6 +9,7 @@ import {
   type CosmeticItemDef,
   type HeadAccessoryId,
   type OutfitPresetId,
+  type VehiclePaintId,
 } from '@guanglv/shared-protocol';
 import { useHudStore } from '../store';
 
@@ -53,6 +54,7 @@ export const AvatarWardrobeModal: React.FC<AvatarWardrobeModalProps> = ({
   const outfits = COSMETIC_CATALOG.filter((c) => c.category === 'outfit');
   const headItems = COSMETIC_CATALOG.filter((c) => c.category === 'head');
   const backItems = COSMETIC_CATALOG.filter((c) => c.category === 'back');
+  const vehiclePaints = COSMETIC_CATALOG.filter((c) => c.category === 'vehicle-paint');
 
   const updateDraft = (updater: (prev: AvatarConfig) => AvatarConfig) => {
     setDraft((prev) => {
@@ -88,6 +90,8 @@ export const AvatarWardrobeModal: React.FC<AvatarWardrobeModalProps> = ({
       updateDraft((prev) => ({ ...prev, headAccessory: item.value as HeadAccessoryId }));
     } else if (item.category === 'back') {
       updateDraft((prev) => ({ ...prev, backAccessory: item.value as BackAccessoryId }));
+    } else if (item.category === 'vehicle-paint') {
+      updateDraft((prev) => ({ ...prev, vehiclePaint: item.value as VehiclePaintId }));
     }
   };
 
@@ -289,6 +293,45 @@ export const AvatarWardrobeModal: React.FC<AvatarWardrobeModalProps> = ({
                     <span>{item.name}</span>
                     {!owned && (
                       <span className="mt-0.5 rounded-full bg-amber-500/15 px-1.5 text-[9px] font-black text-amber-800">
+                        {busy ? '…' : `🪙${item.priceCoins}`}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Limited Vehicle Paint Livery */}
+          <div>
+            <label className="text-xs font-extrabold text-[#476661]">限定载具涂装（实时作用于全城车队）</label>
+            <div className="mt-1.5 grid grid-cols-2 gap-2">
+              {vehiclePaints.map((item) => {
+                const active = (draft.vehiclePaint ?? 'default') === item.value;
+                const owned = unlockedSet.has(item.id) || item.priceCoins === 0;
+                const busy = buyingId === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleSelectCosmetic(item)}
+                    className={[
+                      'flex cursor-pointer items-center justify-between rounded-xl border px-2.5 py-2 text-left text-xs transition',
+                      active
+                        ? 'border-teal-600 bg-teal-50 font-black text-teal-950 ring-1 ring-teal-500'
+                        : 'border-teal-900/12 bg-white font-bold text-[#0f2926] hover:bg-teal-50/60',
+                    ].join(' ')}
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <span
+                        className="h-3.5 w-3.5 shrink-0 rounded-full border border-black/15"
+                        style={{ backgroundColor: item.primaryColor }}
+                      />
+                      <span className="truncate">{item.name}</span>
+                    </span>
+                    {!owned && (
+                      <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-black text-amber-800">
                         {busy ? '…' : `🪙${item.priceCoins}`}
                       </span>
                     )}
