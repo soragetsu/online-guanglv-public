@@ -252,6 +252,49 @@ export function createGradientSkyDome(options?: {
         return fract(p.x * p.y);
       }
 
+      vec3 hash33(vec3 p) {
+        p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+        p += dot(p, p.yxz + 33.33);
+        return fract((p.xxy + p.yxx) * p.zyx);
+      }
+
+      vec3 starColorFromTemp(float t) {
+        if (t < 0.28) return vec3(0.70, 0.86, 1.00); // Blue-white Vega/Rigel
+        if (t < 0.62) return vec3(0.96, 0.98, 1.00); // Crisp pure white
+        if (t < 0.85) return vec3(1.00, 0.91, 0.74); // Pale golden Capella
+        return vec3(1.00, 0.74, 0.50);               // Warm amber-orange giant
+      }
+
+      vec3 evalStarLayer(
+        vec3 dir,
+        float scale,
+        float threshold,
+        float coreSharp,
+        float haloWeight,
+        float timeSec
+      ) {
+        vec3 p = dir * scale;
+        vec3 cell = floor(p);
+        vec3 f = fract(p);
+        vec3 rnd = hash33(cell);
+        vec3 rnd2 = hash33(cell + vec3(19.17, 43.29, 7.61));
+        if (rnd2.x < threshold) return vec3(0.0);
+
+        // Random 3D jitter strictly inside [0.18, 0.82] prevents grid alignment & cell-edge clipping
+        vec3 starCenter = 0.18 + rnd * 0.64;
+        float dist = length(f - starCenter);
+        float cellMask = smoothstep(0.26, 0.04, dist);
+        if (cellMask <= 0.001) return vec3(0.0);
+
+        float mag = smoothstep(threshold, 1.0, rnd2.x);
+        float core = exp(-dist * dist * mix(coreSharp * 1.45, coreSharp * 0.72, mag));
+        float halo = haloWeight * exp(-dist * 7.8) * (0.35 + 0.65 * mag) * cellMask;
+        float twSpeed = 1.5 + rnd2.y * 4.2;
+        float twinkle = (1.0 - 0.30 * rnd2.y) + 0.30 * rnd2.y * sin(timeSec * twSpeed + rnd2.z * 62.8318);
+        vec3 sCol = starColorFromTemp(rnd.z);
+        return sCol * (core + halo) * (0.42 + 0.88 * mag) * twinkle;
+      }
+
       float noise2D(vec2 p) {
         vec2 i = floor(p);
         vec2 f = fract(p);
@@ -303,22 +346,53 @@ export function createGradientSkyDome(options?: {
         col += uSunGlow * pow(sunAmt, 42.0) * (0.48 + 0.55 * uSunsetFactor) * clearSunMask;
         col += uSunGlow * smoothstep(0.9982, 0.9997, sunAmt) * (2.2 + 1.6 * uSunsetFactor) * clearSunMask;
 
-        // Crisp procedural night starfield & luminous moon disc/halo (0 extra Draw Calls!)
-        if (uStarVisibility > 0.01 && d.y > 0.04) {
-          vec2 starGrid = floor((d.xz / (d.y + 0.35)) * 135.0);
-          float starSeed = hash21(starGrid);
-          if (starSeed > 0.986) {
-            vec2 cellUv = fract((d.xz / (d.y + 0.35)) * 135.0) - 0.5;
-            float starDot = smoothstep(0.32, 0.04, length(cellUv));
-            float twinkle = 0.65 + 0.35 * sin(uTime * (2.2 + fract(starSeed * 71.0) * 3.8) + starSeed * 62.8);
-            float starElev = smoothstep(0.05, 0.32, d.y);
-            vec3 starCol = mix(vec3(0.78, 0.88, 1.0), vec3(1.0, 0.95, 0.84), fract(starSeed * 19.3));
-            col += starCol * starDot * twinkle * starElev * uStarVisibility * 1.45;
+        // True 3D spherical multi-magnitude starfield + restrained cyan-blue Milky Way band (+0 Draw Calls!)
+        vec3 mDir = normalize(uMoonDir);
+        float moonAmt = max(dot(d, mDir), 0.0);
+        if (uStarVisibility > 0.01 && d.y > 0.03) {
+          float starElev = smoothstep(0.04, 0.30, d.y);
+          float moonMask = 1.0 - smoothstep(0.985, 0.9985, moonAmt) * 0.92 * uMoonVisibility;
+
+          // Tilted galactic plane basis for subtle Milky Way nebula band & dust concentration
+          vec3 galNormal = normalize(vec3(0.56, 0.50, -0.66));
+          vec3 galU = normalize(cross(vec3(0.0, 1.0, 0.0), galNormal));
+          vec3 galV = cross(galNormal, galU);
+          float galLat = dot(d, galNormal);
+          float galLon = atan(dot(d, galV), dot(d, galU));
+          float galBand = exp(-galLat * galLat * 14.5);
+
+          vec2 galUv = vec2(galLon * 2.15, galLat * 4.8);
+          float mwWisp = uShaderLod > 0.5 ? fbmLite(galUv) : fbm(galUv);
+          float mwRift = uShaderLod > 0.5 ? 0.55 : fbm(galUv * 2.1 + vec2(4.7, -2.3));
+          float darkLane = 1.0 - 0.44 * exp(-galLat * galLat * 125.0) * smoothstep(0.32, 0.72, mwRift);
+          vec3 mwCol = mix(vec3(0.09, 0.20, 0.35), vec3(0.20, 0.29, 0.44), mwWisp);
+          col += mwCol * galBand * smoothstep(0.26, 0.85, mwWisp) * darkLane * starElev * uStarVisibility * 0.46;
+
+          // Decorrelate star layers with orthogonal 3D rotations so magnitudes never stack
+          mat3 rotL2 = mat3(
+             0.78,  0.34, -0.52,
+            -0.46,  0.88, -0.10,
+             0.42,  0.32,  0.85
+          );
+          mat3 rotL3 = mat3(
+            -0.55,  0.64,  0.53,
+             0.79,  0.22,  0.57,
+             0.26,  0.73, -0.63
+          );
+
+          // Layer 1: Hero 1st-magnitude bright stars with color temperature & delicate micro-halo
+          vec3 stars = evalStarLayer(d, 48.0, 0.946, 78.0, 0.26, uTime) * 1.45;
+          // Layer 2: Scattered 2nd-3rd magnitude medium stars
+          stars += evalStarLayer(rotL2 * d, 112.0, 0.934, 118.0, 0.05, uTime) * 0.95;
+          // Layer 3 (desktop full LOD only): Delicate stardust enriched along the Milky Way
+          if (uShaderLod < 0.5) {
+            float dustThresh = mix(0.922, 0.848, galBand);
+            stars += evalStarLayer(rotL3 * d, 224.0, dustThresh, 145.0, 0.0, uTime) * (0.48 + 0.32 * galBand);
           }
+
+          col += stars * starElev * moonMask * uStarVisibility;
         }
         if (uMoonVisibility > 0.01) {
-          vec3 mDir = normalize(uMoonDir);
-          float moonAmt = max(dot(d, mDir), 0.0);
           col += vec3(0.55, 0.72, 1.0) * pow(moonAmt, 14.0) * 0.24 * uMoonVisibility;
           col += vec3(0.88, 0.94, 1.0) * smoothstep(0.9986, 0.9995, moonAmt) * 1.65 * uMoonVisibility;
         }

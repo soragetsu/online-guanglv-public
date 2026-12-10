@@ -196,6 +196,234 @@ function createGuanglvGlassFacadeTexture(): THREE.CanvasTexture {
 }
 
 /**
+ * Pure black-backed sparse office window emissive map for Guanglv HQ main tower:
+ * - Curtain-wall mullions, mechanical floor, and unlit glass are strictly #000000 (zero daytime bleed / yellow pillar bug!)
+ * - ~31% individual office panes lit in realistic horizontal office suites (warm gold + crisp white LED mix)
+ * - Subtle interior vertical ceiling-to-desk luminance gradient + restrained slanted-crown contour strip
+ */
+function createHqNightWindowEmissiveMap(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 1024;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    // Strictly pitch-black background so only genuine lit office panes emit light at night
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, 1024, 1024);
+
+    const cols = 32;
+    const rows = 44;
+    const cw = 1024 / cols;
+    const rh = 1024 / rows;
+
+    let seed = 884217;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    const mechRow = Math.round(rows * 0.53); // ~row 23 mechanical louver floor stays dark
+
+    for (let r = 1; r < rows; r++) {
+      if (r === mechRow || r === mechRow + 1) continue;
+
+      // Build realistic office suites (contiguous 2-5 window runs) + scattered individual late offices
+      const litMask = new Uint8Array(cols);
+      const suiteCount = r <= 3 ? 3 : r >= rows - 3 ? 4 : 2 + Math.floor(rand() * 3);
+      for (let s = 0; s < suiteCount; s++) {
+        const startC = Math.floor(rand() * cols);
+        const span = 2 + Math.floor(rand() * 3);
+        for (let k = 0; k < span; k++) {
+          if (rand() > 0.14) {
+            litMask[(startC + k) % cols] = 1;
+          }
+        }
+      }
+      // Cap per-floor fill around 28%-35% while allowing occasional isolated desk lights
+      for (let c = 0; c < cols; c++) {
+        if (!litMask[c] && rand() > 0.91) {
+          litMask[c] = 1;
+        }
+      }
+
+      for (let c = 0; c < cols; c++) {
+        if (!litMask[c]) continue;
+
+        const toneRng = rand();
+        const bright = 0.62 + rand() * 0.38;
+        let topCol: string;
+        let botCol: string;
+
+        if (r >= rows - 2) {
+          // Ground-adjacent atrium mezzanine: welcoming warm golden glow
+          topCol = `rgba(255, 224, 162, ${(0.88 * bright).toFixed(2)})`;
+          botCol = `rgba(214, 148, 72, ${(0.56 * bright).toFixed(2)})`;
+        } else if (toneRng < 0.44) {
+          // Warm golden-ivory executive / lounge lighting
+          topCol = `rgba(255, 226, 168, ${(0.95 * bright).toFixed(2)})`;
+          botCol = `rgba(222, 164, 88, ${(0.52 * bright).toFixed(2)})`;
+        } else if (toneRng < 0.78) {
+          // Clean neutral-warm modern office lighting
+          topCol = `rgba(255, 242, 214, ${(0.92 * bright).toFixed(2)})`;
+          botCol = `rgba(205, 184, 148, ${(0.48 * bright).toFixed(2)})`;
+        } else {
+          // Crisp cool-white LED office bays
+          topCol = `rgba(218, 238, 255, ${(0.92 * bright).toFixed(2)})`;
+          botCol = `rgba(148, 186, 224, ${(0.46 * bright).toFixed(2)})`;
+        }
+
+        const x = c * cw + 3.0;
+        const y = r * rh + 3.0;
+        const pw = cw - 6.0;
+        const ph = rh - 6.0;
+        const grad = ctx.createLinearGradient(x, y, x, y + ph);
+        grad.addColorStop(0, topCol);
+        grad.addColorStop(0.72, botCol);
+        grad.addColorStop(1, 'rgba(30, 24, 18, 0.25)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(x, y, pw, ph);
+
+        // Occasional subtle interior blind/divider shadow inside a pane
+        if (rand() > 0.68) {
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+          ctx.fillRect(x, y + ph * 0.68, pw, ph * 0.32);
+        }
+      }
+    }
+
+    // Restrained architectural sky-crown contour LED line right along the top crown rim
+    const crownGrad = ctx.createLinearGradient(0, 2, 0, 12);
+    crownGrad.addColorStop(0, 'rgba(255, 232, 184, 0.85)');
+    crownGrad.addColorStop(0.55, 'rgba(255, 212, 138, 0.55)');
+    crownGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = crownGrad;
+    ctx.fillRect(0, 2, 1024, 10);
+
+    // Re-stamp crisp pitch-black aluminum mullions over entire map so grid lines never bleed
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 4;
+    for (let c = 0; c <= cols; c++) {
+      ctx.beginPath();
+      ctx.moveTo(c * cw, 12);
+      ctx.lineTo(c * cw, 1024);
+      ctx.stroke();
+    }
+    for (let r = 1; r <= rows; r++) {
+      ctx.beginPath();
+      ctx.moveTo(0, r * rh);
+      ctx.lineTo(1024, r * rh);
+      ctx.stroke();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.repeat.set(2, 1);
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Pure black-backed warm architectural atrium emissive map for the ground lobby curtain wall.
+ * Illuminates recessed ceiling coves & interior depth behind pitch-black vertical aluminum mullions.
+ */
+function createLobbyNightEmissiveMap(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, 1024, 512);
+
+    const cols = 8;
+    const colW = 1024 / cols;
+    for (let c = 0; c < cols; c++) {
+      const bx = c * colW + 10;
+      const bw = colW - 20;
+      const cove = ctx.createLinearGradient(bx, 32, bx, 480);
+      cove.addColorStop(0.0, 'rgba(255, 228, 168, 0.82)');
+      cove.addColorStop(0.28, 'rgba(255, 206, 132, 0.56)');
+      cove.addColorStop(0.68, 'rgba(218, 152, 84, 0.24)');
+      cove.addColorStop(1.0, 'rgba(32, 22, 14, 0.08)');
+      ctx.fillStyle = cove;
+      ctx.fillRect(bx, 24, bw, 468);
+    }
+
+    // Dark interior structural columns & crisp sealed mullions stay unlit
+    ctx.fillStyle = '#000000';
+    for (let x = 90; x < 1024; x += 170) {
+      ctx.fillRect(x, 60, 38, 452);
+    }
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 12;
+    for (let c = 0; c <= cols; c++) {
+      const x = c * colW;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, 512);
+      ctx.stroke();
+    }
+    for (const y of [18, 180, 345, 502]) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(1024, y);
+      ctx.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Pure black-backed sparse office window emissive map for the flanking CBD companion towers.
+ */
+function createSideTowerNightEmissiveMap(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, 512, 512);
+
+    const finCount = 16;
+    const step = 512 / finCount;
+    let seed = 319421;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    for (let r = 2; r < 24; r++) {
+      const floorBias = rand() > 0.35 ? 0.34 : 0.16;
+      for (let i = 0; i < finCount; i++) {
+        if (rand() > floorBias) continue;
+        const warm = rand() < 0.65;
+        ctx.fillStyle = warm
+          ? rand() < 0.5
+            ? '#ffd996'
+            : '#ffe8be'
+          : '#d6ecff';
+        ctx.fillRect(i * step + step * 0.46, r * 21.3 + 3, step * 0.48, 14);
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
  * Soft-Denial Closed Reflective Ground Lobby Curtain Wall:
  * Dark tinted reflective glass + faux parallax interior atrium depth behind sleek vertical mullions.
  * Communicates "grand architectural landmark — exterior view only" in 0.5s with zero misleading white hole!
@@ -655,6 +883,7 @@ export function createGuanglvHQComplex(
   // ===========================================================================
   const towerGeo = createSlantedEllipticalTowerGeo(15.2, 9.4, 96, 12);
   const glassTex = createGuanglvGlassFacadeTexture();
+  const hqNightWindowTex = createHqNightWindowEmissiveMap();
   const glassPbrMaps = createGlassFacadePbrMaps();
   const towerMat = new THREE.MeshPhysicalMaterial({
     map: glassTex,
@@ -666,17 +895,19 @@ export function createGuanglvHQComplex(
     clearcoat: 0.92,
     clearcoatRoughness: 0.08,
     envMapIntensity: 1.95,
-    emissive: new THREE.Color(0x16323c),
-    emissiveMap: glassTex,
-    emissiveIntensity: 0.08,
+    emissive: new THREE.Color(0xffffff),
+    emissiveMap: hqNightWindowTex,
+    emissiveIntensity: 0.0,
   });
   patchStylizedPbrMaterial(towerMat, { hueShiftStrength: 0.14, heightFog: true });
   styleUnifier.registerWarmMaterial({
     material: towerMat,
-    dayColor: 0x16323c,
-    sunsetColor: 0x2a526e,
-    dayIntensity: 0.08,
-    sunsetIntensity: 0.22,
+    category: 'building-window',
+    dayColor: 0x000000,
+    sunsetColor: 0xffffff,
+    dayIntensity: 0.0,
+    sunsetIntensity: 1.55,
+    phaseOffset: 0.42,
   });
 
   const mainTower = new THREE.Mesh(towerGeo, towerMat);
@@ -721,6 +952,7 @@ export function createGuanglvHQComplex(
   //    (Physically shaded smoked glass — reflects real HDRI sky/sun without fake orange tint!)
   // ===========================================================================
   const lobbyCurtainTex = createClosedLobbyCurtainTexture();
+  const lobbyNightEmissiveTex = createLobbyNightEmissiveMap();
   const closedLobbyMat = new THREE.MeshPhysicalMaterial({
     map: lobbyCurtainTex,
     roughness: 0.12,
@@ -728,17 +960,19 @@ export function createGuanglvHQComplex(
     clearcoat: 0.88,
     clearcoatRoughness: 0.08,
     envMapIntensity: 1.65,
-    emissive: new THREE.Color(0x0b1f26),
-    emissiveMap: lobbyCurtainTex,
-    emissiveIntensity: 0.1,
+    emissive: new THREE.Color(0xffffff),
+    emissiveMap: lobbyNightEmissiveTex,
+    emissiveIntensity: 0.04,
   });
   patchStylizedPbrMaterial(closedLobbyMat, { hueShiftStrength: 0.14, heightFog: true });
   styleUnifier.registerWarmMaterial({
     material: closedLobbyMat,
+    category: 'building-window',
     dayColor: 0x0b1f26,
-    sunsetColor: 0xffc46b,
-    dayIntensity: 0.1,
-    sunsetIntensity: 0.58,
+    sunsetColor: 0xfff0d4,
+    dayIntensity: 0.04,
+    sunsetIntensity: 1.15,
+    phaseOffset: 0.3,
   });
   const lobbyCurtain = new THREE.Mesh(
     new THREE.CylinderGeometry(15.45, 15.45, 7.6, 28, 1, true, -Math.PI * 0.34, Math.PI * 0.68),
@@ -798,9 +1032,19 @@ export function createGuanglvHQComplex(
     clearcoatRoughness: 0.1,
     envMapIntensity: 1.6,
     emissive: new THREE.Color(0x0d242c),
-    emissiveIntensity: 0.08,
+    emissiveMap: lobbyNightEmissiveTex,
+    emissiveIntensity: 0.04,
   });
   patchStylizedPbrMaterial(podiumGlassMat, { hueShiftStrength: 0.14, heightFog: true });
+  styleUnifier.registerWarmMaterial({
+    material: podiumGlassMat,
+    category: 'building-window',
+    dayColor: 0x0d242c,
+    sunsetColor: 0xffe4b8,
+    dayIntensity: 0.04,
+    sunsetIntensity: 0.65,
+    phaseOffset: 0.36,
+  });
   batcher.addBox(22, 13.0, 15.5, podiumGlassMat, [23, 6.5, 1.5], { castShadow: true });
   batcher.addBox(22.6, 1.1, 16.1, silverMetalMat, [23, 13.2, 1.5], { castShadow: true });
   batcher.addBox(22.6, 0.55, 16.0, darkMetalMat, [23, 6.6, 1.5]);
@@ -840,15 +1084,26 @@ export function createGuanglvHQComplex(
   // 5. Flanking Companion CBD Towers (44m & 48m — batched into 1 Draw Call!)
   // ===========================================================================
   const sideTowerTex = createSideTowerTexture();
+  const sideTowerNightTex = createSideTowerNightEmissiveMap();
   const sideTowerMat = new THREE.MeshStandardMaterial({
     map: sideTowerTex,
     roughness: 0.36,
     metalness: 0.32,
     envMapIntensity: 1.05,
-    emissive: new THREE.Color(0x1e293b),
-    emissiveIntensity: 0.06,
+    emissive: new THREE.Color(0xffffff),
+    emissiveMap: sideTowerNightTex,
+    emissiveIntensity: 0.0,
   });
   patchStylizedPbrMaterial(sideTowerMat, { hueShiftStrength: 0.16, heightFog: true });
+  styleUnifier.registerWarmMaterial({
+    material: sideTowerMat,
+    category: 'building-window',
+    dayColor: 0x000000,
+    sunsetColor: 0xffffff,
+    dayIntensity: 0.0,
+    sunsetIntensity: 1.35,
+    phaseOffset: 0.58,
+  });
 
   batcher.addBox(18, 44, 18, sideTowerMat, [-48, 22, -6], { castShadow: true });
   physics.addStaticBox([ox - 48, oy + 22, oz - 6], [9, 22, 9]);
@@ -1022,16 +1277,22 @@ export function createGuanglvHQComplex(
   group.add(totemFront);
 
   // Floating rotating golden-teal beacon diamond above the check-in pillar (HDR emissive for Selective Bloom!)
-  const checkinBeacon = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.55, 0),
-    new THREE.MeshStandardMaterial({
-      color: 0xfbbf24,
-      emissive: new THREE.Color(0xffb830),
-      emissiveIntensity: 1.65,
-      roughness: 0.18,
-      metalness: 0.72,
-    })
-  );
+  const checkinBeaconMat = new THREE.MeshStandardMaterial({
+    color: 0xfbbf24,
+    emissive: new THREE.Color(0xffb830),
+    emissiveIntensity: 1.35,
+    roughness: 0.18,
+    metalness: 0.72,
+  });
+  styleUnifier.registerWarmMaterial({
+    material: checkinBeaconMat,
+    category: 'landmark-beacon',
+    dayColor: 0xd97706,
+    sunsetColor: 0xffc845,
+    dayIntensity: 0.95,
+    sunsetIntensity: 2.1,
+  });
+  const checkinBeacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), checkinBeaconMat);
   checkinBeacon.position.set(0, 4.95, pillarZ);
   group.add(checkinBeacon);
   physics.addStaticBox([ox, oy + 2.0, oz + pillarZ], [1.1, 2.0, 0.45]);

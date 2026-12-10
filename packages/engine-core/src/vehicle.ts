@@ -142,9 +142,9 @@ export class VehicleActor {
   private readonly wheels: THREE.Object3D[] = [];
   private parkedWheelsMesh: THREE.Mesh | null = null;
   private readonly frontWheelPivots: THREE.Object3D[] = [];
-  private readonly headlightCones: THREE.Mesh[] = [];
-  private readonly headlightSpotLeft: THREE.SpotLight;
-  private readonly headlightSpotRight: THREE.SpotLight;
+  private readonly headlightLensMat: THREE.MeshBasicMaterial;
+  private readonly headlightLensMesh: THREE.Mesh | null;
+  private readonly headlightSpots: THREE.SpotLight[] = [];
   private readonly contactShadowMesh: THREE.Mesh;
   private readonly brakeLightMat: THREE.MeshBasicMaterial;
   private readonly brakeLightMesh: THREE.Mesh | null;
@@ -326,30 +326,39 @@ export class VehicleActor {
     this.brakeGlowMesh.visible = false;
     this.chassisGroup.add(this.brakeGlowMesh);
 
-    // Tunnel headlight cones & real SpotLights
-    const coneMat = new THREE.MeshBasicMaterial({
-      color: 0xfff8dc,
-      transparent: true,
-      opacity: 0.065,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
+    // Subtle glowing headlight lens beads (flush on lamp housing — ZERO floating volumetric cones!)
+    this.headlightLensMat = new THREE.MeshBasicMaterial({
+      color: 0xfff6dd,
+      toneMapped: false,
     });
-    const sides =
-      this.spec.headlightSpreadX > 0
-        ? [-this.spec.headlightSpreadX, this.spec.headlightSpreadX]
-        : [0];
+    const isDualHeadlamp = this.spec.headlightSpreadX > 0.001;
+    const sides = isDualHeadlamp
+      ? [-this.spec.headlightSpreadX, this.spec.headlightSpreadX]
+      : [0];
+    const lensParts: THREE.BufferGeometry[] = [];
     for (const side of sides) {
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(1.05, 9, 10, 1, true), coneMat);
-      cone.rotation.x = Math.PI / 2;
-      cone.position.set(side, this.spec.headlightY - 0.12, this.spec.headlightZ - 4.6);
-      cone.visible = false;
-      this.chassisGroup.add(cone);
-      this.headlightCones.push(cone);
+      const lensGeo = isDualHeadlamp
+        ? new THREE.BoxGeometry(0.24, 0.13, 0.04)
+        : new THREE.CylinderGeometry(0.095, 0.095, 0.03, 12);
+      if (!isDualHeadlamp) {
+        lensGeo.rotateX(Math.PI / 2);
+      }
+      lensGeo.translate(side, this.spec.headlightY, this.spec.headlightZ - 0.02);
+      lensParts.push(lensGeo);
     }
+    const lensMesh = addMergedParts(this.chassisGroup, this.headlightLensMat, lensParts, false);
+    if (lensMesh) {
+      lensMesh.name = 'vehicle-headlight-lenses';
+      lensMesh.userData.liverySlot = 'skip';
+      lensMesh.userData.visualRole = 'skip-enhancer';
+      lensMesh.visible = false;
+    }
+    this.headlightLensMesh = lensMesh;
 
-    this.headlightSpotLeft = this.createHeadlightSpot(-this.spec.headlightSpreadX);
-    this.headlightSpotRight = this.createHeadlightSpot(this.spec.headlightSpreadX);
+    // Real ground-projecting SpotLight(s) managed via `vehicle-headlight` LightSourceCategory
+    for (const side of sides) {
+      this.headlightSpots.push(this.createHeadlightSpot(side));
+    }
 
     // Expanding visual horn ring
     const ringGeo = new THREE.RingGeometry(0.7, 0.95, 24);
@@ -620,17 +629,30 @@ export class VehicleActor {
   }
 
   private createHeadlightSpot(xOffset: number): THREE.SpotLight {
-    const spot = new THREE.SpotLight(0xfff5d6, 0, 58, Math.PI * 0.28, 0.6, 1.1);
-    spot.position.set(xOffset, this.spec.headlightY, this.spec.headlightZ + 0.08);
+    const isSingleLamp = this.spec.headlightSpreadX <= 0.001;
+    const distance = isSingleLamp ? 48 : 58;
+    const angle = isSingleLamp ? Math.PI * 0.25 : Math.PI * 0.23;
+    const penumbra = 0.84;
+    const decay = 1.24;
+    const spot = new THREE.SpotLight(0xfff4da, 0, distance, angle, penumbra, decay);
+    spot.position.set(xOffset, this.spec.headlightY, this.spec.headlightZ - 0.04);
     // CRITICAL PERF: Keep SpotLights hidden whenever off so Three.js NEVER compiles 22+ parked
     // vehicle SpotLights into every world PBR fragment shader (`NUM_SPOT_LIGHTS` stays 0 outdoors!).
     spot.visible = false;
     const target = new THREE.Object3D();
-    target.position.set(xOffset * 1.3, 0.3, -18);
+    target.position.set(
+      xOffset * 1.15,
+      0.0,
+      this.spec.headlightZ - (isSingleLamp ? 15.0 : 17.5)
+    );
     this.chassisGroup.add(target);
     spot.target = target;
     this.chassisGroup.add(spot);
     return spot;
+  }
+
+  public getHeadlightLights(): readonly THREE.SpotLight[] {
+    return this.headlightSpots;
   }
 
   private resetDynamicStates(initialSpeed = 0): void {
@@ -822,14 +844,18 @@ export class VehicleActor {
     ];
   }
 
-  public setHeadlights(enabled: boolean, intensity = 22): void {
+  public setHeadlights(enabled: boolean, intensity = 28): void {
     const active = enabled && intensity > 0.01;
-    this.headlightSpotLeft.visible = active;
-    this.headlightSpotRight.visible = active;
-    this.headlightSpotLeft.intensity = active ? intensity : 0;
-    this.headlightSpotRight.intensity = active ? intensity : 0;
-    for (const cone of this.headlightCones) {
-      cone.visible = enabled;
+    for (const spot of this.headlightSpots) {
+      spot.visible = active;
+      spot.intensity = active ? intensity : 0;
+    }
+    if (this.headlightLensMesh) {
+      this.headlightLensMesh.visible = active;
+      if (active) {
+        const hdr = clamp(1.15 + (intensity / 36) * 0.95, 1.1, 2.2);
+        this.headlightLensMat.color.setRGB(hdr, hdr * 0.96, hdr * 0.84);
+      }
     }
   }
 

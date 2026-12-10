@@ -20,6 +20,7 @@ import {
   GeometryBatcher,
   SpatialRegistry,
   TIME_OF_DAY_CONFIGS,
+  attachProceduralBuildingWindowLight,
   buildBatchedCC0Group,
   cloneMaterialSafely,
   createArchitecturalSignTexture,
@@ -1228,6 +1229,10 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
       [-135, -34, Math.PI / 2],
       ...this.qilou.furnishingLampCoords,
     ];
+    // Exact luminaire underside offset of `light-curved.glb` calibrated to 6.4m height (centered XZ):
+    // local arm tip sits at (0, +6.16m, -0.83m) relative to lamp base [lx, 0.18, lz].
+    const LAMP_ARM_REACH_Z = -0.83;
+    const LAMP_HEAD_WORLD_Y = 0.18 + 6.16;
     lampCoords.forEach(([lx, lz, yaw], idx) => {
       cc0PropPlacements.push({
         url: CC0_ASSETS.props.lightCurved,
@@ -1239,6 +1244,20 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
       spatial.registerBox(`lamp-${idx}`, 'lamp', [lx, 3.2, lz], [0.44, 6.4, 0.44], {
         hasCollider: true,
         hardBlocker: true,
+      });
+
+      const emitterX = lx + LAMP_ARM_REACH_Z * Math.sin(yaw);
+      const emitterZ = lz + LAMP_ARM_REACH_Z * Math.cos(yaw);
+      ctx.lighting.registerStreetlamp({
+        id: `hub-streetlamp-${idx}`,
+        emitterPosition: [emitterX, LAMP_HEAD_WORLD_Y, emitterZ],
+        groundPosition: [emitterX, 0.245, emitterZ],
+        yaw,
+        color: 0xffcf82,
+        poolRadius: 7.2,
+        intensity: 1.0,
+        headScale: 1.0,
+        pointLightDistance: 22,
       });
     });
 
@@ -1296,6 +1315,18 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
         if (!sharedBuildingMat) {
           sharedBuildingMat = cloneMaterialSafely(obj.material);
           sharedBuildingMat.color.multiply(new THREE.Color(0xfcefd9));
+          // Zero-DC procedural sparse night windows on Kenney glass facade swatches (col5_row1)
+          if (sharedBuildingMat instanceof THREE.MeshStandardMaterial) {
+            attachProceduralBuildingWindowLight(sharedBuildingMat, ctx.lighting, {
+              id: 'hub-cc0-skyline-windows',
+              floorHeightM: 3.1,
+              bayWidthM: 2.35,
+              litRatio: 0.35,
+              nightIntensity: 1.65,
+              glassUvBounds: [0.62, 0.755, 0.245, 0.505],
+              phaseOffset: 0.52,
+            });
+          }
         }
         obj.material = sharedBuildingMat;
         obj.castShadow = true;

@@ -4,6 +4,7 @@ export * from './world';
 export * from './input';
 export * from './visual';
 export * from './environment';
+export * from './lighting';
 export * from './physics';
 export * from './transition';
 export * from './profile';

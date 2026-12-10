@@ -203,6 +203,7 @@ export function createLingnanQilouDetailLayer(styleUnifier: StyleUnifier): THREE
   patchStylizedPbrMaterial(stainedAmberGlass, { hueShiftStrength: 0.15, heightFog: true });
   styleUnifier.registerWarmMaterial({
     material: stainedAmberGlass,
+    category: 'building-window',
     dayColor: 0x7c4a12,
     sunsetColor: 0xffa62b,
     dayIntensity: 0.22,
@@ -330,9 +331,10 @@ export function createLingnanQilouDetailLayer(styleUnifier: StyleUnifier): THREE
       envMapIntensity: 0.85,
     });
     patchStylizedPbrMaterial(silkLanternMat, { hueShiftStrength: 0.12, heightFog: true });
-    // Drives crisp warm Selective Bloom halos during Golden Hour & Sunset!
+    // Drives crisp warm Selective Bloom halos during Golden Hour & Night!
     styleUnifier.registerWarmMaterial({
       material: silkLanternMat,
+      category: 'lantern-warm',
       dayColor: 0x991b1b,
       sunsetColor: 0xff7a1f,
       dayIntensity: 0.35,

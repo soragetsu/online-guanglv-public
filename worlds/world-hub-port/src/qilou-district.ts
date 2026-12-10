@@ -83,6 +83,7 @@ export function buildEastQilouDistrict(
   });
   styleUnifier.registerWarmMaterial({
     material: qilouWindowMat,
+    category: 'building-window',
     dayColor: 0x3b6070,
     sunsetColor: 0xffb347,
     dayIntensity: 0.14,
@@ -97,6 +98,7 @@ export function buildEastQilouDistrict(
   });
   styleUnifier.registerWarmMaterial({
     material: lanternMat,
+    category: 'lantern-warm',
     dayColor: 0x991b1b,
     sunsetColor: 0xff7b24,
     dayIntensity: 0.25,

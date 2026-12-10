@@ -2,12 +2,14 @@ import * as THREE from 'three';
 import {
   QUALITY_PROFILE_SPECS,
   type LegacyTimeOfDayPreset,
+  type LightSourceCategory,
   type QualityProfileSpec,
 } from '@guanglv/shared-protocol';
 import { GUANGLV_PALETTE, PALETTE_SWATCH_HEX } from './palette';
 import { createGradientSkyDome } from './procedural-textures';
 import type { CsmShadowManager } from './visual/csm-shadows';
 import type { ResolvedAtmosphereState } from './visual/environment-cycle';
+import type { LightSourceManager } from './visual/light-source-manager';
 import { ShadowController } from './visual/shadow-controller';
 import {
   disposeSharedPbrTextureSets,
@@ -170,6 +172,10 @@ export interface WarmEmissiveBinding {
   sunsetColor: number;
   dayIntensity: number;
   sunsetIntensity: number;
+  /** Optional semantic light category when forwarded to LightSourceManager. */
+  category?: LightSourceCategory;
+  /** Optional phase offset [0..1] for staggered activation or breathing. */
+  phaseOffset?: number;
 }
 
 export interface AtmosphereOptions {
@@ -219,6 +225,7 @@ export class StyleUnifier {
   private currentWarmGlowFactor = 0.14;
   private lastResolvedAtmosphere: ResolvedAtmosphereState | null = null;
   private warmBindings: WarmEmissiveBinding[] = [];
+  private lightSourceManager: LightSourceManager | null = null;
   private onExposureChange: ((exposure: number, bloomIntensity: number) => void) | null = null;
   private qualityProfile: QualityProfileSpec = QUALITY_PROFILE_SPECS.ultra;
   private lastAtmosphereOptions: AtmosphereOptions = {};
@@ -617,7 +624,27 @@ export class StyleUnifier {
     this.activeSkyDome = null;
   }
 
+  public attachLightSourceManager(manager: LightSourceManager | null): void {
+    this.lightSourceManager = manager;
+  }
+
+  public getLightSourceManager(): LightSourceManager | null {
+    return this.lightSourceManager;
+  }
+
   public registerWarmMaterial(binding: WarmEmissiveBinding): void {
+    if (this.lightSourceManager) {
+      this.lightSourceManager.registerMaterialLight({
+        category: binding.category ?? 'lantern-warm',
+        material: binding.material,
+        dayColor: binding.dayColor,
+        nightColor: binding.sunsetColor,
+        dayIntensity: binding.dayIntensity,
+        nightIntensity: binding.sunsetIntensity,
+        phaseOffset: binding.phaseOffset,
+      });
+      return;
+    }
     this.warmBindings.push(binding);
     this.applyWarmBinding(binding, this.currentWarmGlowFactor);
   }

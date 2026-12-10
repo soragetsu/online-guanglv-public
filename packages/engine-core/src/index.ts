@@ -34,6 +34,7 @@ export * from './visual/pbr-texture-sets';
 export * from './visual/stylized-pbr';
 export * from './visual/csm-shadows';
 export * from './visual/environment-cycle';
+export * from './visual/light-source-manager';
 export * from './visual/weather-fx';
 export * from './visual/shadow-controller';
 export * from './visual/quality-profile';

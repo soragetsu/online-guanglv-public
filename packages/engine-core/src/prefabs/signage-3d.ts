@@ -366,6 +366,7 @@ export function createQilou3DSignageSuite(styleUnifier: StyleUnifier): THREE.Gro
   patchStylizedPbrMaterial(plaqueMat, { hueShiftStrength: 0.14, heightFog: true });
   styleUnifier.registerWarmMaterial({
     material: plaqueMat,
+    category: 'neon-signage',
     dayColor: 0xffe4b5,
     sunsetColor: 0xffb84d,
     dayIntensity: 0.5,
@@ -390,6 +391,7 @@ export function createQilou3DSignageSuite(styleUnifier: StyleUnifier): THREE.Gro
   patchStylizedPbrMaterial(neonMat, { hueShiftStrength: 0.1, heightFog: true });
   styleUnifier.registerWarmMaterial({
     material: neonMat,
+    category: 'neon-signage',
     dayColor: 0xffffff,
     sunsetColor: 0xffecd2,
     dayIntensity: 0.65,
