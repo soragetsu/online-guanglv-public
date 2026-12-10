@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { MiniGameSlotId } from '@guanglv/mini-games';
 import {
   DEFAULT_AVATAR_CONFIG,
+  DEFAULT_GAME_DAY_CYCLE_SEC,
   FREE_COSMETIC_IDS,
   type EconomySnapshot,
   type EnginePerformanceStats,
@@ -10,6 +11,7 @@ import {
   type TransitionState,
   type VehicleTelemetry,
   type VisualQualityTier,
+  type WorldEnvironmentSnapshot,
   type WorldMeta,
 } from '@guanglv/shared-protocol';
 
@@ -130,6 +132,7 @@ export interface HudStoreState {
   photoGridVisible: boolean;
   photoFov: number;
   timeOfDay: TimeOfDayId;
+  environment: WorldEnvironmentSnapshot;
   tiltShiftEnabled: boolean;
   exhibitionOpen: boolean;
   activeMiniGame: ActiveMiniGameSession | null;
@@ -200,6 +203,7 @@ export interface HudStoreState {
   togglePhotoGrid: () => void;
   setPhotoFov: (fov: number) => void;
   setTimeOfDay: (preset: TimeOfDayId) => void;
+  setEnvironment: (environment: WorldEnvironmentSnapshot) => void;
   setTiltShiftEnabled: (enabled: boolean) => void;
   setExhibitionOpen: (open: boolean) => void;
   setActiveMiniGame: (session: ActiveMiniGameSession | null) => void;
@@ -271,6 +275,38 @@ const DEFAULT_ECONOMY: EconomySnapshot = {
   miniGameScores: {},
   fishingDex: {},
   miniGameAchievements: [],
+};
+
+const DEFAULT_ENVIRONMENT: WorldEnvironmentSnapshot = {
+  timeHours: 10.5,
+  timeFormatted: '10:30',
+  phaseId: 'day',
+  phaseLabel: '清透晴昼',
+  phaseIcon: '☀️',
+  legacyTimeOfDay: 'day',
+  sunElevationDeg: 58,
+  isNight: false,
+  nightFactor: 0,
+  warmGlowFactor: 0.14,
+  headlightsRecommended: false,
+  weather: 'clear',
+  targetWeather: 'clear',
+  weatherLabel: '晴朗',
+  weatherIcon: '☀️',
+  weatherTransition: 1,
+  rainIntensity: 0,
+  wetness: 0,
+  cloudCoverage: 0.24,
+  fogDensityFactor: 1,
+  windStrength: 1,
+  lightningPulse: 0,
+  timeMode: 'server',
+  timeScale: 1,
+  weatherMode: 'server',
+  authority: 'offline-fallback',
+  cycleDurationSec: DEFAULT_GAME_DAY_CYCLE_SEC,
+  serverSynced: false,
+  serverNowMs: Date.now(),
 };
 
 const DEFAULT_FISHING: FishingHudState = {
@@ -432,6 +468,7 @@ export const useHudStore = create<HudStoreState>((set) => ({
   photoGridVisible: true,
   photoFov: 54,
   timeOfDay: 'day',
+  environment: DEFAULT_ENVIRONMENT,
   tiltShiftEnabled: false,
   exhibitionOpen: false,
   activeMiniGame: null,
@@ -539,6 +576,11 @@ export const useHudStore = create<HudStoreState>((set) => ({
   togglePhotoGrid: () => set((s) => ({ photoGridVisible: !s.photoGridVisible })),
   setPhotoFov: (photoFov) => set({ photoFov }),
   setTimeOfDay: (timeOfDay) => set({ timeOfDay }),
+  setEnvironment: (environment) =>
+    set({
+      environment,
+      timeOfDay: environment.legacyTimeOfDay,
+    }),
   setTiltShiftEnabled: (tiltShiftEnabled) => set({ tiltShiftEnabled }),
   setExhibitionOpen: (exhibitionOpen) => set({ exhibitionOpen }),
   setActiveMiniGame: (activeMiniGame) => set({ activeMiniGame }),

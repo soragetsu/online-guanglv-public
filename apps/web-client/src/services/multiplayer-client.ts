@@ -4,13 +4,20 @@ import type {
   LocalPosePacket,
   PlayerPresenceState,
   QuickEmoteId,
+  ServerEnvironmentState,
   WsClientMessage,
   WsServerMessage,
 } from '@guanglv/shared-protocol';
 
 export interface MultiplayerClientCallbacks {
   onStatusChange?: (status: 'connecting' | 'online' | 'offline-fallback') => void;
-  onWelcome?: (sessionId: string, userId: string, worldId: string) => void;
+  onWelcome?: (
+    sessionId: string,
+    userId: string,
+    worldId: string,
+    environment?: ServerEnvironmentState
+  ) => void;
+  onEnvironmentSync?: (environment: ServerEnvironmentState) => void;
   onSnapshot?: (worldId: string, players: PlayerPresenceState[], onlineTotal: number) => void;
   onPlayerJoined?: (player: PlayerPresenceState, onlineTotal: number) => void;
   onPlayerUpdated?: (sessionId: string, patch: Partial<PlayerPresenceState>) => void;
@@ -92,7 +99,13 @@ export class MultiplayerClient {
       }
       switch (msg.type) {
         case 'welcome':
-          this.callbacks.onWelcome?.(msg.sessionId, msg.userId, msg.worldId);
+          this.callbacks.onWelcome?.(msg.sessionId, msg.userId, msg.worldId, msg.environment);
+          if (msg.environment) {
+            this.callbacks.onEnvironmentSync?.(msg.environment);
+          }
+          break;
+        case 'environment_sync':
+          this.callbacks.onEnvironmentSync?.(msg.environment);
           break;
         case 'room_snapshot':
           this.callbacks.onSnapshot?.(msg.worldId, msg.players, msg.onlineTotal);
@@ -164,6 +177,10 @@ export class MultiplayerClient {
 
   public sendEmote(emoteId: QuickEmoteId, text: string): void {
     this.send({ type: 'emote', emoteId, text });
+  }
+
+  public requestEnvironment(): void {
+    this.send({ type: 'request_environment' });
   }
 
   private cleanupSocketOnly(): void {

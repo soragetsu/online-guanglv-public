@@ -25,6 +25,7 @@ import {
   type RedeemVoucherResponse,
   type RewardActionRequest,
   type RewardActionResponse,
+  type ServerEnvironmentState,
   type SessionBootstrapResponse,
   type UpdateProfilePayload,
   type VoucherTicket,
@@ -151,6 +152,10 @@ class LocalFallbackBridgeAdapter implements IGuanglvBridgeAdapter {
       profile: structuredClone(s.profile),
       economy: structuredClone(s.economy),
     };
+  }
+
+  public async getEnvironment(): Promise<ServerEnvironmentState | null> {
+    return null;
   }
 
   public async updateProfile(payload: UpdateProfilePayload): Promise<PlayerProfile> {
@@ -551,6 +556,19 @@ export class HybridGuanglvBridge implements IGuanglvBridgeAdapter {
       this.token = localRes.token;
       return localRes;
     }
+  }
+
+  public async getEnvironment(): Promise<ServerEnvironmentState | null> {
+    if (this.activeMode === 'server') {
+      try {
+        const res = await fetchWithTimeout('/api/environment', { method: 'GET' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return (await res.json()) as ServerEnvironmentState;
+      } catch {
+        // Ignore network transient and keep client interpolation
+      }
+    }
+    return this.fallback.getEnvironment();
   }
 
   public async updateProfile(payload: UpdateProfilePayload): Promise<PlayerProfile> {

@@ -26,6 +26,7 @@ import {
   type VehicleDefinition,
   type VehicleVisualSpec,
 } from './vehicle-registry';
+import type { VehicleHeadlightBeamAnchor } from './visual/light-source-manager';
 
 export interface VehicleConfig {
   id?: string;
@@ -142,9 +143,12 @@ export class VehicleActor {
   private readonly wheels: THREE.Object3D[] = [];
   private parkedWheelsMesh: THREE.Mesh | null = null;
   private readonly frontWheelPivots: THREE.Object3D[] = [];
-  private readonly headlightCones: THREE.Mesh[] = [];
-  private readonly headlightSpotLeft: THREE.SpotLight;
-  private readonly headlightSpotRight: THREE.SpotLight;
+  private readonly headlightLensMat: THREE.MeshBasicMaterial;
+  private readonly headlightLensMesh: THREE.Mesh | null;
+  private readonly headlightSpots: THREE.SpotLight[] = [];
+  private readonly tmpHeadOrigin = new THREE.Vector3();
+  private readonly tmpHeadTarget = new THREE.Vector3();
+  private readonly headlightAnchorCache: VehicleHeadlightBeamAnchor[] = [];
   private readonly contactShadowMesh: THREE.Mesh;
   private readonly brakeLightMat: THREE.MeshBasicMaterial;
   private readonly brakeLightMesh: THREE.Mesh | null;
@@ -194,6 +198,7 @@ export class VehicleActor {
 
   // Surface & 2nd-Order Spring-Damper Suspension states
   private currentSurface: VehicleSurfaceKind = 'asphalt';
+  private weatherWetness = 0;
   private lastGroundHeight = 0;
   private groundSlopeRad = 0;
   private rollPos = 0;
@@ -325,30 +330,39 @@ export class VehicleActor {
     this.brakeGlowMesh.visible = false;
     this.chassisGroup.add(this.brakeGlowMesh);
 
-    // Tunnel headlight cones & real SpotLights
-    const coneMat = new THREE.MeshBasicMaterial({
-      color: 0xfff8dc,
-      transparent: true,
-      opacity: 0.065,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
+    // Subtle glowing headlight lens beads (flush on lamp housing — ZERO floating volumetric cones!)
+    this.headlightLensMat = new THREE.MeshBasicMaterial({
+      color: 0xfff6dd,
+      toneMapped: false,
     });
-    const sides =
-      this.spec.headlightSpreadX > 0
-        ? [-this.spec.headlightSpreadX, this.spec.headlightSpreadX]
-        : [0];
+    const isDualHeadlamp = this.spec.headlightSpreadX > 0.001;
+    const sides = isDualHeadlamp
+      ? [-this.spec.headlightSpreadX, this.spec.headlightSpreadX]
+      : [0];
+    const lensParts: THREE.BufferGeometry[] = [];
     for (const side of sides) {
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(1.05, 9, 10, 1, true), coneMat);
-      cone.rotation.x = Math.PI / 2;
-      cone.position.set(side, this.spec.headlightY - 0.12, this.spec.headlightZ - 4.6);
-      cone.visible = false;
-      this.chassisGroup.add(cone);
-      this.headlightCones.push(cone);
+      const lensGeo = isDualHeadlamp
+        ? new THREE.BoxGeometry(0.24, 0.13, 0.04)
+        : new THREE.CylinderGeometry(0.095, 0.095, 0.03, 12);
+      if (!isDualHeadlamp) {
+        lensGeo.rotateX(Math.PI / 2);
+      }
+      lensGeo.translate(side, this.spec.headlightY, this.spec.headlightZ - 0.02);
+      lensParts.push(lensGeo);
     }
+    const lensMesh = addMergedParts(this.chassisGroup, this.headlightLensMat, lensParts, false);
+    if (lensMesh) {
+      lensMesh.name = 'vehicle-headlight-lenses';
+      lensMesh.userData.liverySlot = 'skip';
+      lensMesh.userData.visualRole = 'skip-enhancer';
+      lensMesh.visible = false;
+    }
+    this.headlightLensMesh = lensMesh;
 
-    this.headlightSpotLeft = this.createHeadlightSpot(-this.spec.headlightSpreadX);
-    this.headlightSpotRight = this.createHeadlightSpot(this.spec.headlightSpreadX);
+    // Real ground-projecting SpotLight(s) managed via `vehicle-headlight` LightSourceCategory
+    for (const side of sides) {
+      this.headlightSpots.push(this.createHeadlightSpot(side));
+    }
 
     // Expanding visual horn ring
     const ringGeo = new THREE.RingGeometry(0.7, 0.95, 24);
@@ -368,6 +382,10 @@ export class VehicleActor {
 
   public setEffectsLayer(layer: VehicleEffectsLayer | null): void {
     this.effectsLayer = layer;
+  }
+
+  public setWeatherWetness(wetness: number): void {
+    this.weatherWetness = clamp(wetness, 0, 1);
   }
 
   public resetHandlingProfile(): VehicleHandlingProfile {
@@ -615,17 +633,84 @@ export class VehicleActor {
   }
 
   private createHeadlightSpot(xOffset: number): THREE.SpotLight {
-    const spot = new THREE.SpotLight(0xfff5d6, 0, 58, Math.PI * 0.28, 0.6, 1.1);
-    spot.position.set(xOffset, this.spec.headlightY, this.spec.headlightZ + 0.08);
+    const isSingleLamp = this.spec.headlightSpreadX <= 0.001;
+    const distance = isSingleLamp ? 48 : 58;
+    const angle = isSingleLamp ? Math.PI * 0.25 : Math.PI * 0.23;
+    const penumbra = 0.84;
+    const decay = 1.24;
+    const spot = new THREE.SpotLight(0xfff4da, 0, distance, angle, penumbra, decay);
+    spot.position.set(xOffset, this.spec.headlightY, this.spec.headlightZ - 0.04);
     // CRITICAL PERF: Keep SpotLights hidden whenever off so Three.js NEVER compiles 22+ parked
     // vehicle SpotLights into every world PBR fragment shader (`NUM_SPOT_LIGHTS` stays 0 outdoors!).
     spot.visible = false;
     const target = new THREE.Object3D();
-    target.position.set(xOffset * 1.3, 0.3, -18);
+    target.position.set(
+      xOffset * 1.15,
+      0.0,
+      this.spec.headlightZ - (isSingleLamp ? 15.0 : 17.5)
+    );
     this.chassisGroup.add(target);
     spot.target = target;
     this.chassisGroup.add(spot);
     return spot;
+  }
+
+  public getHeadlightLights(): readonly THREE.SpotLight[] {
+    return this.headlightSpots;
+  }
+
+  /**
+   * Computes world-space headlight beam origins & road targets for the constant 2-slot
+   * world SpotLight rig in `LightSourceManager` (zero per-frame allocations, zero shader recompiles!).
+   */
+  public getHeadlightBeamAnchors(): readonly VehicleHeadlightBeamAnchor[] {
+    this.root.updateMatrixWorld(true);
+    const isDual = this.spec.headlightSpreadX > 0.001;
+    const sides = isDual ? [-this.spec.headlightSpreadX, this.spec.headlightSpreadX] : [0];
+    const distance = isDual ? 58 : 48;
+    const angle = isDual ? Math.PI * 0.23 : Math.PI * 0.25;
+    const penumbra = 0.84;
+    const decay = 1.24;
+    const maxIntensity = isDual ? 38 : 48;
+    const minActiveIntensity = isDual ? 18 : 24;
+    const reachZ = this.spec.headlightZ - (isDual ? 17.5 : 15.0);
+
+    this.headlightAnchorCache.length = sides.length;
+    for (let i = 0; i < sides.length; i++) {
+      const side = sides[i];
+      this.tmpHeadOrigin
+        .set(side, this.spec.headlightY, this.spec.headlightZ - 0.04)
+        .applyMatrix4(this.chassisGroup.matrixWorld);
+      this.tmpHeadTarget
+        .set(side * 1.15, 0.0, reachZ)
+        .applyMatrix4(this.chassisGroup.matrixWorld);
+      this.headlightAnchorCache[i] = {
+        origin: [this.tmpHeadOrigin.x, this.tmpHeadOrigin.y, this.tmpHeadOrigin.z],
+        target: [this.tmpHeadTarget.x, this.tmpHeadTarget.y, this.tmpHeadTarget.z],
+        distance,
+        angle,
+        penumbra,
+        decay,
+        maxIntensity,
+        minActiveIntensity,
+      };
+    }
+    return this.headlightAnchorCache;
+  }
+
+  /**
+   * Updates only the flush headlamp lens bead (used in open worlds where LightSourceManager's
+   * constant 2-slot SpotLight pool provides the real road beam without toggling SpotLight.visible).
+   */
+  public setHeadlightLensState(enabled: boolean, intensity = 28): void {
+    const active = enabled && intensity > 0.01;
+    if (this.headlightLensMesh) {
+      this.headlightLensMesh.visible = active;
+      if (active) {
+        const hdr = clamp(1.15 + (intensity / 36) * 0.95, 1.1, 2.2);
+        this.headlightLensMat.color.setRGB(hdr, hdr * 0.96, hdr * 0.84);
+      }
+    }
   }
 
   private resetDynamicStates(initialSpeed = 0): void {
@@ -817,15 +902,13 @@ export class VehicleActor {
     ];
   }
 
-  public setHeadlights(enabled: boolean, intensity = 22): void {
+  public setHeadlights(enabled: boolean, intensity = 28): void {
     const active = enabled && intensity > 0.01;
-    this.headlightSpotLeft.visible = active;
-    this.headlightSpotRight.visible = active;
-    this.headlightSpotLeft.intensity = active ? intensity : 0;
-    this.headlightSpotRight.intensity = active ? intensity : 0;
-    for (const cone of this.headlightCones) {
-      cone.visible = enabled;
+    for (const spot of this.headlightSpots) {
+      spot.visible = active;
+      spot.intensity = active ? intensity : 0;
     }
+    this.setHeadlightLensState(active, intensity);
   }
 
   public getPosition(): Vec3Tuple {
@@ -900,39 +983,40 @@ export class VehicleActor {
     const rightZ = -Math.sin(this.yaw);
 
     // -----------------------------------------------------------------------
-    // 1. Ground Slope Probe + Surface Material Resolution
+    // 1. Ground Slope Probe, Climbable Curb Detection & Surface Resolution
     // -----------------------------------------------------------------------
     let measuredSlope = 0;
-    let verticalStepDelta = groundY - this.lastGroundHeight;
+    let climbableStep = false;
+    let climbStepDeltaM = 0;
+    const verticalStepDelta = groundY - this.lastGroundHeight;
     this.lastGroundHeight = groundY;
 
     if (this.physics) {
-      const probeHalf = Math.min(2.0, h.wheelbaseM * 0.45);
-      const rayStartY = prePos.y + 0.65;
-      const maxRayDist = he[1] + 2.2;
-      const frontHit = this.physics.castGroundRay(
-        [prePos.x + fwdX * probeHalf, rayStartY, prePos.z + fwdZ * probeHalf],
-        maxRayDist,
+      const probe = this.physics.probeVehicleGroundStep(
+        [prePos.x, prePos.y, prePos.z],
+        this.yaw,
+        he,
+        h.wheelbaseM,
+        this.forwardSpeed,
         this.body
       );
-      const rearHit = this.physics.castGroundRay(
-        [prePos.x - fwdX * probeHalf, rayStartY, prePos.z - fwdZ * probeHalf],
-        maxRayDist,
-        this.body
-      );
-      if (frontHit !== null && rearHit !== null) {
-        const frontGroundY = rayStartY - frontHit;
-        const rearGroundY = rayStartY - rearHit;
-        measuredSlope = clamp(
-          Math.atan2(frontGroundY - rearGroundY, probeHalf * 2),
-          -0.36,
-          0.36
-        );
-      }
+      measuredSlope = probe.slopeRad;
+      climbableStep = probe.climbableStep;
+      climbStepDeltaM = probe.stepDeltaM;
     }
     this.groundSlopeRad += (measuredSlope - this.groundSlopeRad) * Math.min(1, fixedDt * 14);
     this.currentSurface = resolveRoadSurface([prePos.x, groundY, prePos.z], this.groundSlopeRad);
-    const surfaceMod = h.surfaces[this.currentSurface];
+    const baseSurfaceMod = h.surfaces[this.currentSurface];
+    const wet = this.weatherWetness;
+    const surfaceMod =
+      wet > 0.02
+        ? {
+            ...baseSurfaceMod,
+            gripMult: baseSurfaceMod.gripMult * (1 - 0.16 * wet),
+            brakeMult: baseSurfaceMod.brakeMult * (1 - 0.12 * wet),
+            accelMult: baseSurfaceMod.accelMult * (1 - 0.05 * wet),
+          }
+        : baseSurfaceMod;
 
     // -----------------------------------------------------------------------
     // 2. Smooth Anti-Twitch Steering Input Filter
@@ -1327,11 +1411,18 @@ export class VehicleActor {
     }
     this.slipIntensity = slip;
 
-    // Write final linear velocity & locked upright heading to Rapier body
+    // Write final linear velocity & locked upright heading to Rapier body.
+    // When climbing a low curb/plaza lip (<= 0.28m) while moving, apply smooth upward assist
+    // so rounded chassis edges glide cleanly onto the raised deck without killing momentum.
+    let targetVy = Math.min(linvel.y, 1.6);
+    if (climbableStep && Math.abs(nextSpeed) > 0.35) {
+      const liftVy = clamp(climbStepDeltaM * 18.0 + 0.85, 1.35, 4.2);
+      targetVy = Math.max(targetVy, liftVy);
+    }
     this.body.setLinvel(
       {
         x: newFwdX * nextSpeed + newRightX * nextLateral,
-        y: Math.min(linvel.y, 1.6),
+        y: targetVy,
         z: newFwdZ * nextSpeed + newRightZ * nextLateral,
       },
       true

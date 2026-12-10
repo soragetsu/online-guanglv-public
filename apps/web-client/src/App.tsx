@@ -22,6 +22,7 @@ import {
   type UnlockableFilterId,
   type VehiclePaintId,
   type VisualQualityTier,
+  type WorldEnvironmentControlPatch,
 } from '@guanglv/shared-protocol';
 import {
   HudOverlay,
@@ -280,6 +281,9 @@ export const App: React.FC = () => {
       onWelcome: (sessionId) => {
         engineRef.current?.setLocalSessionId(sessionId);
       },
+      onEnvironmentSync: (envState) => {
+        engineRef.current?.applyServerEnvironment(envState);
+      },
       onSnapshot: (_worldId, players, onlineTotal) => {
         useHudStore.getState().setOnlineCount(onlineTotal);
         engineRef.current?.syncRemoteSnapshot(players);
@@ -326,6 +330,9 @@ export const App: React.FC = () => {
         },
         onQualityChanged: (profile) => {
           useHudStore.getState().setQualityTier(profile.tier);
+        },
+        onEnvironmentChange: (envSnap) => {
+          useHudStore.getState().setEnvironment(envSnap);
         },
         onInteractableTriggered: (interactable) => {
           if (interactable.kind === 'exhibition-pillar') {
@@ -424,6 +431,11 @@ export const App: React.FC = () => {
         st.setProfile(session.profile);
         st.setEconomy(session.economy);
         st.setNetworkStatus(session.mode === 'server' ? 'connecting' : 'offline-fallback');
+        if (session.environment) {
+          engine.applyServerEnvironment(session.environment);
+        } else {
+          st.setEnvironment(engine.getEnvironmentSnapshot());
+        }
 
         await engine.setAvatarAppearance(session.profile.avatar, session.profile.nickname);
         if (cancelled) return;
@@ -688,6 +700,25 @@ export const App: React.FC = () => {
       useHudStore.getState().setTimeOfDay(preset);
       const label = preset === 'day' ? '清透晴昼' : preset === 'golden' ? '暖金午后' : '邕江日落';
       showToast(`已切换光影时段：${label}`);
+    },
+    [showToast]
+  );
+
+  const handleUpdateEnvironment = useCallback(
+    (patch: WorldEnvironmentControlPatch) => {
+      const eng = engineRef.current;
+      if (!eng) return;
+      eng.audio.playUiConfirm();
+      const snap = eng.updateEnvironment(patch);
+      useHudStore.getState().setEnvironment(snap);
+      if (patch.syncToServer) {
+        mpRef.current?.requestEnvironment();
+        showToast('已恢复同步全局服务器时间与天气');
+      } else if (patch.weather) {
+        showToast(`气象切换：${snap.weatherIcon} ${snap.weatherLabel}`);
+      } else if (patch.phaseId) {
+        showToast(`光影切换：${snap.phaseIcon} ${snap.phaseLabel} (${snap.timeFormatted})`);
+      }
     },
     [showToast]
   );
@@ -1039,6 +1070,7 @@ export const App: React.FC = () => {
         onChangePhotoPose={handleChangePhotoPose}
         onChangePhotoFov={handleChangePhotoFov}
         onChangeTimeOfDay={handleChangeTimeOfDay}
+        onUpdateEnvironment={handleUpdateEnvironment}
         onChangeQualityTier={handleChangeQualityTier}
         onToggleTiltShift={handleToggleTiltShift}
         onCloseExhibition={handleCloseExhibition}

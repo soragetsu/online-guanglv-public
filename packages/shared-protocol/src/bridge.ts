@@ -10,6 +10,7 @@ import type {
   RewardActionResponse,
   VoucherTicket,
 } from './economy';
+import type { ServerEnvironmentState } from './environment';
 import type { AvatarConfig, PlayerProfile } from './profile';
 
 export type BridgeMode = 'mock' | 'server' | 'yijianyou';
@@ -19,6 +20,7 @@ export interface SessionBootstrapResponse {
   token: string;
   profile: PlayerProfile;
   economy: EconomySnapshot;
+  environment?: ServerEnvironmentState;
   wsUrl?: string;
 }
 
@@ -31,6 +33,7 @@ export interface UpdateProfilePayload {
 export interface IGuanglvBridgeAdapter {
   readonly mode: BridgeMode;
   bootstrapSession(existingToken?: string | null): Promise<SessionBootstrapResponse>;
+  getEnvironment?(): Promise<ServerEnvironmentState | null>;
   updateProfile(payload: UpdateProfilePayload): Promise<PlayerProfile>;
   claimReward(req: RewardActionRequest): Promise<RewardActionResponse>;
   purchaseCosmetic(itemId: string): Promise<PurchaseCosmeticResponse>;

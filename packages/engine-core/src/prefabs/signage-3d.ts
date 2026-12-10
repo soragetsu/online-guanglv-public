@@ -366,9 +366,10 @@ export function createQilou3DSignageSuite(styleUnifier: StyleUnifier): THREE.Gro
   patchStylizedPbrMaterial(plaqueMat, { hueShiftStrength: 0.14, heightFog: true });
   styleUnifier.registerWarmMaterial({
     material: plaqueMat,
-    dayColor: 0xffe4b5,
+    category: 'neon-signage',
+    dayColor: 0x000000,
     sunsetColor: 0xffb84d,
-    dayIntensity: 0.5,
+    dayIntensity: 0.0,
     sunsetIntensity: 1.9,
   });
   const mergedPlaques = mergeGeometries(plaqueGeos, false);
@@ -390,9 +391,10 @@ export function createQilou3DSignageSuite(styleUnifier: StyleUnifier): THREE.Gro
   patchStylizedPbrMaterial(neonMat, { hueShiftStrength: 0.1, heightFog: true });
   styleUnifier.registerWarmMaterial({
     material: neonMat,
-    dayColor: 0xffffff,
+    category: 'neon-signage',
+    dayColor: 0x000000,
     sunsetColor: 0xffecd2,
-    dayIntensity: 0.65,
+    dayIntensity: 0.0,
     sunsetIntensity: 2.2,
   });
   const mergedNeon = mergeGeometries(neonGeos, false);

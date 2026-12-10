@@ -20,6 +20,7 @@ import {
   GeometryBatcher,
   SpatialRegistry,
   TIME_OF_DAY_CONFIGS,
+  attachProceduralBuildingWindowLight,
   buildBatchedCC0Group,
   cloneMaterialSafely,
   createArchitecturalSignTexture,
@@ -667,9 +668,15 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
     // 3. District 1: 108m 广西旅发集团总部大楼 + Plaza Forecourt (Zero LED Air-Wall!)
     // =========================================================================
     urbanBatcher.addBox(132, 0.16, 188, granitePlazaMat, [0, 0.08, -40], { worldUvScale: 0.14 });
-    physics.addStaticBox([0, 0.08, -40], [66, 0.08, 94]);
+    // Beveled perimeter ramp platform so vehicles & riders glide onto the granite plaza from any angle!
+    physics.addBeveledPlatform({
+      position: [0, 0.08, -40],
+      halfExtents: [66, 0.08, 94],
+      baseY: 0,
+      rampRunM: 1.25,
+    });
+    // Visual ceremonial axial stone runner (+3cm decorative relief — no extra vertical snag collider!)
     urbanBatcher.addBox(14, 0.19, 78, axialStoneMat, [0, 0.095, 16], { worldUvScale: 0.22 });
-    physics.addStaticBox([0, 0.095, 16], [7, 0.095, 39]);
     for (let mz = 44; mz >= -10; mz -= 14) {
       urbanBatcher.addBox(4.2, 0.205, 0.45, tealMat, [0, 0.102, mz]);
     }
@@ -1222,6 +1229,10 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
       [-135, -34, Math.PI / 2],
       ...this.qilou.furnishingLampCoords,
     ];
+    // Exact luminaire underside offset of `light-curved.glb` calibrated to 6.4m height (centered XZ):
+    // local arm tip sits at (0, +6.16m, -0.83m) relative to lamp base [lx, 0.18, lz].
+    const LAMP_ARM_REACH_Z = -0.83;
+    const LAMP_HEAD_WORLD_Y = 0.18 + 6.16;
     lampCoords.forEach(([lx, lz, yaw], idx) => {
       cc0PropPlacements.push({
         url: CC0_ASSETS.props.lightCurved,
@@ -1233,6 +1244,20 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
       spatial.registerBox(`lamp-${idx}`, 'lamp', [lx, 3.2, lz], [0.44, 6.4, 0.44], {
         hasCollider: true,
         hardBlocker: true,
+      });
+
+      const emitterX = lx + LAMP_ARM_REACH_Z * Math.sin(yaw);
+      const emitterZ = lz + LAMP_ARM_REACH_Z * Math.cos(yaw);
+      ctx.lighting.registerStreetlamp({
+        id: `hub-streetlamp-${idx}`,
+        emitterPosition: [emitterX, LAMP_HEAD_WORLD_Y, emitterZ],
+        groundPosition: [emitterX, 0.245, emitterZ],
+        yaw,
+        color: 0xffcf82,
+        poolRadius: 7.2,
+        intensity: 1.0,
+        headScale: 1.0,
+        pointLightDistance: 22,
       });
     });
 
@@ -1290,6 +1315,18 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
         if (!sharedBuildingMat) {
           sharedBuildingMat = cloneMaterialSafely(obj.material);
           sharedBuildingMat.color.multiply(new THREE.Color(0xfcefd9));
+          // Zero-DC procedural sparse night windows on Kenney glass facade swatches (col5_row1)
+          if (sharedBuildingMat instanceof THREE.MeshStandardMaterial) {
+            attachProceduralBuildingWindowLight(sharedBuildingMat, ctx.lighting, {
+              id: 'hub-cc0-skyline-windows',
+              floorHeightM: 3.1,
+              bayWidthM: 2.35,
+              litRatio: 0.35,
+              nightIntensity: 1.65,
+              glassUvBounds: [0.62, 0.755, 0.245, 0.505],
+              phaseOffset: 0.52,
+            });
+          }
         }
         obj.material = sharedBuildingMat;
         obj.castShadow = true;

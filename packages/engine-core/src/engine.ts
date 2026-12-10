@@ -14,12 +14,15 @@ import {
   type NearestPortalHint,
   type PlayerPresenceState,
   type QualityProfileSpec,
+  type ServerEnvironmentState,
   type TransitionState,
   type Vec3Tuple,
   type VehiclePaintId,
   type VehicleTelemetry,
   type VisualQualityTier,
   type VisualQualityTierInput,
+  type WorldEnvironmentControlPatch,
+  type WorldEnvironmentSnapshot,
   type WorldMeta,
   type WorldPortalConfig,
   type WorldVehicleSpawnConfig,
@@ -53,8 +56,11 @@ import {
   syncPerfDomAttributes,
 } from './visual/quality-profile';
 import { RenderPipeline } from './visual/render-pipeline';
+import { EnvironmentCycleController } from './visual/environment-cycle';
+import { LightSourceManager } from './visual/light-source-manager';
 import { enhanceMountedWorld } from './visual/scene-visual-enhancer';
 import { setWorldWetShoreLines } from './visual/shader-hooks';
+import { WeatherFxLayer } from './visual/weather-fx';
 import type {
   GuanglvWorldRegistryEntry,
   WorldInteractableConfig,
@@ -71,6 +77,7 @@ export interface EngineCallbacks {
   onInteractableTriggered?: (interactable: WorldInteractableConfig) => void;
   onLocalPoseSample?: (pose: LocalPosePacket) => void;
   onQualityChanged?: (profile: QualityProfileSpec) => void;
+  onEnvironmentChange?: (snapshot: WorldEnvironmentSnapshot) => void;
 }
 
 export interface GuanglvEngineOptions {
@@ -107,6 +114,9 @@ export class GuanglvEngine {
   public readonly remotePlayers: RemotePlayerManager;
   public readonly defaultVehicle: VehicleActor;
   public readonly vehicleEffects: VehicleEffectsLayer;
+  public readonly environmentCycle: EnvironmentCycleController;
+  public readonly lighting: LightSourceManager;
+  public readonly weatherFx: WeatherFxLayer;
   public readonly vehicleTweakpane: VehicleTweakpaneController;
   public readonly transitions: TransitionManager;
   public readonly fishing = new YongjiangFishingController();
@@ -119,6 +129,10 @@ export class GuanglvEngine {
 
   private readonly hornListeners = new Set<(pos: Vec3Tuple) => void>();
   private readonly worldQualityListeners = new Set<(profile: QualityProfileSpec) => void>();
+  private readonly worldEnvironmentListeners = new Set<
+    (snapshot: WorldEnvironmentSnapshot) => void
+  >();
+  private lastAutoHeadlights = false;
   private qualityProfile: QualityProfileSpec;
   private readonly dprGuard: DynamicDprGuard;
   private readonly maxAnisotropy: number;
@@ -211,6 +225,9 @@ export class GuanglvEngine {
     this.styleUnifier.attachCamera(this.camera);
     this.styleUnifier.applyQualityProfile(this.qualityProfile);
 
+    this.lighting = new LightSourceManager();
+    this.styleUnifier.attachLightSourceManager(this.lighting);
+
     this.renderPipeline = new RenderPipeline(
       this.renderer,
       Math.max(1, this.container.clientWidth),
@@ -250,6 +267,20 @@ export class GuanglvEngine {
     });
     this.vehicleEffects = new VehicleEffectsLayer();
     this.defaultVehicle.setEffectsLayer(this.vehicleEffects);
+    this.weatherFx = new WeatherFxLayer();
+    this.environmentCycle = new EnvironmentCycleController({
+      onThunderStrike: (delaySec, intensity) => {
+        if (!this.transitions.isInTunnel()) {
+          this.audio.playThunder(delaySec, intensity);
+        }
+      },
+    });
+    this.environmentCycle.subscribe((snap) => {
+      this.callbacks.onEnvironmentChange?.(snap);
+      for (const listener of this.worldEnvironmentListeners) {
+        listener(snap);
+      }
+    });
     this.vehicleTweakpane = new VehicleTweakpaneController({
       getActiveVehicleKind: () => this.activeVehicle?.kind ?? null,
       getHandlingProfile: (kind) => {
@@ -349,6 +380,10 @@ export class GuanglvEngine {
     this.worldVehicles = vehicles;
     this.remotePlayers.attachToScene(this.worldScene);
     this.vehicleEffects.attachToScene(this.worldScene);
+    this.weatherFx.attachToScene(this.worldScene);
+    this.lighting.attachToScene(this.worldScene, this.qualityProfile);
+    this.styleUnifier.applyResolvedAtmosphere(this.environmentCycle.getAtmosphere());
+    this.callbacks.onEnvironmentChange?.(this.environmentCycle.getSnapshot());
     if (
       typeof window !== 'undefined' &&
       new URLSearchParams(window.location.search).get('colliders') === '1'
@@ -370,6 +405,9 @@ export class GuanglvEngine {
     this.styleUnifier.registerDynamicSubtree(this.player.root);
     this.player.attachToPhysics(this.worldPhysics, spawn.position, spawn.yaw);
     this.input.alignCameraTo(spawn.yaw);
+    this.syncWorldLighting(0, spawn.position);
+    // Warm up all shaders once at boot with constant NUM_POINT_LIGHTS & NUM_SPOT_LIGHTS -> 0 runtime stutters!
+    this.renderer.compile(scene, this.camera);
 
     this.callbacks.onWorldChanged?.(mod.meta);
     this.callbacks.onQualityChanged?.(this.qualityProfile);
@@ -500,12 +538,64 @@ export class GuanglvEngine {
     return this.photoCamera.getStatus();
   }
 
+  private getActiveFocusPosition(): Vec3Tuple {
+    if (this.controlMode === 'driving' && this.activeVehicle) {
+      return this.activeVehicle.getPosition();
+    }
+    return this.player.getPosition();
+  }
+
+  private syncWorldLighting(dt: number, focusPos?: Vec3Tuple): void {
+    const pos = focusPos ?? this.getActiveFocusPosition();
+    this.lighting.update(
+      dt,
+      this.environmentCycle.getSnapshot(),
+      this.environmentCycle.getAtmosphere(),
+      pos,
+      this.qualityProfile
+    );
+    if (this.controlMode === 'driving' && this.activeVehicle) {
+      const res = this.lighting.syncActiveVehicleHeadlights(
+        this.activeVehicle.getHeadlightBeamAnchors(),
+        false
+      );
+      this.activeVehicle.setHeadlightLensState(res.active, res.intensity);
+    } else {
+      this.lighting.syncActiveVehicleHeadlights(null, false);
+    }
+  }
+
   public setTimeOfDay(preset: TimeOfDayPreset): void {
-    this.styleUnifier.applyTimeOfDay(preset);
+    this.environmentCycle.setLegacyTimeOfDay(preset);
+    this.styleUnifier.applyResolvedAtmosphere(this.environmentCycle.getAtmosphere());
+    this.syncWorldLighting(0);
   }
 
   public getTimeOfDay(): TimeOfDayPreset {
-    return this.styleUnifier.getTimeOfDay();
+    return this.environmentCycle.getSnapshot().legacyTimeOfDay;
+  }
+
+  /**
+   * Apply authoritative server clock & weather state from WebSocket or REST bootstrap.
+   */
+  public applyServerEnvironment(state: ServerEnvironmentState): void {
+    this.environmentCycle.applyServerState(state);
+    this.styleUnifier.applyResolvedAtmosphere(this.environmentCycle.getAtmosphere());
+    this.syncWorldLighting(0);
+  }
+
+  /**
+   * Unified environment control API (24h time scrub, phase jump, flow speed, weather lock, server resync).
+   */
+  public updateEnvironment(patch: WorldEnvironmentControlPatch): WorldEnvironmentSnapshot {
+    const snap = this.environmentCycle.applyControlPatch(patch);
+    this.styleUnifier.applyResolvedAtmosphere(this.environmentCycle.getAtmosphere());
+    this.syncWorldLighting(0);
+    return snap;
+  }
+
+  public getEnvironmentSnapshot(): WorldEnvironmentSnapshot {
+    return this.environmentCycle.getSnapshot();
   }
 
   public setTiltShiftEnabled(enabled: boolean): void {
@@ -799,6 +889,7 @@ export class GuanglvEngine {
     this.applyRendererShadowConfig(nextProfile);
     this.renderPipeline.setQualityTier(normalized);
     this.styleUnifier.applyQualityProfile(nextProfile);
+    this.lighting.applyQualityProfile(nextProfile);
 
     if (this.camera.far !== nextProfile.cameraFar) {
       this.camera.far = nextProfile.cameraFar;
@@ -839,10 +930,8 @@ export class GuanglvEngine {
     if (this.disposed || !this.worldScene) return;
     this.camera.updateMatrixWorld(true);
     this.styleUnifier.syncCameraProjection();
-    const focusPos =
-      this.controlMode === 'driving' && this.activeVehicle
-        ? this.activeVehicle.getPosition()
-        : this.player.getPosition();
+    const focusPos = this.getActiveFocusPosition();
+    this.syncWorldLighting(dt, focusPos);
     this.styleUnifier.updateFrame(dt, focusPos);
     this.renderPipeline.render(this.worldScene, this.camera, dt);
   }
@@ -937,6 +1026,7 @@ export class GuanglvEngine {
     this.vehicleTweakpane.syncActiveVehicle(target.kind);
     this.input.alignCameraTo(yaw);
     this.audio.playVehicleDoor(target.kind, true);
+    this.syncWorldLighting(0, pos);
   }
 
   public exitCurrentVehicle(): void {
@@ -965,6 +1055,7 @@ export class GuanglvEngine {
     this.activeVehicle = null;
     this.controlMode = 'on-foot';
     this.input.alignCameraTo(vehYaw);
+    this.syncWorldLighting(0, exitPos);
   }
 
   /**
@@ -1126,6 +1217,8 @@ export class GuanglvEngine {
 
     onProgress(0.95, `隧道出口准备就绪，即将驶入 ${entry.meta.name}…`);
     await nextAnimationFrame();
+    // Attach constant PointLight + SpotLight pools BEFORE compile so world arrival has 0 shader recompiles!
+    this.lighting.attachToScene(nextScene, this.qualityProfile);
     this.renderer.compile(nextScene, this.camera);
 
     this.stagedScene = nextScene;
@@ -1153,6 +1246,10 @@ export class GuanglvEngine {
     this.remotePlayers.clear();
     this.remotePlayers.attachToScene(this.worldScene);
     this.vehicleEffects.attachToScene(this.worldScene);
+    this.weatherFx.attachToScene(this.worldScene);
+    this.lighting.attachToScene(this.worldScene, this.qualityProfile);
+    this.styleUnifier.applyResolvedAtmosphere(this.environmentCycle.getAtmosphere());
+    this.callbacks.onEnvironmentChange?.(this.environmentCycle.getSnapshot());
     if (this.colliderDebugEnabled) {
       this.refreshColliderDebugMesh();
     }
@@ -1194,6 +1291,8 @@ export class GuanglvEngine {
       this.controlMode = 'driving';
     }
 
+    this.syncWorldLighting(0, spawn.position);
+
     this.input.setAutopilotOverride(null);
     this.input.alignCameraTo(spawn.yaw);
     this.portalCooldownSec = 2.2;
@@ -1213,9 +1312,12 @@ export class GuanglvEngine {
     this.audio.setWorldAcousticZones([]);
     setWorldWetShoreLines([]);
     this.fallbackBeaconGroup = null;
+    this.lighting.clearWorldSources();
     this.styleUnifier.clearSceneBindings();
     this.remotePlayers.attachToScene(null);
     this.vehicleEffects.attachToScene(null);
+    this.weatherFx.detachFromScene();
+    this.worldEnvironmentListeners.clear();
     if (this.colliderDebugMesh) {
       this.colliderDebugMesh.parent?.remove(this.colliderDebugMesh);
       this.colliderDebugMesh.geometry.dispose();
@@ -1361,6 +1463,14 @@ export class GuanglvEngine {
           this.worldQualityListeners.delete(listener);
         };
       },
+      getEnvironmentSnapshot: () => this.environmentCycle.getSnapshot(),
+      onEnvironmentChange: (listener) => {
+        this.worldEnvironmentListeners.add(listener);
+        return () => {
+          this.worldEnvironmentListeners.delete(listener);
+        };
+      },
+      lighting: this.lighting,
     };
   }
 
@@ -1459,6 +1569,9 @@ export class GuanglvEngine {
     let nearbyVehicle: NearbyVehicleHint | null = null;
     let nearbyInteractable: NearbyInteractableHint | null = null;
 
+    // Advance continuous 24h game clock & subtropical weather state machine
+    const { snapshot: envSnapshot, atmosphere: envAtmosphere } = this.environmentCycle.update(dt);
+
     if (this.transitions.isInTunnel()) {
       const carrier = this.tunnelVehicle ?? this.defaultVehicle;
       carrier.updateInTunnel(dt, inputState);
@@ -1488,8 +1601,17 @@ export class GuanglvEngine {
 
       let actorPos: Vec3Tuple;
 
+      // Apply continuous 24h solar/lunar lighting, sky, wetness & weather FX
+      this.styleUnifier.applyResolvedAtmosphere(envAtmosphere);
+      this.currentWorld.onEnvironmentUpdate?.(envSnapshot, dt);
+
       if (this.controlMode === 'driving' && this.activeVehicle) {
         const veh = this.activeVehicle;
+        veh.setWeatherWetness(envAtmosphere.wetness);
+        const wantLights = this.lighting.getCategoryFactor('vehicle-headlight') > 0.14;
+        if (wantLights !== this.lastAutoHeadlights) {
+          this.lastAutoHeadlights = wantLights;
+        }
         this.worldPhysics.step(
           dt,
           (fixedDt) => veh.stepPhysicsControl(fixedDt, inputState),
@@ -1564,6 +1686,9 @@ export class GuanglvEngine {
           onFootSpeedMs: 0,
           onFootGrounded: false,
           onFootSprinting: false,
+          rainIntensity: envAtmosphere.rainIntensity,
+          nightFactor: envAtmosphere.nightFactor,
+          windStrength: envAtmosphere.windStrength,
         });
       } else {
         this.prevDrivingSpeedMs = 0;
@@ -1622,6 +1747,9 @@ export class GuanglvEngine {
           onFootSpeedMs: motion.horizSpeed,
           onFootGrounded: motion.grounded,
           onFootSprinting: motion.sprinting,
+          rainIntensity: envAtmosphere.rainIntensity,
+          nightFactor: envAtmosphere.nightFactor,
+          windStrength: envAtmosphere.windStrength,
         });
       }
 
@@ -1640,6 +1768,8 @@ export class GuanglvEngine {
       }
 
       this.vehicleEffects.update(dt);
+      this.syncWorldLighting(dt, actorPos);
+      this.weatherFx.update(dt, actorPos, envAtmosphere, this.qualityProfile, false);
       this.remotePlayers.update(dt);
       if (this.colliderDebugEnabled) {
         this.refreshColliderDebugMesh();
@@ -1815,6 +1945,8 @@ export class GuanglvEngine {
     void this.disposeActiveWorld();
     this.vehicleTweakpane.dispose();
     this.vehicleEffects.dispose();
+    this.lighting.dispose();
+    this.weatherFx.dispose();
     this.remotePlayers.clear();
     this.transitions.dispose();
     this.player.dispose();

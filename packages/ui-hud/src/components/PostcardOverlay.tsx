@@ -1,5 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { getCosmeticById, PHOTO_FILTER_CATALOG } from '@guanglv/shared-protocol';
+import {
+  getCosmeticById,
+  PHOTO_FILTER_CATALOG,
+  TIME_PHASE_ORDER,
+  TIME_PHASE_SPECS,
+  WEATHER_KIND_ORDER,
+  WEATHER_KIND_SPECS,
+  type WorldEnvironmentControlPatch,
+} from '@guanglv/shared-protocol';
 import {
   useHudStore,
   type PhotoFilterId,
@@ -13,6 +21,7 @@ export interface PostcardOverlayProps {
   onChangePose: (pose: PhotoPoseId) => void;
   onChangeFov: (fov: number) => void;
   onChangeTimeOfDay?: (preset: TimeOfDayId) => void;
+  onUpdateEnvironment?: (patch: WorldEnvironmentControlPatch) => void;
   onPurchaseCosmetic?: (itemId: string) => Promise<boolean>;
   onPhotoTouchChange?: (strafe: number, forward: number, vertical: number) => void;
 }
@@ -34,12 +43,6 @@ const FILTER_OPTIONS: Array<{ id: PhotoFilterId; label: string; cosmeticId?: str
     };
   });
 
-const TIME_OPTIONS: Array<{ id: TimeOfDayId; label: string }> = [
-  { id: 'day', label: '晴昼' },
-  { id: 'golden', label: '暖金' },
-  { id: 'sunset', label: '日落' },
-];
-
 /**
  * Cultural-Tourism Free-Camera Photo Postcard Studio (Ghost of Tsushima / Genshin style):
  * - Desktop: WASD + E/Space + Q/C + drag look + wheel FOV
@@ -51,6 +54,7 @@ export const PostcardOverlay: React.FC<PostcardOverlayProps> = ({
   onChangePose,
   onChangeFov,
   onChangeTimeOfDay,
+  onUpdateEnvironment,
   onPurchaseCosmetic,
   onPhotoTouchChange,
 }) => {
@@ -63,7 +67,7 @@ export const PostcardOverlay: React.FC<PostcardOverlayProps> = ({
   const photoGridVisible = useHudStore((s) => s.photoGridVisible);
   const togglePhotoGrid = useHudStore((s) => s.togglePhotoGrid);
   const photoFov = useHudStore((s) => s.photoFov);
-  const timeOfDay = useHudStore((s) => s.timeOfDay);
+  const environment = useHudStore((s) => s.environment);
   const setTimeOfDay = useHudStore((s) => s.setTimeOfDay);
   const telemetryMode = useHudStore((s) => s.telemetry.mode);
   const lastPostcardUrl = useHudStore((s) => s.lastPostcardUrl);
@@ -344,25 +348,61 @@ export const PostcardOverlay: React.FC<PostcardOverlayProps> = ({
           </div>
 
           <div className="flex shrink-0 items-center gap-1 border-r border-teal-900/12 pr-2">
-            <span className="mr-0.5 text-[10px] text-[#476661]">时段</span>
-            {TIME_OPTIONS.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => {
-                  setTimeOfDay(t.id);
-                  onChangeTimeOfDay?.(t.id);
-                }}
-                className={[
-                  'cursor-pointer rounded-full px-2 py-1 transition',
-                  timeOfDay === t.id
-                    ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'hover:bg-teal-600/12 text-[#0f2926]',
-                ].join(' ')}
-              >
-                {t.label}
-              </button>
-            ))}
+            <span className="mr-0.5 text-[10px] text-[#476661]">天色</span>
+            {TIME_PHASE_ORDER.map((pid) => {
+              const spec = TIME_PHASE_SPECS[pid];
+              const active = environment.phaseId === pid;
+              return (
+                <button
+                  key={pid}
+                  type="button"
+                  onClick={() => {
+                    if (onUpdateEnvironment) {
+                      onUpdateEnvironment({ phaseId: pid, timeMode: 'paused' });
+                    } else {
+                      setTimeOfDay(spec.legacyPreset);
+                      onChangeTimeOfDay?.(spec.legacyPreset);
+                    }
+                  }}
+                  className={[
+                    'cursor-pointer rounded-full px-2 py-1 transition',
+                    active
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'hover:bg-teal-600/12 text-[#0f2926]',
+                  ].join(' ')}
+                >
+                  {spec.shortLabel}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1 border-r border-teal-900/12 pr-2">
+            <span className="mr-0.5 text-[10px] text-[#476661]">天气</span>
+            {WEATHER_KIND_ORDER.map((wk) => {
+              const spec = WEATHER_KIND_SPECS[wk];
+              const active = environment.targetWeather === wk;
+              return (
+                <button
+                  key={wk}
+                  type="button"
+                  onClick={() =>
+                    onUpdateEnvironment?.({
+                      weather: wk,
+                      weatherMode: 'manual',
+                    })
+                  }
+                  className={[
+                    'cursor-pointer rounded-full px-2 py-1 transition',
+                    active
+                      ? 'bg-sky-600 text-white shadow-xs'
+                      : 'hover:bg-teal-600/12 text-[#0f2926]',
+                  ].join(' ')}
+                >
+                  {spec.icon} {spec.shortLabel}
+                </button>
+              );
+            })}
           </div>
 
           <div className="flex shrink-0 items-center gap-2">

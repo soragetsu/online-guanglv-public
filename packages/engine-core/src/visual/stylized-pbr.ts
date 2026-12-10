@@ -75,6 +75,7 @@ export function patchStylizedPbrMaterial(
     shader.uniforms.uGlvWarmLift = GLOBAL_VISUAL_UNIFORMS.uWarmLift;
     shader.uniforms.uGlvSunsetFactor = GLOBAL_VISUAL_UNIFORMS.uSunsetFactor;
     shader.uniforms.uGlvWindStrength = GLOBAL_VISUAL_UNIFORMS.uWindStrength;
+    shader.uniforms.uGlvWetness = GLOBAL_VISUAL_UNIFORMS.uWetness;
     shader.uniforms.uGlvWetShoreGrassX = GLOBAL_VISUAL_UNIFORMS.uWetShoreGrassX;
     shader.uniforms.uGlvWetShoreWoodX = GLOBAL_VISUAL_UNIFORMS.uWetShoreWoodX;
     shader.uniforms.uGlvShaderLod = GLOBAL_VISUAL_UNIFORMS.uShaderLod;
@@ -157,6 +158,7 @@ export function patchStylizedPbrMaterial(
       uniform vec3 uGlvShadowTint;
       uniform vec3 uGlvWarmLift;
       uniform float uGlvSunsetFactor;
+      uniform float uGlvWetness;
       uniform float uGlvHueShift;
       uniform vec2 uGlvWetShoreGrassX;
       uniform float uGlvWetShoreWoodX;
@@ -267,6 +269,11 @@ export function patchStylizedPbrMaterial(
           #include <map_fragment>
           {
             ${macroColorCode}
+            if (uGlvWetness > 0.01) {
+              float glvHorizWet = smoothstep(0.55, 0.92, vGlvWorldNormal.y);
+              float glvWetMask = uGlvWetness * glvHorizWet;
+              diffuseColor.rgb *= mix(1.0, 0.72, glvWetMask);
+            }
           }
           `
         );
@@ -278,10 +285,30 @@ export function patchStylizedPbrMaterial(
           #include <roughnessmap_fragment>
           {
             ${macroRoughCode}
+            if (uGlvWetness > 0.01) {
+              float glvHorizWetR = smoothstep(0.55, 0.92, vGlvWorldNormal.y);
+              float glvPuddleBand = uGlvShaderLod < 0.5
+                ? smoothstep(0.32, 0.74, glvVNoise(vGlvWorldPos.xz * 0.085))
+                : 0.65;
+              float glvWetR = uGlvWetness * glvHorizWetR * (0.55 + 0.45 * glvPuddleBand);
+              roughnessFactor = mix(roughnessFactor, 0.14, clamp(glvWetR * 0.88, 0.0, 0.9));
+            }
           }
           `
         );
       }
+    } else {
+      // Non-macro horizontal roofs/curbs/vehicles also pick up subtle rain sheen when soaked
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <roughnessmap_fragment>',
+        /* glsl */ `
+        #include <roughnessmap_fragment>
+        if (uGlvWetness > 0.01) {
+          float glvTopWet = smoothstep(0.58, 0.94, vGlvWorldNormal.y) * uGlvWetness;
+          roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.24), glvTopWet * 0.62);
+        }
+        `
+      );
     }
 
     // Stylized Hue Shifting (cool blue-teal shadows + warm sunlit golden lift)

@@ -1,3 +1,4 @@
+import type { ServerEnvironmentState } from './environment';
 import type { ControlMode, VehicleKind } from './input';
 import type { AvatarConfig } from './profile';
 import type { Vec3Tuple } from './world';
@@ -88,6 +89,9 @@ export type WsClientMessage =
   | {
       type: 'ping';
       t: number;
+    }
+  | {
+      type: 'request_environment';
     };
 
 export type WsServerMessage =
@@ -97,6 +101,11 @@ export type WsServerMessage =
       userId: string;
       worldId: string;
       serverTime: number;
+      environment?: ServerEnvironmentState;
+    }
+  | {
+      type: 'environment_sync';
+      environment: ServerEnvironmentState;
     }
   | {
       type: 'room_snapshot';

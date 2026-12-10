@@ -16,6 +16,8 @@ export interface GlobalVisualUniforms {
   uWarmLift: { value: THREE.Color };
   uSunsetFactor: { value: number };
   uWindStrength: { value: number };
+  /** Global weather-driven surface wetness (0 = dry, 1 = soaked reflective rain pavement). */
+  uWetness: { value: number };
   /** World-declared grass wet shoreline X coordinates (1e6 = disabled). */
   uWetShoreGrassX: { value: THREE.Vector2 };
   /** World-declared wood boardwalk wet shoreline X coordinate (1e6 = disabled). */
@@ -45,6 +47,7 @@ export const GLOBAL_VISUAL_UNIFORMS: GlobalVisualUniforms = {
   uWarmLift: { value: new THREE.Color(0xfff1d6) },
   uSunsetFactor: { value: 0.15 },
   uWindStrength: { value: 1.0 },
+  uWetness: { value: 0.0 },
   uWetShoreGrassX: { value: new THREE.Vector2(1e6, 1e6) },
   uWetShoreWoodX: { value: 1e6 },
   uShaderLod: { value: 0.0 },

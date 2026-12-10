@@ -2,6 +2,7 @@ export * from './store';
 export * from './postcard-composer';
 export * from './qr-svg';
 export * from './components/HudOverlay';
+export * from './components/EnvironmentControlPanel';
 export * from './components/CarNavBar';
 export * from './components/TunnelNavBanner';
 export * from './components/VirtualJoystick';

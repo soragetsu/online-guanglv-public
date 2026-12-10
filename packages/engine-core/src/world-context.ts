@@ -1,8 +1,10 @@
 import type * as THREE from 'three';
 import type {
+  ILightSourceManager,
   LandmarkDefinition,
   QualityProfileSpec,
   Vec3Tuple,
+  WorldEnvironmentSnapshot,
   WorldInteractableConfig,
   WorldMeta,
   WorldPortalConfig,
@@ -15,6 +17,7 @@ import type { PlayerAvatarActor } from './player-avatar';
 import type { EngineSeatSpot } from './seat-system';
 import type { StyleUnifier } from './style-unifier';
 import type { VehicleActor } from './vehicle';
+import type { EmissiveCapableMaterial } from './visual/light-source-manager';
 
 export type { WorldInteractableConfig };
 
@@ -61,6 +64,12 @@ export interface WorldRuntimeContext {
   readonly quality: QualityProfileSpec;
   /** Subscribe to live visual quality tier changes for optional world-specific detail adjustments. */
   onQualityChange(listener: (profile: QualityProfileSpec) => void): () => void;
+  /** Returns current canonical 24h time-of-day & weather snapshot. */
+  getEnvironmentSnapshot(): WorldEnvironmentSnapshot;
+  /** Subscribe to live time-of-day / weather snapshot changes. */
+  onEnvironmentChange(listener: (snapshot: WorldEnvironmentSnapshot) => void): () => void;
+  /** Unified night/emissive light source registry (streetlamps, windows, lanterns, neon, beacons, headlights). */
+  readonly lighting: ILightSourceManager<EmissiveCapableMaterial, THREE.Light>;
 }
 
 export type GuanglvWorldRegistryEntry = WorldRegistryEntry<WorldRuntimeContext>;
