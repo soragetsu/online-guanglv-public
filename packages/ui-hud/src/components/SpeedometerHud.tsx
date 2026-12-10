@@ -23,6 +23,8 @@ const SURFACE_BADGE: Record<VehicleSurfaceKind, { label: string; cls: string }> 
 export const SpeedometerHud: React.FC = () => {
   const telemetry = useHudStore((s) => s.telemetry);
   const touchVisible = useHudStore((s) => s.touchControlsVisible);
+  const isCompactViewport = useHudStore((s) => s.mobileUi.isCompactViewport);
+  const isPortrait = useHudStore((s) => s.mobileUi.isPortrait);
   const photoMode = useHudStore((s) => s.photoMode);
   const inTunnel = useHudStore(
     (s) => s.transition.active && s.transition.phase !== 'bloom-fade'
@@ -30,9 +32,9 @@ export const SpeedometerHud: React.FC = () => {
 
   if (photoMode) return null;
 
-  // On-foot Roaming Mode: ultra-minimal whisper-light compass pill (keeps scenery 100% open!)
+  // On-foot Roaming Mode: ultra-minimal whisper-light compass pill (desktop only)
   if (telemetry.mode === 'on-foot') {
-    if (touchVisible) return null;
+    if (touchVisible || isCompactViewport) return null;
     return (
       <div className="pointer-events-none fixed bottom-4 right-4 z-30 hidden sm:block">
         <div className="flex items-center gap-2 rounded-full border border-teal-900/12 bg-[#fbfdf9]/80 px-3 py-1.5 text-[11px] font-bold text-[#0f2926] shadow-md backdrop-blur-md">
@@ -46,11 +48,6 @@ export const SpeedometerHud: React.FC = () => {
     );
   }
 
-  // Driving Mode: Compact Qinglv Real RPM Tachometer + Speed + Gear + Drift/Boost/Surface HUD
-  const positionClass = touchVisible
-    ? 'right-3 top-16 sm:bottom-24 sm:right-5 sm:top-auto'
-    : 'bottom-4 right-4';
-
   const rpmPct = Math.min(1, Math.max(0, telemetry.rpmNormalized));
   const rpm = telemetry.rpm ?? 0;
   const redlineRpm = telemetry.redlineRpm ?? 7000;
@@ -63,6 +60,98 @@ export const SpeedometerHud: React.FC = () => {
   const driftAngle = Math.round(telemetry.driftAngleDeg ?? 0);
   const surface = telemetry.surfaceKind ?? 'asphalt';
   const surfaceMeta = SURFACE_BADGE[surface] ?? SURFACE_BADGE.asphalt;
+  const gearDisplay = inTunnel ? 'CRU' : telemetry.gear;
+  const isShifting = (telemetry.shiftKick ?? 0) > 0.35;
+
+  // Mobile AAA Sleek Top-Center Racing Telemetry Strip (cuts screen footprint by >75%!)
+  if (isCompactViewport) {
+    const barColor = telemetry.isBoosting
+      ? 'from-amber-400 to-orange-500'
+      : isRedline
+        ? 'from-orange-500 to-red-500'
+        : isDrifting
+          ? 'from-amber-400 to-rose-500'
+          : 'from-teal-400 to-emerald-500';
+
+    return (
+      <div
+        className="pointer-events-none fixed inset-x-0 z-30 flex flex-col items-center"
+        style={{
+          top: isPortrait ? 'calc(max(8px, var(--sat)) + 48px)' : 'max(8px, var(--sat))',
+        }}
+      >
+        <div className="flex items-center gap-2.5 rounded-2xl border border-white/25 bg-[#091e22]/72 px-3 py-1.5 text-white shadow-[0_6px_20px_rgba(0,0,0,0.28)] backdrop-blur-md">
+          {/* Speed + Gear */}
+          <div className="flex items-baseline gap-1">
+            <span className="font-mono text-xl font-black leading-none tracking-tight tabular-nums">
+              {telemetry.speedKmh}
+            </span>
+            <span className="text-[9px] font-bold text-teal-200/80">km/h</span>
+          </div>
+
+          <span
+            className={[
+              'flex h-5 min-w-5 items-center justify-center rounded-md px-1 font-mono text-[11px] font-black transition-transform duration-100',
+              telemetry.gear === 'R'
+                ? 'bg-rose-500 text-white'
+                : telemetry.gear === 'P'
+                  ? 'bg-slate-600 text-white'
+                  : telemetry.isBoosting
+                    ? 'bg-amber-400 text-slate-950'
+                    : isRedline
+                      ? 'bg-red-500 text-white'
+                      : 'bg-teal-500 text-slate-950',
+              isShifting ? 'scale-115' : 'scale-100',
+            ].join(' ')}
+          >
+            {gearDisplay}
+          </span>
+
+          {/* Linear RPM Bar + Vehicle/Surface Mini Meta */}
+          <div className="flex w-24 flex-col gap-1">
+            <div className="flex items-center justify-between gap-1 text-[9px] font-bold leading-none text-teal-100/85">
+              <span className="max-w-[66px] truncate">
+                {telemetry.activeVehicleName ?? '驾驶中'}
+              </span>
+              <span className="rounded bg-white/12 px-1 py-0.5 text-[8px] font-extrabold text-teal-100">
+                {surfaceMeta.label}
+              </span>
+            </div>
+            <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-white/15">
+              {hasTachRedline && (
+                <div className="absolute inset-y-0 right-0 w-[16%] bg-red-500/35" />
+              )}
+              <div
+                className={`h-full rounded-full bg-gradient-to-r transition-[width] duration-75 ${barColor}`}
+                style={{ width: `${Math.round(rpmPct * 100)}%` }}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Transient Drift / Boost Pill */}
+        {(isDrifting || telemetry.isBoosting) && (
+          <div className="mt-1 flex items-center gap-1.5 text-[10px] font-black">
+            {isDrifting && (
+              <span className="rounded-full bg-orange-500/90 px-2.5 py-0.5 text-white shadow">
+                🔥 漂移 {driftAngle}°
+              </span>
+            )}
+            {telemetry.isBoosting && (
+              <span className="rounded-full bg-amber-400/95 px-2.5 py-0.5 text-slate-950 shadow">
+                ⚡ NITRO
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // Driving Mode (Desktop): Compact Qinglv Real RPM Tachometer + Speed + Gear + Drift/Boost/Surface HUD
+  const positionClass = touchVisible
+    ? 'right-3 top-16 sm:bottom-24 sm:right-5 sm:top-auto'
+    : 'bottom-4 right-4';
 
   const arcLen = 138.2; // semicircle r=44
   const dashOffset = arcLen * (1 - rpmPct);
@@ -76,9 +165,6 @@ export const SpeedometerHud: React.FC = () => {
       : isDrifting
         ? '#ea580c'
         : '#0d9488';
-
-  const gearDisplay = inTunnel ? 'CRU' : telemetry.gear;
-  const isShifting = (telemetry.shiftKick ?? 0) > 0.35;
 
   return (
     <div className={`pointer-events-none fixed z-30 ${positionClass}`}>

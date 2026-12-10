@@ -16,6 +16,7 @@ import { ExhibitionModal } from './ExhibitionModal';
 import { FishingHud } from './FishingHud';
 import { MiniGameHubModal } from './MiniGameHubModal';
 import { MiniGameModal, type MiniGameSettlementOutcome } from './MiniGameModal';
+import { MobileMenuDrawer } from './MobileMenuDrawer';
 import { PostcardOverlay } from './PostcardOverlay';
 import { SpeedometerHud } from './SpeedometerHud';
 import { TunnelNavBanner } from './TunnelNavBanner';
@@ -25,10 +26,14 @@ import { WalletPassportModal } from './WalletPassportModal';
 export interface HudOverlayProps {
   onSelectWorld: (worldId: string) => void;
   onStickChange: (x: number, y: number) => void;
-  onActionChange: (action: 'boost' | 'handbrake' | 'horn', pressed: boolean) => void;
+  onDrivePedalsChange?: (steer: number, throttle: number, brake: boolean) => void;
+  onPhotoTouchChange?: (strafe: number, forward: number, vertical: number) => void;
+  onActionChange: (action: 'boost' | 'handbrake' | 'horn' | 'brake', pressed: boolean) => void;
   onToggleInteract: () => void;
   onToggleSeat?: () => void;
   onResetVehicle: () => void;
+  onToggleFullscreen?: () => void;
+  onChangeCameraSensitivity?: (scale: number) => void;
   onToggleMute: () => void;
   onToggleBgmMute?: () => void;
   onNextBgmTrack?: () => void;
@@ -78,10 +83,14 @@ export interface HudOverlayProps {
 export const HudOverlay: React.FC<HudOverlayProps> = ({
   onSelectWorld,
   onStickChange,
+  onDrivePedalsChange,
+  onPhotoTouchChange,
   onActionChange,
   onToggleInteract,
   onToggleSeat,
   onResetVehicle,
+  onToggleFullscreen,
+  onChangeCameraSensitivity,
   onToggleMute,
   onToggleBgmMute,
   onNextBgmTrack,
@@ -149,6 +158,11 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   const toastMessage = useHudStore((s) => s.toastMessage);
   const touchVisible = useHudStore((s) => s.touchControlsVisible);
   const toggleTouchControls = useHudStore((s) => s.toggleTouchControls);
+  const mobileUi = useHudStore((s) => s.mobileUi);
+  const setMobileMenuDrawerOpen = useHudStore((s) => s.setMobileMenuDrawerOpen);
+  const dismissLandscapeHint = useHudStore((s) => s.dismissLandscapeHint);
+  const dismissIosPwaHint = useHudStore((s) => s.dismissIosPwaHint);
+  const setIosPwaModalOpen = useHudStore((s) => s.setIosPwaModalOpen);
   const isReady = useHudStore((s) => s.isReady);
   const inTunnel = useHudStore(
     (s) => s.transition.active && s.transition.phase !== 'bloom-fade'
@@ -156,6 +170,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 
   const [emoteMenuOpen, setEmoteMenuOpen] = useState(false);
 
+  const isCompactMobile = mobileUi.isCompactViewport;
   const isDriving = telemetry.mode === 'driving';
   const anyModalOpen =
     exhibitionOpen ||
@@ -164,12 +179,198 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
     walletOpen ||
     Boolean(activeMiniGame) ||
     miniGameHubOpen ||
-    fishingActive;
+    fishingActive ||
+    mobileUi.menuDrawerOpen ||
+    mobileUi.iosPwaModalOpen;
+
+  const handleFullscreenClick = () => {
+    if (mobileUi.isIosSafariPromptable && !mobileUi.fullscreenSupported) {
+      setIosPwaModalOpen(true);
+      return;
+    }
+    onToggleFullscreen?.();
+  };
 
   return (
     <>
-      {/* Regular Minimalist Cultural-Tourism HUD (hidden in Photo Mode, Onboarding, or 3D Fishing!) */}
-      {!photoMode && !onboardingOpen && !fishingActive && (
+      {/* Mobile Ultra-Minimalist Corner HUD (AAA Game Budget: >= 82% open viewport!) */}
+      {!photoMode && !onboardingOpen && !fishingActive && isCompactMobile && (
+        <div
+          className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-start justify-between gap-2"
+          style={{
+            paddingTop: 'max(8px, var(--sat))',
+            paddingLeft: 'max(10px, var(--sal))',
+            paddingRight: 'max(10px, var(--sar))',
+          }}
+        >
+          {/* Top-Left: Single-Line Compact Brand & Wallet Pill */}
+          <div className="flex min-w-0 flex-col gap-1">
+            <button
+              type="button"
+              onClick={onOpenWallet}
+              className="pointer-events-auto flex max-w-[230px] items-center gap-1.5 rounded-full border border-teal-900/15 bg-[#fbfdf9]/84 py-1 pl-1.5 pr-2.5 text-[#0f2926] shadow-[0_6px_18px_rgba(15,41,38,0.14)] backdrop-blur-md active:scale-95"
+            >
+              <div className="relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-teal-700/15 bg-white p-0.5">
+                <img
+                  src="/assets/logos/guanglv-group.png"
+                  alt="广旅"
+                  className="h-full w-full object-contain"
+                />
+                <span
+                  className={`absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full ring-1 ring-white ${
+                    networkStatus === 'online' ? 'bg-emerald-500' : 'bg-slate-400'
+                  }`}
+                />
+              </div>
+              <span className="truncate text-[11px] font-black text-[#0f2926]">
+                {currentWorld ? currentWorld.shortName : '广旅'}
+              </span>
+              <span className="text-teal-900/20">|</span>
+              <span className="shrink-0 text-[11px] font-black text-amber-700">
+                🪙{economy.coins}
+              </span>
+              <span className="hidden shrink-0 text-[10px] font-extrabold text-teal-800 xs:inline">
+                · {stampedCount}/{Math.max(getPassportTotalCount(), stampedCount)}
+              </span>
+            </button>
+
+            {/* Nearest Expressway Gantry Cue (compact single-line) */}
+            {!inTunnel && nearestPortal && nearestPortal.distanceM <= 260 && (
+              <div className="flex w-fit max-w-[220px] items-center gap-1 rounded-full border border-emerald-700/20 bg-[#f0fdf7]/88 px-2.5 py-0.5 text-[10px] text-emerald-950 shadow-xs backdrop-blur-md">
+                <span className="shrink-0 rounded-full bg-emerald-600 px-1.5 py-0.5 text-[8.5px] font-black text-white">
+                  {nearestPortal.roadCode}
+                </span>
+                <span className="truncate font-bold">
+                  {nearestPortal.distanceM}m · {nearestPortal.title}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Top-Right: Ultra-Clean 3-Button Glass Cluster (MiniGames / Fullscreen / Drawer) */}
+          <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onOpenMiniGameHub?.('games')}
+              aria-label="游乐与图鉴"
+              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-amber-500/35 bg-[#fffdf5]/88 text-base shadow-[0_6px_16px_rgba(15,41,38,0.14)] backdrop-blur-md active:scale-92"
+            >
+              🎣
+            </button>
+
+            {(mobileUi.fullscreenSupported || mobileUi.isIosSafariPromptable) && (
+              <button
+                type="button"
+                onClick={handleFullscreenClick}
+                aria-label={mobileUi.isFullscreen ? '退出全屏' : '进入全屏'}
+                className={[
+                  'flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border shadow-[0_6px_16px_rgba(15,41,38,0.14)] backdrop-blur-md active:scale-92',
+                  mobileUi.isFullscreen
+                    ? 'border-teal-500/40 bg-teal-600/90 text-white'
+                    : 'border-teal-900/15 bg-[#fbfdf9]/88 text-teal-900',
+                ].join(' ')}
+              >
+                {mobileUi.isFullscreen ? (
+                  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3" />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
+                  </svg>
+                )}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setMobileMenuDrawerOpen(true)}
+              aria-label="展开工具菜单"
+              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-teal-900/15 bg-[#fbfdf9]/88 text-teal-950 shadow-[0_6px_16px_rgba(15,41,38,0.14)] backdrop-blur-md active:scale-92"
+            >
+              <svg viewBox="0 0 24 24" className="h-4.5 w-4.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+                <line x1="4" y1="7" x2="20" y2="7" />
+                <line x1="4" y1="12" x2="20" y2="12" />
+                <line x1="4" y1="17" x2="20" y2="17" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Lightweight Dismissible Portrait -> Landscape Hint Pill (non-blocking!) */}
+      {isCompactMobile &&
+        mobileUi.isPortrait &&
+        !mobileUi.landscapeHintDismissed &&
+        !photoMode &&
+        !anyModalOpen &&
+        isReady && (
+          <div
+            className="pointer-events-none fixed inset-x-0 z-30 flex justify-center px-3"
+            style={{
+              top: isDriving
+                ? 'calc(max(8px, var(--sat)) + 104px)'
+                : 'calc(max(8px, var(--sat)) + 48px)',
+            }}
+          >
+            <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-teal-500/35 bg-[#091e22]/78 px-3 py-1 text-[11px] font-bold text-white shadow-lg backdrop-blur-md">
+              <span>📱 横屏游玩视野更广</span>
+              {mobileUi.fullscreenSupported && (
+                <button
+                  type="button"
+                  onClick={handleFullscreenClick}
+                  className="rounded-full bg-teal-500 px-2 py-0.5 text-[10px] font-black text-slate-950 active:scale-95"
+                >
+                  一键全屏
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={dismissLandscapeHint}
+                aria-label="关闭横屏提示"
+                className="ml-0.5 text-white/70 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        )}
+
+      {/* One-time Lightweight iOS Safari Add-to-Home-Screen Fullscreen Banner */}
+      {isCompactMobile &&
+        mobileUi.isIosSafariPromptable &&
+        !mobileUi.iosPwaHintDismissed &&
+        !mobileUi.isPortrait &&
+        !photoMode &&
+        !anyModalOpen &&
+        isReady && (
+          <div
+            className="pointer-events-none fixed inset-x-0 z-30 flex justify-center px-3"
+            style={{ top: 'calc(max(8px, var(--sat)) + 46px)' }}
+          >
+            <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-amber-400/40 bg-[#091e22]/80 px-3 py-1 text-[11px] font-bold text-white shadow-lg backdrop-blur-md">
+              <span>添加到主屏幕可解锁 100% 无地址栏真全屏</span>
+              <button
+                type="button"
+                onClick={() => setIosPwaModalOpen(true)}
+                className="rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black text-slate-950"
+              >
+                查看步骤
+              </button>
+              <button
+                type="button"
+                onClick={dismissIosPwaHint}
+                className="text-white/70"
+                aria-label="忽略提示"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        )}
+
+      {/* Desktop Minimalist Cultural-Tourism HUD (hidden on compact mobile, Photo Mode, Onboarding, or 3D Fishing!) */}
+      {!photoMode && !onboardingOpen && !fishingActive && !isCompactMobile && (
         <div className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-start justify-between gap-2 p-3 sm:p-4">
           {/* Top-Left: Official Brand Capsule + Live Online Pill + Clickable Coins/Passport */}
           <div className="flex flex-col gap-1.5">
@@ -466,8 +667,9 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         </div>
       )}
 
-      {/* Unified Interactive Seat Pill (auto-stacked cleanly above [F] bar when both visible — ZERO raw DOM!) */}
-      {!photoMode &&
+      {/* Unified Interactive Seat Pill (Desktop only; on mobile integrated into right thumb arc!) */}
+      {!isCompactMobile &&
+        !photoMode &&
         !inTunnel &&
         !anyModalOpen &&
         !fishingActive &&
@@ -507,8 +709,14 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           </div>
         )}
 
-      {/* Context Interaction Floating Pill ([F] Interactable OR [F] Vehicle) */}
-      {!photoMode && !inTunnel && !anyModalOpen && isReady && (nearbyInteractable || nearbyVehicle) && !isDriving && (
+      {/* Context Interaction Floating Pill (Desktop only; on mobile integrated into right thumb arc!) */}
+      {!isCompactMobile &&
+        !photoMode &&
+        !inTunnel &&
+        !anyModalOpen &&
+        isReady &&
+        (nearbyInteractable || nearbyVehicle) &&
+        !isDriving && (
         <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 flex justify-center px-3">
           {nearbyInteractable ? (
             <button
@@ -571,15 +779,35 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
       {/* Driving Speedometer Arc / Minimal Roaming Compass */}
       {!onboardingOpen && !fishingActive && !activeMiniGame && <SpeedometerHud />}
 
-      {/* Mobile Virtual Joystick */}
+      {/* Mobile AAA Virtual Controls (Dynamic Floating Joystick + Ergonomic Thumb Arc + Driving Pedals) */}
       {!photoMode && !anyModalOpen && (
         <VirtualJoystick
           onStickChange={onStickChange}
+          onDrivePedalsChange={onDrivePedalsChange}
           onActionChange={onActionChange}
           onToggleInteract={onToggleInteract}
+          onToggleSeat={onToggleSeat}
           onReset={onResetVehicle}
         />
       )}
+
+      {/* Mobile Slide-Over Utility Drawer & iOS PWA Fullscreen Guide */}
+      <MobileMenuDrawer
+        onSelectWorld={onSelectWorld}
+        onOpenWardrobe={onOpenWardrobe}
+        onOpenWallet={onOpenWallet}
+        onOpenMiniGameHub={onOpenMiniGameHub}
+        onTogglePhotoMode={onTogglePhotoMode}
+        onResetVehicle={onResetVehicle}
+        onToggleMute={onToggleMute}
+        onToggleBgmMute={onToggleBgmMute}
+        onNextBgmTrack={onNextBgmTrack}
+        onChangeTimeOfDay={onChangeTimeOfDay}
+        onToggleTiltShift={onToggleTiltShift}
+        onTriggerEmote={onTriggerEmote}
+        onToggleFullscreen={handleFullscreenClick}
+        onChangeCameraSensitivity={onChangeCameraSensitivity}
+      />
 
       {/* World Switcher Bar */}
       {!onboardingOpen && !wardrobeOpen && !fishingActive && !activeMiniGame && (
@@ -613,6 +841,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         onChangeFov={onChangePhotoFov}
         onChangeTimeOfDay={onChangeTimeOfDay}
         onPurchaseCosmetic={onPurchaseCosmetic}
+        onPhotoTouchChange={onPhotoTouchChange}
       />
 
       {/* M5 Unified Mini-Game Plugin Modal (Fruit Merge / Bagui Match-3 / Drum Tower Stack / H5 Sandbox) */}

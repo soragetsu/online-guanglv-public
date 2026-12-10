@@ -17,6 +17,24 @@ export type { PhotoFilterId } from '@guanglv/shared-protocol';
 export type PhotoPoseId = 'stand' | 'wave' | 'cheer';
 export type TimeOfDayId = 'day' | 'golden' | 'sunset';
 export type NetworkStatus = 'connecting' | 'online' | 'offline-fallback';
+export type MobileDrivingControlMode = 'pedals' | 'joystick';
+
+export interface MobileUiState {
+  isTouchDevice: boolean;
+  isCompactViewport: boolean;
+  isPortrait: boolean;
+  isFullscreen: boolean;
+  isStandalonePwa: boolean;
+  fullscreenSupported: boolean;
+  isIosSafariPromptable: boolean;
+  drivingMode: MobileDrivingControlMode;
+  cameraSensitivity: number;
+  hapticsEnabled: boolean;
+  menuDrawerOpen: boolean;
+  landscapeHintDismissed: boolean;
+  iosPwaHintDismissed: boolean;
+  iosPwaModalOpen: boolean;
+}
 
 export interface ActiveMiniGameSession {
   gameId: MiniGameSlotId;
@@ -86,6 +104,7 @@ export interface HudStoreState {
   perfStats: EnginePerformanceStats;
   touchControlsVisible: boolean;
   isReady: boolean;
+  mobileUi: MobileUiState;
 
   // Unified Player Identity, Economy & Multiplayer State (synced from HybridGuanglvBridge)
   networkStatus: NetworkStatus;
@@ -130,6 +149,27 @@ export interface HudStoreState {
   setTouchControlsVisible: (visible: boolean) => void;
   toggleTouchControls: () => void;
   setReady: (ready: boolean) => void;
+  setMobileViewport: (
+    patch: Partial<
+      Pick<
+        MobileUiState,
+        | 'isTouchDevice'
+        | 'isCompactViewport'
+        | 'isPortrait'
+        | 'isFullscreen'
+        | 'isStandalonePwa'
+        | 'fullscreenSupported'
+        | 'isIosSafariPromptable'
+      >
+    >
+  ) => void;
+  setMobileDrivingMode: (mode: MobileDrivingControlMode) => void;
+  setMobileCameraSensitivity: (scale: number) => void;
+  setMobileHapticsEnabled: (enabled: boolean) => void;
+  setMobileMenuDrawerOpen: (open: boolean) => void;
+  dismissLandscapeHint: () => void;
+  dismissIosPwaHint: () => void;
+  setIosPwaModalOpen: (open: boolean) => void;
 
   setNetworkStatus: (status: NetworkStatus) => void;
   setOnlineCount: (count: number) => void;
@@ -243,9 +283,96 @@ const DEFAULT_FISHING: FishingHudState = {
   sessionCatches: 0,
 };
 
+const MOBILE_PREFS_KEY = 'guanglv_mobile_prefs_v1';
+
+interface PersistedMobilePrefs {
+  drivingMode?: MobileDrivingControlMode;
+  cameraSensitivity?: number;
+  hapticsEnabled?: boolean;
+  iosPwaHintDismissed?: boolean;
+}
+
+function loadMobilePrefs(): PersistedMobilePrefs {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(MOBILE_PREFS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as PersistedMobilePrefs;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveMobilePrefs(patch: PersistedMobilePrefs): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const cur = loadMobilePrefs();
+    window.localStorage.setItem(MOBILE_PREFS_KEY, JSON.stringify({ ...cur, ...patch }));
+  } catch {
+    // Ignore storage errors in private mode
+  }
+}
+
 const detectInitialTouch = (): boolean => {
   if (typeof window === 'undefined') return false;
-  return 'ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth < 820;
+  if (typeof window.matchMedia === 'function') {
+    if (window.matchMedia('(pointer: coarse)').matches) return true;
+    if (window.matchMedia('(pointer: fine)').matches) return window.innerWidth < 820;
+  }
+  const shortSide = Math.min(window.innerWidth, window.innerHeight);
+  return (
+    (('ontouchstart' in window || navigator.maxTouchPoints > 0) && shortSide <= 920) ||
+    window.innerWidth < 820
+  );
+};
+
+const createInitialMobileUi = (): MobileUiState => {
+  const prefs = loadMobilePrefs();
+  if (typeof window === 'undefined') {
+    return {
+      isTouchDevice: false,
+      isCompactViewport: false,
+      isPortrait: false,
+      isFullscreen: false,
+      isStandalonePwa: false,
+      fullscreenSupported: false,
+      isIosSafariPromptable: false,
+      drivingMode: prefs.drivingMode === 'joystick' ? 'joystick' : 'pedals',
+      cameraSensitivity:
+        typeof prefs.cameraSensitivity === 'number'
+          ? Math.max(0.5, Math.min(2.0, prefs.cameraSensitivity))
+          : 1.0,
+      hapticsEnabled: prefs.hapticsEnabled ?? true,
+      menuDrawerOpen: false,
+      landscapeHintDismissed: false,
+      iosPwaHintDismissed: Boolean(prefs.iosPwaHintDismissed),
+      iosPwaModalOpen: false,
+    };
+  }
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const touch = detectInitialTouch();
+  const shortSide = Math.min(w, h);
+  return {
+    isTouchDevice: touch,
+    isCompactViewport: w < 900 || (touch && shortSide <= 560),
+    isPortrait: h > w,
+    isFullscreen: false,
+    isStandalonePwa: false,
+    fullscreenSupported: false,
+    isIosSafariPromptable: false,
+    drivingMode: prefs.drivingMode === 'joystick' ? 'joystick' : 'pedals',
+    cameraSensitivity:
+      typeof prefs.cameraSensitivity === 'number'
+        ? Math.max(0.5, Math.min(2.0, prefs.cameraSensitivity))
+        : 1.0,
+    hapticsEnabled: prefs.hapticsEnabled ?? true,
+    menuDrawerOpen: false,
+    landscapeHintDismissed: false,
+    iosPwaHintDismissed: Boolean(prefs.iosPwaHintDismissed),
+    iosPwaModalOpen: false,
+  };
 };
 
 const detectInitialDebug = (): boolean => {
@@ -262,6 +389,7 @@ export const useHudStore = create<HudStoreState>((set) => ({
   perfStats: DEFAULT_PERF,
   touchControlsVisible: detectInitialTouch(),
   isReady: false,
+  mobileUi: createInitialMobileUi(),
 
   networkStatus: 'connecting',
   onlineCount: 1,
@@ -305,6 +433,43 @@ export const useHudStore = create<HudStoreState>((set) => ({
   toggleTouchControls: () =>
     set((s) => ({ touchControlsVisible: !s.touchControlsVisible })),
   setReady: (isReady) => set({ isReady }),
+  setMobileViewport: (patch) =>
+    set((s) => {
+      const nextMobileUi = { ...s.mobileUi, ...patch };
+      const shouldSyncTouch =
+        patch.isCompactViewport !== undefined || patch.isTouchDevice !== undefined;
+      return {
+        mobileUi: nextMobileUi,
+        touchControlsVisible: shouldSyncTouch
+          ? nextMobileUi.isCompactViewport || nextMobileUi.isTouchDevice
+          : s.touchControlsVisible,
+      };
+    }),
+  setMobileDrivingMode: (drivingMode) => {
+    saveMobilePrefs({ drivingMode });
+    set((s) => ({ mobileUi: { ...s.mobileUi, drivingMode } }));
+  },
+  setMobileCameraSensitivity: (scale) => {
+    const cameraSensitivity = Math.max(0.5, Math.min(2.0, Number(scale.toFixed(2))));
+    saveMobilePrefs({ cameraSensitivity });
+    set((s) => ({ mobileUi: { ...s.mobileUi, cameraSensitivity } }));
+  },
+  setMobileHapticsEnabled: (hapticsEnabled) => {
+    saveMobilePrefs({ hapticsEnabled });
+    set((s) => ({ mobileUi: { ...s.mobileUi, hapticsEnabled } }));
+  },
+  setMobileMenuDrawerOpen: (menuDrawerOpen) =>
+    set((s) => ({ mobileUi: { ...s.mobileUi, menuDrawerOpen } })),
+  dismissLandscapeHint: () =>
+    set((s) => ({ mobileUi: { ...s.mobileUi, landscapeHintDismissed: true } })),
+  dismissIosPwaHint: () => {
+    saveMobilePrefs({ iosPwaHintDismissed: true });
+    set((s) => ({
+      mobileUi: { ...s.mobileUi, iosPwaHintDismissed: true, iosPwaModalOpen: false },
+    }));
+  },
+  setIosPwaModalOpen: (iosPwaModalOpen) =>
+    set((s) => ({ mobileUi: { ...s.mobileUi, iosPwaModalOpen } })),
 
   setNetworkStatus: (networkStatus) => set({ networkStatus }),
   setOnlineCount: (onlineCount) => set({ onlineCount: Math.max(1, onlineCount) }),

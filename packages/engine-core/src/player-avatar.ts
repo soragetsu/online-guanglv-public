@@ -527,8 +527,10 @@ export class PlayerAvatarActor {
 
       let targetVx = 0;
       let targetVz = 0;
+      let effectiveSprint = input.boost;
 
       if (moveMag > 0.05) {
+        const clampedMag = Math.min(1, moveMag);
         const normF = moveForward / Math.max(1, moveMag);
         const normR = moveRight / Math.max(1, moveMag);
         const dirX = fwdX * normF + rightX * normR;
@@ -537,9 +539,25 @@ export class PlayerAvatarActor {
         const nx = dirX / dirLen;
         const nz = dirZ / dirLen;
 
-        const maxSpd = input.boost ? this.sprintSpeed : this.walkSpeed;
-        targetVx = nx * maxSpd;
-        targetVz = nz * maxSpd;
+        let targetSpd: number;
+        if (input.source === 'touch') {
+          const deadzone = 0.08;
+          const analog = Math.max(0, Math.min(1, (clampedMag - deadzone) / (1 - deadzone)));
+          // Full outer rim push (>= 92%) auto-sprints smoothly like Genshin / Eggy Party
+          const rimAutoSprint = analog >= 0.92;
+          effectiveSprint = input.boost || rimAutoSprint;
+          if (effectiveSprint) {
+            targetSpd = this.sprintSpeed;
+          } else {
+            const speedCurve = 0.24 + 0.76 * Math.pow(analog, 1.12);
+            targetSpd = this.walkSpeed * speedCurve;
+          }
+        } else {
+          targetSpd = input.boost ? this.sprintSpeed : this.walkSpeed;
+        }
+
+        targetVx = nx * targetSpd;
+        targetVz = nz * targetSpd;
 
         // Smoothly rotate character to face travel direction
         const desiredYaw = Math.atan2(-nx, -nz);
@@ -552,11 +570,13 @@ export class PlayerAvatarActor {
       const vz = linvel.z + (targetVz - linvel.z) * blend;
       let vy = linvel.y;
 
-      if (input.jump && !this.jumpWasDown && this.grounded) {
+      // 0.12s Coyote Time makes mobile thumb jumps feel crisp & forgiving
+      const canCoyoteJump = this.grounded || (this.airborneSec <= 0.12 && this.takeoffLockSec <= 0);
+      if (input.jump && !this.jumpWasDown && canCoyoteJump) {
         vy = this.jumpImpulse;
         this.grounded = false;
         this.takeoffLockSec = 0.12;
-        this.airborneSec = 0;
+        this.airborneSec = 0.15;
         justJumped = true;
       }
       this.jumpWasDown = input.jump;
@@ -568,7 +588,7 @@ export class PlayerAvatarActor {
     return {
       horizSpeed: this.horizSpeed,
       grounded: this.grounded && this.takeoffLockSec <= 0,
-      sprinting: input.boost && this.horizSpeed > 7.5 && this.grounded,
+      sprinting: (input.boost || this.horizSpeed > 8.6) && this.horizSpeed > 7.5 && this.grounded,
       justJumped,
       justLanded,
     };

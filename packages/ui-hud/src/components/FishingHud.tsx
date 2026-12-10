@@ -38,6 +38,7 @@ export const FishingHud: React.FC<FishingHudProps> = ({
   const fishing: FishingHudState = useHudStore((s) => s.fishing);
   const lastCatch = useHudStore((s) => s.lastFishCatchBanner);
   const economy = useHudStore((s) => s.economy);
+  const isCompactMobile = useHudStore((s) => s.mobileUi.isCompactViewport);
 
   useEffect(() => {
     if (!fishing.active) return;
@@ -116,7 +117,7 @@ export const FishingHud: React.FC<FishingHudProps> = ({
     }
   };
 
-  let primaryLabel = '按住蓄力抛竿（空格 / 长按）';
+  let primaryLabel = isCompactMobile ? '按住蓄力抛竿' : '按住蓄力抛竿（空格 / 长按）';
   let primaryStyle = 'from-teal-600 to-emerald-600';
   if (fishing.phase === 'charging') {
     primaryLabel = `蓄力中 ${Math.round(fishing.chargePower * 100)}% · 松手抛竿！`;
@@ -144,34 +145,41 @@ export const FishingHud: React.FC<FishingHudProps> = ({
   return (
     <div className="pointer-events-none fixed inset-0 z-40">
       {/* Top Status Banner */}
-      <div className="pointer-events-auto absolute inset-x-0 top-4 flex flex-wrap items-center justify-center gap-2 px-3">
-        <div className="flex items-center gap-2.5 rounded-full border border-teal-800/20 bg-[#fbfdf9]/90 px-4 py-1.5 text-xs font-extrabold text-[#0f2926] shadow-lg backdrop-blur-md">
+      <div
+        className="pointer-events-auto absolute inset-x-0 top-0 flex flex-wrap items-center justify-center gap-1.5 px-3"
+        style={{
+          paddingTop: 'max(10px, var(--sat))',
+          paddingLeft: 'max(12px, var(--sal))',
+          paddingRight: 'max(12px, var(--sar))',
+        }}
+      >
+        <div className="flex items-center gap-2 rounded-full border border-teal-800/20 bg-[#fbfdf9]/90 px-3 py-1 text-[11px] font-extrabold text-[#0f2926] shadow-lg backdrop-blur-md sm:px-4 sm:py-1.5 sm:text-xs">
           <span className="rounded-full bg-teal-600 px-2 py-0.5 text-[10px] font-black text-white">
-            🎣 3D 邕江实景垂钓
+            🎣 {isCompactMobile ? '邕江垂钓' : '3D 邕江实景垂钓'}
           </span>
-          <span>{fishing.pierLabel}</span>
+          {!isCompactMobile && <span>{fishing.pierLabel}</span>}
           <span className="text-teal-900/25">|</span>
           <span className="text-teal-800">
             图鉴 {dexCount}/{totalSpecies}
           </span>
           <span className="text-teal-900/25">|</span>
-          <span className="text-amber-700">本次起鱼 {fishing.sessionCatches} 尾</span>
+          <span className="text-amber-700">{fishing.sessionCatches} 尾</span>
         </div>
 
         <button
           type="button"
           onClick={onOpenDex}
-          className="cursor-pointer rounded-full border border-amber-500/40 bg-[#fffdf5]/92 px-3.5 py-1.5 text-xs font-black text-amber-900 shadow-md backdrop-blur-md transition hover:bg-amber-50"
+          className="cursor-pointer rounded-full border border-amber-500/40 bg-[#fffdf5]/92 px-3 py-1 text-[11px] font-black text-amber-900 shadow-md backdrop-blur-md transition hover:bg-amber-50 sm:px-3.5 sm:py-1.5 sm:text-xs"
         >
-          📖 八桂渔获图鉴
+          📖 {isCompactMobile ? '图鉴' : '八桂渔获图鉴'}
         </button>
 
         <button
           type="button"
           onClick={onExitFishing}
-          className="cursor-pointer rounded-full border border-teal-900/20 bg-white/92 px-3.5 py-1.5 text-xs font-black text-[#0f2926] shadow-md backdrop-blur-md transition hover:bg-rose-50 hover:text-rose-700"
+          className="cursor-pointer rounded-full border border-teal-900/20 bg-white/92 px-3 py-1 text-[11px] font-black text-[#0f2926] shadow-md backdrop-blur-md transition hover:bg-rose-50 hover:text-rose-700 sm:px-3.5 sm:py-1.5 sm:text-xs"
         >
-          ✕ 结束垂钓 (ESC)
+          {isCompactMobile ? '✕ 收竿' : '✕ 结束垂钓 (ESC)'}
         </button>
       </div>
 
@@ -192,11 +200,14 @@ export const FishingHud: React.FC<FishingHudProps> = ({
 
       {/* Right-Side Stardew/Fisch Style Tension Reel Bar */}
       {fishing.phase === 'reeling' && (
-        <div className="pointer-events-auto absolute right-5 top-1/2 flex -translate-y-1/2 items-center gap-3 rounded-3xl border border-teal-800/25 bg-[#092226]/80 p-3.5 text-white shadow-2xl backdrop-blur-md sm:right-10">
+        <div
+          className="pointer-events-auto absolute top-1/2 flex -translate-y-1/2 items-center gap-2.5 rounded-3xl border border-teal-800/25 bg-[#092226]/80 p-3 text-white shadow-2xl backdrop-blur-md sm:gap-3 sm:p-3.5"
+          style={{ right: 'max(14px, var(--sar))' }}
+        >
           {/* Capture Progress Column */}
-          <div className="flex flex-col items-center gap-1.5">
+          <div className="flex flex-col items-center gap-1">
             <span className="text-[10px] font-black text-emerald-300">进度</span>
-            <div className="relative h-60 w-3.5 overflow-hidden rounded-full bg-slate-800 ring-1 ring-white/15">
+            <div className="relative h-40 w-3.5 overflow-hidden rounded-full bg-slate-800 ring-1 ring-white/15 sm:h-60">
               <div
                 className="absolute inset-x-0 bottom-0 rounded-full bg-gradient-to-t from-amber-400 via-emerald-400 to-teal-300"
                 style={{ height: `${Math.round(fishing.captureProgress * 100)}%` }}
@@ -220,7 +231,7 @@ export const FishingHud: React.FC<FishingHudProps> = ({
               onPointerUp={() => onSetReelHeld(false)}
               onPointerLeave={() => onSetReelHeld(false)}
               style={{ touchAction: 'none' }}
-              className="relative h-60 w-12 cursor-pointer overflow-hidden rounded-2xl border-2 border-cyan-300/40 bg-gradient-to-b from-cyan-950/90 via-teal-950/90 to-slate-950/95"
+              className="relative h-40 w-12 cursor-pointer overflow-hidden rounded-2xl border-2 border-cyan-300/40 bg-gradient-to-b from-cyan-950/90 via-teal-950/90 to-slate-950/95 sm:h-60"
             >
               {/* Player Green Catch Bar */}
               <div
@@ -317,7 +328,10 @@ export const FishingHud: React.FC<FishingHudProps> = ({
       )}
 
       {/* Bottom Interactive Cast / Strike / Reel Bar */}
-      <div className="pointer-events-auto absolute inset-x-0 bottom-6 flex flex-col items-center gap-2 px-4">
+      <div
+        className="pointer-events-auto absolute inset-x-0 bottom-0 flex flex-col items-center gap-1.5 px-4"
+        style={{ paddingBottom: 'max(14px, var(--sab))' }}
+      >
         {/* Charge Power Gauge */}
         {fishing.phase === 'charging' && (
           <div className="w-64 overflow-hidden rounded-full border border-white/60 bg-[#092226]/70 p-1 shadow-lg">
