@@ -1,0 +1,95 @@
+{
+  "manifestOk": true,
+  "manifestDisplay": "fullscreen",
+  "manifestOrientation": "landscape",
+  "cases": {
+    "iphone_portrait_390x844": {
+      "layout": {
+        "vw": 390,
+        "vh": 844,
+        "horizontalOverflow": false,
+        "visibleButtonCount": 8,
+        "clippedButtons": []
+      },
+      "drawerLayout": {
+        "vw": 390,
+        "vh": 844,
+        "horizontalOverflow": false,
+        "visibleButtonCount": 32,
+        "clippedButtons": []
+      },
+      "analogSpeedKmh": {
+        "walk_30": 8.0,
+        "jog_70": 15.0,
+        "auto_sprint_98": 39.0
+      },
+      "analogMonotonic": true,
+      "pageErrors": [],
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+        "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+      ]
+    },
+    "iphone_landscape_844x390": {
+      "onFootLayout": {
+        "vw": 844,
+        "vh": 390,
+        "horizontalOverflow": false,
+        "visibleButtonCount": 6,
+        "clippedButtons": []
+      },
+      "drivingLayout": {
+        "vw": 844,
+        "vh": 390,
+        "horizontalOverflow": false,
+        "visibleButtonCount": 7,
+        "clippedButtons": []
+      },
+      "driveSpeedStraightKmh": 59,
+      "drivingModeActive": true,
+      "driftObservedAngleDeg": 37.6,
+      "photoLayout": {
+        "vw": 844,
+        "vh": 390,
+        "horizontalOverflow": false,
+        "visibleButtonCount": 15,
+        "clippedButtons": []
+      },
+      "photoTouchFlyMoved": true,
+      "pageErrors": [],
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+        "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+      ]
+    },
+    "android_landscape_915x412": {
+      "layout": {
+        "vw": 915,
+        "vh": 412,
+        "horizontalOverflow": false,
+        "visibleButtonCount": 6,
+        "clippedButtons": []
+      },
+      "fps": {
+        "avgFps": 58.7,
+        "low1Fps": 30
+      },
+      "pageErrors": []
+    },
+    "desktop_1920x1080": {
+      "layout": {
+        "vw": 1920,
+        "vh": 1080,
+        "horizontalOverflow": false,
+        "visibleButtonCount": 16,
+        "clippedButtons": []
+      },
+      "state": {
+        "isCompactViewport": false,
+        "touchControlsVisible": false,
+        "hasCarNavBar": true
+      },
+      "pageErrors": []
+    }
+  }
+}

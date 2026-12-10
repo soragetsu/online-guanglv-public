@@ -101,20 +101,25 @@ export class PhotoCameraController {
     dt: number,
     camera: THREE.PerspectiveCamera,
     keys: ReadonlySet<string>,
-    physics?: PhysicsWorld | null
+    physics?: PhysicsWorld | null,
+    touchInput?: { forward: number; strafe: number; vertical: number }
   ): void {
     if (!this.active) return;
     const clampedDt = Math.min(dt, 0.05);
 
-    const forwardInput =
+    const kbForward =
       (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) -
       (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
-    const strafeInput =
+    const kbStrafe =
       (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) -
       (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
-    const verticalInput =
+    const kbVertical =
       (keys.has('KeyE') || keys.has('Space') ? 1 : 0) -
       (keys.has('KeyQ') || keys.has('KeyC') ? 1 : 0);
+
+    const forwardInput = clamp(kbForward + (touchInput?.forward ?? 0), -1, 1);
+    const strafeInput = clamp(kbStrafe + (touchInput?.strafe ?? 0), -1, 1);
+    const verticalInput = clamp(kbVertical + (touchInput?.vertical ?? 0), -1, 1);
 
     const fwdX = -Math.sin(this.yaw);
     const fwdZ = -Math.cos(this.yaw);
@@ -128,7 +133,7 @@ export class PhotoCameraController {
     const mag = Math.hypot(vx, vy, vz);
     if (mag > 0.01) {
       const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? this.boostSpeed : this.moveSpeed;
-      const scale = speed / mag;
+      const scale = (speed * Math.min(1, mag)) / mag;
       vx *= scale;
       vy *= scale;
       vz *= scale;

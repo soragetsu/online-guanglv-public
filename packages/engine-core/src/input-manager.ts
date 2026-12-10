@@ -22,11 +22,26 @@ export interface CameraOrbitState {
   isPointerLocked: boolean;
 }
 
+export interface PhotoTouchInput {
+  forward: number;
+  strafe: number;
+  vertical: number;
+}
+
+interface ActiveCanvasTouch {
+  x: number;
+  y: number;
+  startX: number;
+  startY: number;
+  engaged: boolean;
+}
+
 const MIN_PITCH_RAD = (-15 * Math.PI) / 180;
 const MAX_PITCH_RAD = (58 * Math.PI) / 180;
 const DEFAULT_PITCH_RAD = (14 * Math.PI) / 180;
 const MIN_ZOOM = 0.58;
 const MAX_ZOOM = 1.65;
+const TOUCH_LOOK_DEADZONE_PX = 2.5;
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
@@ -37,17 +52,34 @@ function shortestAngleDiff(from: number, to: number): number {
 }
 
 /**
- * Commercial-grade PC & Mobile Input Manager:
+ * Commercial-grade PC & Mobile AAA Input Manager:
  * - PC Primary: Click 3D canvas -> Pointer Lock 360° free-look (unbounded yaw, -15°..+58° pitch),
  *   mouse wheel smooth zoom, ESC or hold Alt immediately frees cursor for HUD interaction.
- * - Walking NEVER auto-pulls camera back; Driving gently recenters only after >2.2s straight acceleration
- *   with zero mouse movement, yielding immediately the moment the mouse moves.
- * - Seamless fallback on Mobile / WebView / denied Pointer Lock: right-half touch drag or mouse drag.
+ * - Mobile AAA Touch:
+ *   * Multi-touch isolated canvas look (any non-UI canvas touch rotates camera smoothly)
+ *   * Non-linear speed curve + 2.5px anti-jitter deadzone + silky release inertia coasting
+ *   * True two-finger Pinch-to-Zoom (works in On-Foot, Driving & Photo Mode FOV!)
+ *   * Separate Driving Pedal Channel (independent left steer + right throttle/reverse/brake/handbrake)
+ *   * Smart Mobile Chase Camera recentering during turns so thumbs stay on driving controls
  */
 export class InputManager {
   private readonly keys = new Set<string>();
+
+  // On-foot / classic joystick touch channel
   private touchX = 0;
   private touchY = 0;
+
+  // Dedicated mobile driving pedal channel (keeps steer & throttle/brake 100% independent!)
+  private pedalActive = false;
+  private pedalSteer = 0;
+  private pedalThrottle = 0;
+  private pedalBrake = false;
+
+  // Dedicated mobile photo-mode free-fly channel
+  private photoTouchStrafe = 0;
+  private photoTouchForward = 0;
+  private photoTouchVertical = 0;
+
   private readonly touchActions: Record<TouchActionKey, boolean> = {
     brake: false,
     handbrake: false,
@@ -67,21 +99,28 @@ export class InputManager {
   private cameraPitch = DEFAULT_PITCH_RAD;
   private cameraZoom = 1.0;
   private targetCameraZoom = 1.0;
+  private touchSensitivity = 1.0;
+
+  // Smooth post-release touch camera inertia (rad/s)
+  private touchInertiaYawVel = 0;
+  private touchInertiaPitchVel = 0;
 
   private isPointerLocked = false;
   private pointerLockSupported = false;
   private pointerLockFailedOnce = false;
   private pointerLockEnabled = true;
 
-  // Fallback drag state (right-mouse drag on desktop, left-drag if PL unsupported, right-half touch on mobile)
+  // Desktop mouse drag & multi-touch canvas look/pinch state
   private isMouseDragging = false;
   private lastMouseX = 0;
   private lastMouseY = 0;
-  private touchLookPointerId: number | null = null;
-  private lastTouchLookX = 0;
-  private lastTouchLookY = 0;
+  private readonly activeCanvasTouches = new Map<number, ActiveCanvasTouch>();
+  private lastPinchDist: number | null = null;
 
-  // Time since last manual camera input (drives 2.2s gentle auto-recenter while driving)
+  // Track recent input source so smart mobile chase camera activates seamlessly
+  private lastTouchActivityAt = 0;
+
+  // Time since last manual camera input
   private idleCameraSec = 0;
   private targetElement: HTMLElement | null = null;
   private onPointerLockChangeCb: ((locked: boolean) => void) | null = null;
@@ -94,9 +133,13 @@ export class InputManager {
   public readonly isTouchCapable: boolean;
 
   constructor() {
-    this.isTouchCapable =
-      typeof window !== 'undefined' &&
-      ('ontouchstart' in window || navigator.maxTouchPoints > 0);
+    if (typeof window === 'undefined') {
+      this.isTouchCapable = false;
+    } else if (typeof window.matchMedia === 'function') {
+      this.isTouchCapable = window.matchMedia('(pointer: coarse)').matches;
+    } else {
+      this.isTouchCapable = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    }
   }
 
   public setOnPointerLockChange(cb: ((locked: boolean) => void) | null): void {
@@ -123,11 +166,47 @@ export class InputManager {
       this.pendingJump = false;
       this.pendingInteract = false;
       this.pendingCameraReset = false;
+      this.clearTouchInputs();
+    } else {
+      this.photoTouchForward = 0;
+      this.photoTouchStrafe = 0;
+      this.photoTouchVertical = 0;
     }
+  }
+
+  public setTouchSensitivity(scale: number): void {
+    this.touchSensitivity = clamp(scale, 0.45, 2.2);
+  }
+
+  public clearTouchInputs(): void {
+    this.touchX = 0;
+    this.touchY = 0;
+    this.pedalActive = false;
+    this.pedalSteer = 0;
+    this.pedalThrottle = 0;
+    this.pedalBrake = false;
+    this.photoTouchForward = 0;
+    this.photoTouchStrafe = 0;
+    this.photoTouchVertical = 0;
+    for (const k of Object.keys(this.touchActions) as TouchActionKey[]) {
+      this.touchActions[k] = false;
+    }
+    this.activeCanvasTouches.clear();
+    this.lastPinchDist = null;
+    this.touchInertiaYawVel = 0;
+    this.touchInertiaPitchVel = 0;
   }
 
   public getPressedKeys(): ReadonlySet<string> {
     return this.keys;
+  }
+
+  public getPhotoTouchInput(): PhotoTouchInput {
+    return {
+      forward: this.photoTouchForward,
+      strafe: this.photoTouchStrafe,
+      vertical: this.photoTouchVertical,
+    };
   }
 
   public setPointerLockEnabled(enabled: boolean): void {
@@ -213,17 +292,39 @@ export class InputManager {
     this.keys.clear();
     this.isPointerLocked = false;
     this.isMouseDragging = false;
-    this.touchLookPointerId = null;
+    this.clearTouchInputs();
   }
 
   public setTouchStick(x: number, y: number): void {
     this.notifyFirstGesture();
+    this.markTouchActivity();
     this.touchX = clamp(x, -1, 1);
     this.touchY = clamp(y, -1, 1);
   }
 
+  public setTouchDrivePedals(steer: number, throttle: number, brake: boolean): void {
+    this.notifyFirstGesture();
+    this.markTouchActivity();
+    this.pedalSteer = clamp(steer, -1, 1);
+    this.pedalThrottle = clamp(throttle, -1, 1);
+    this.pedalBrake = brake;
+    this.pedalActive =
+      Math.abs(this.pedalSteer) > 0.01 ||
+      Math.abs(this.pedalThrottle) > 0.01 ||
+      this.pedalBrake;
+  }
+
+  public setTouchPhotoInput(strafe: number, forward: number, vertical: number): void {
+    this.notifyFirstGesture();
+    this.markTouchActivity();
+    this.photoTouchStrafe = clamp(strafe, -1, 1);
+    this.photoTouchForward = clamp(forward, -1, 1);
+    this.photoTouchVertical = clamp(vertical, -1, 1);
+  }
+
   public setTouchAction(action: TouchActionKey, pressed: boolean): void {
     this.notifyFirstGesture();
+    this.markTouchActivity();
     this.touchActions[action] = pressed;
   }
 
@@ -236,7 +337,8 @@ export class InputManager {
       yaw: this.cameraYaw,
       pitch: this.cameraPitch,
       zoom: this.cameraZoom,
-      isActiveLook: this.isPointerLocked || this.isMouseDragging || this.touchLookPointerId !== null,
+      isActiveLook:
+        this.isPointerLocked || this.isMouseDragging || this.activeCanvasTouches.size > 0,
       isPointerLocked: this.isPointerLocked,
     };
   }
@@ -246,7 +348,8 @@ export class InputManager {
     return {
       yaw: this.cameraYaw,
       pitch: this.cameraPitch,
-      isDragging: this.isPointerLocked || this.isMouseDragging,
+      isDragging:
+        this.isPointerLocked || this.isMouseDragging || this.activeCanvasTouches.size > 0,
     };
   }
 
@@ -256,6 +359,8 @@ export class InputManager {
   public alignCameraTo(yaw: number, pitch = DEFAULT_PITCH_RAD): void {
     this.cameraYaw = yaw;
     this.cameraPitch = clamp(pitch, MIN_PITCH_RAD, MAX_PITCH_RAD);
+    this.touchInertiaYawVel = 0;
+    this.touchInertiaPitchVel = 0;
     this.idleCameraSec = 0;
   }
 
@@ -266,11 +371,13 @@ export class InputManager {
     }
     this.cameraPitch = DEFAULT_PITCH_RAD;
     this.targetCameraZoom = 1.0;
+    this.touchInertiaYawVel = 0;
+    this.touchInertiaPitchVel = 0;
     this.idleCameraSec = 0;
   }
 
   /**
-   * Step camera zoom smoothing and optional gentle driving auto-recenter.
+   * Step camera zoom smoothing, silky post-swipe touch inertia, and smart driving chase follow.
    * Walking NEVER pulls the camera back!
    */
   public updateCamera(
@@ -279,28 +386,67 @@ export class InputManager {
       isDriving: boolean;
       vehicleYaw?: number;
       drivingForwardStraight?: boolean;
+      vehicleSpeedMs?: number;
     }
   ): void {
-    const zoomSmooth = 1 - Math.exp(-12 * dt);
+    const clampedDt = Math.min(dt, 0.05);
+    const zoomSmooth = 1 - Math.exp(-12 * clampedDt);
     this.cameraZoom += (this.targetCameraZoom - this.cameraZoom) * zoomSmooth;
 
-    this.idleCameraSec += dt;
+    const hasActiveTouchLook = this.activeCanvasTouches.size > 0;
 
-    // Driving-only gentle auto-recenter after 2.2s of straight acceleration without mouse input
-    if (
-      options.isDriving &&
-      options.drivingForwardStraight &&
-      options.vehicleYaw !== undefined &&
-      !this.isMouseDragging &&
-      this.touchLookPointerId === null &&
-      this.idleCameraSec > 2.2
-    ) {
+    // Apply silky post-release touch inertia when no finger is dragging the canvas
+    if (!hasActiveTouchLook && !this.isMouseDragging && !this.isPointerLocked && !this.photoModeActive) {
+      if (Math.abs(this.touchInertiaYawVel) > 0.015 || Math.abs(this.touchInertiaPitchVel) > 0.015) {
+        this.cameraYaw += this.touchInertiaYawVel * clampedDt;
+        this.cameraPitch = clamp(
+          this.cameraPitch + this.touchInertiaPitchVel * clampedDt,
+          MIN_PITCH_RAD,
+          MAX_PITCH_RAD
+        );
+        const decay = Math.exp(-11.5 * clampedDt);
+        this.touchInertiaYawVel *= decay;
+        this.touchInertiaPitchVel *= decay;
+      } else {
+        this.touchInertiaYawVel = 0;
+        this.touchInertiaPitchVel = 0;
+      }
+    }
+
+    this.idleCameraSec += clampedDt;
+
+    if (!options.isDriving || options.vehicleYaw === undefined) return;
+    if (this.isMouseDragging || hasActiveTouchLook) return;
+
+    const recentTouchUser =
+      this.isTouchCapable ||
+      (typeof performance !== 'undefined' && performance.now() - this.lastTouchActivityAt < 12000);
+
+    // Mobile AAA Smart Chase Cam: gently follows vehicle heading during turns & driving so both thumbs stay on controls!
+    if (recentTouchUser) {
+      const speedAbs = Math.abs(options.vehicleSpeedMs ?? 0);
+      const isMoving = speedAbs > 1.1 || Boolean(options.drivingForwardStraight);
+      if (isMoving && this.idleCameraSec > 0.72) {
+        const diff = shortestAngleDiff(this.cameraYaw, options.vehicleYaw);
+        const followStrength = options.drivingForwardStraight ? 3.5 : 2.55;
+        const recenterRate = 1 - Math.exp(-followStrength * clampedDt);
+        this.cameraYaw += diff * recenterRate;
+
+        const targetDrivePitch = (12.5 * Math.PI) / 180;
+        this.cameraPitch +=
+          (targetDrivePitch - this.cameraPitch) * (1 - Math.exp(-1.9 * clampedDt));
+      }
+      return;
+    }
+
+    // Desktop PC: gentle auto-recenter only after >2.2s of straight acceleration with zero mouse input
+    if (options.drivingForwardStraight && this.idleCameraSec > 2.2) {
       const diff = shortestAngleDiff(this.cameraYaw, options.vehicleYaw);
-      const recenterRate = 1 - Math.exp(-2.1 * dt);
+      const recenterRate = 1 - Math.exp(-2.1 * clampedDt);
       this.cameraYaw += diff * recenterRate;
 
       const targetDrivePitch = (12 * Math.PI) / 180;
-      this.cameraPitch += (targetDrivePitch - this.cameraPitch) * (1 - Math.exp(-1.5 * dt));
+      this.cameraPitch += (targetDrivePitch - this.cameraPitch) * (1 - Math.exp(-1.5 * clampedDt));
     }
   }
 
@@ -318,13 +464,28 @@ export class InputManager {
       (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
 
     const hasTouchStick = Math.abs(this.touchX) > 0.04 || Math.abs(this.touchY) > 0.04;
-    const rawThrottle = hasTouchStick ? this.touchY : kbForward;
-    const rawSteer = hasTouchStick ? this.touchX : kbSteer;
+    const hasTouchPedals = this.pedalActive;
+
+    let rawThrottle = kbForward;
+    let rawSteer = kbSteer;
+    let usingTouchInput = false;
+
+    if (hasTouchPedals) {
+      rawThrottle = this.pedalThrottle;
+      rawSteer = this.pedalSteer;
+      usingTouchInput = true;
+    } else if (hasTouchStick) {
+      rawThrottle = this.touchY;
+      rawSteer = this.touchX;
+      usingTouchInput = true;
+    }
 
     const horn = this.keys.has('KeyH') || this.touchActions.horn;
-    const boost = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.touchActions.boost;
+    const boost =
+      this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.touchActions.boost;
     const spaceDown = this.keys.has('Space') || this.touchActions.handbrake || this.pendingJump;
-    const cameraReset = this.keys.has('KeyR') || this.touchActions.cameraReset || this.pendingCameraReset;
+    const cameraReset =
+      this.keys.has('KeyR') || this.touchActions.cameraReset || this.pendingCameraReset;
     const interact =
       this.keys.has('KeyF') ||
       this.keys.has('KeyE') ||
@@ -346,7 +507,7 @@ export class InputManager {
         horn: false,
         cameraReset: false,
         interact: false,
-        source: 'keyboard',
+        source: usingTouchInput ? 'touch' : 'keyboard',
       };
     }
 
@@ -369,15 +530,21 @@ export class InputManager {
     return {
       throttle: rawThrottle,
       steer: rawSteer,
-      brake: this.touchActions.brake,
+      brake: this.touchActions.brake || this.pedalBrake,
       handbrake: spaceDown,
       jump: spaceDown,
       boost,
       horn,
       cameraReset,
       interact,
-      source: hasTouchStick ? 'touch' : 'keyboard',
+      source: usingTouchInput ? 'touch' : 'keyboard',
     };
+  }
+
+  private markTouchActivity(): void {
+    if (typeof performance !== 'undefined') {
+      this.lastTouchActivityAt = performance.now();
+    }
   }
 
   private notifyFirstGesture(): void {
@@ -399,6 +566,15 @@ export class InputManager {
     this.cameraYaw -= clampedDx * yawSens;
     this.cameraPitch = clamp(this.cameraPitch + clampedDy * pitchSens, MIN_PITCH_RAD, MAX_PITCH_RAD);
     this.idleCameraSec = 0;
+  }
+
+  private computePinchDistance(): number | null {
+    if (this.activeCanvasTouches.size < 2) return null;
+    const iter = this.activeCanvasTouches.values();
+    const a = iter.next().value as ActiveCanvasTouch | undefined;
+    const b = iter.next().value as ActiveCanvasTouch | undefined;
+    if (!a || !b) return null;
+    return Math.hypot(a.x - b.x, a.y - b.y);
   }
 
   private readonly handlePointerLockChange = (): void => {
@@ -474,21 +650,27 @@ export class InputManager {
 
   private readonly handleBlur = (): void => {
     this.keys.clear();
-    this.touchX = 0;
-    this.touchY = 0;
     this.isMouseDragging = false;
-    this.touchLookPointerId = null;
+    this.clearTouchInputs();
   };
 
   private readonly handlePointerDown = (e: PointerEvent): void => {
     this.notifyFirstGesture();
 
-    // Mobile / Touch: right-half screen drag controls 360° camera seamlessly
+    // Mobile / Touch: any non-UI touch hitting the 3D canvas drives 360° free-look or 2-finger pinch zoom
     if (e.pointerType === 'touch') {
-      if (e.clientX >= window.innerWidth * 0.4 && this.touchLookPointerId === null) {
-        this.touchLookPointerId = e.pointerId;
-        this.lastTouchLookX = e.clientX;
-        this.lastTouchLookY = e.clientY;
+      this.markTouchActivity();
+      this.touchInertiaYawVel = 0;
+      this.touchInertiaPitchVel = 0;
+      this.activeCanvasTouches.set(e.pointerId, {
+        x: e.clientX,
+        y: e.clientY,
+        startX: e.clientX,
+        startY: e.clientY,
+        engaged: false,
+      });
+      if (this.activeCanvasTouches.size >= 2) {
+        this.lastPinchDist = this.computePinchDistance();
       }
       return;
     }
@@ -534,12 +716,59 @@ export class InputManager {
 
   private readonly handlePointerMove = (e: PointerEvent): void => {
     if (e.pointerType === 'touch') {
-      if (this.touchLookPointerId === e.pointerId) {
-        const dx = e.clientX - this.lastTouchLookX;
-        const dy = e.clientY - this.lastTouchLookY;
-        this.lastTouchLookX = e.clientX;
-        this.lastTouchLookY = e.clientY;
-        this.applyLookDelta(dx, dy, 0.0052, 0.0042);
+      const tracked = this.activeCanvasTouches.get(e.pointerId);
+      if (!tracked) return;
+      this.markTouchActivity();
+
+      const dx = e.clientX - tracked.x;
+      const dy = e.clientY - tracked.y;
+      tracked.x = e.clientX;
+      tracked.y = e.clientY;
+
+      // Two-finger Pinch-to-Zoom (smoothly adjusts zoom or photo FOV)
+      if (this.activeCanvasTouches.size >= 2) {
+        const nextDist = this.computePinchDistance();
+        if (nextDist !== null && this.lastPinchDist !== null) {
+          const pinchDelta = nextDist - this.lastPinchDist;
+          if (Math.abs(pinchDelta) > 0.3) {
+            if (this.photoModeActive) {
+              this.onPhotoWheelDeltaCb?.(-pinchDelta * 2.1);
+            } else {
+              this.targetCameraZoom = clamp(
+                this.targetCameraZoom - pinchDelta * 0.0038,
+                MIN_ZOOM,
+                MAX_ZOOM
+              );
+              this.idleCameraSec = 0;
+            }
+          }
+        }
+        this.lastPinchDist = nextDist;
+        this.touchInertiaYawVel = 0;
+        this.touchInertiaPitchVel = 0;
+        return;
+      }
+
+      // Single-finger 360° Free-Look with 2.5px anti-jitter deadzone & non-linear acceleration curve
+      if (!tracked.engaged) {
+        const totalMove = Math.hypot(e.clientX - tracked.startX, e.clientY - tracked.startY);
+        if (totalMove < TOUCH_LOOK_DEADZONE_PX) return;
+        tracked.engaged = true;
+      }
+
+      const stepMag = Math.hypot(dx, dy);
+      const accelCurve = 1 + Math.min(1.15, stepMag / 26);
+      const yawSens = 0.0048 * this.touchSensitivity * accelCurve;
+      const pitchSens = 0.0038 * this.touchSensitivity * accelCurve;
+
+      this.applyLookDelta(dx, dy, yawSens, pitchSens);
+
+      // Exponential moving average for smooth post-swipe inertial glide
+      if (!this.photoModeActive) {
+        const instYawVel = clamp(-dx * yawSens * 52, -7.5, 7.5);
+        const instPitchVel = clamp(dy * pitchSens * 42, -3.5, 3.5);
+        this.touchInertiaYawVel = this.touchInertiaYawVel * 0.55 + instYawVel * 0.45;
+        this.touchInertiaPitchVel = this.touchInertiaPitchVel * 0.55 + instPitchVel * 0.45;
       }
       return;
     }
@@ -555,8 +784,11 @@ export class InputManager {
 
   private readonly handlePointerUp = (e: PointerEvent): void => {
     if (e.pointerType === 'touch') {
-      if (this.touchLookPointerId === e.pointerId) {
-        this.touchLookPointerId = null;
+      if (this.activeCanvasTouches.has(e.pointerId)) {
+        this.activeCanvasTouches.delete(e.pointerId);
+        if (this.activeCanvasTouches.size < 2) {
+          this.lastPinchDist = null;
+        }
       }
       return;
     }

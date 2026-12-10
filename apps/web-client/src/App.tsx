@@ -37,6 +37,10 @@ import {
 } from '@worlds/registry';
 import { HybridGuanglvBridge } from './services/bridge-adapter';
 import { MultiplayerClient } from './services/multiplayer-client';
+import {
+  bindMobileViewportSync,
+  toggleMobileFullscreen,
+} from './services/viewport-fullscreen';
 
 declare global {
   interface Window {
@@ -382,6 +386,7 @@ export const App: React.FC = () => {
     });
 
     engineRef.current = engine;
+    engine.setTouchSensitivity(useHudStore.getState().mobileUi.cameraSensitivity);
     window.__guanglvEngine = engine;
     window.__guanglvM5 = {
       manifests: ALL_MINI_GAME_MANIFESTS,
@@ -453,6 +458,23 @@ export const App: React.FC = () => {
       mpRef.current = null;
     };
   }, [flashCoinPopup, launchMiniGame, showToast]);
+
+  // Bind dynamic mobile viewport height (100dvh / visualViewport), orientation & fullscreen sync
+  useEffect(() => {
+    const unbind = bindMobileViewportSync((snap) => {
+      useHudStore.getState().setMobileViewport({
+        isTouchDevice: snap.isTouchDevice,
+        isCompactViewport: snap.isCompactViewport,
+        isPortrait: snap.isPortrait,
+        isFullscreen: snap.isFullscreen,
+        isStandalonePwa: snap.isStandalonePwa,
+        fullscreenSupported: snap.fullscreenSupported,
+        isIosSafariPromptable: snap.isIosSafariPromptable,
+      });
+      engineRef.current?.triggerResize();
+    });
+    return unbind;
+  }, []);
 
   // Sync PhotoMode entry/exit with engine Free-Fly PhotoCameraController & actor freeze
   const photoMode = useHudStore((s) => s.photoMode);
@@ -551,12 +573,31 @@ export const App: React.FC = () => {
     engineRef.current?.setTouchStick(x, y);
   }, []);
 
+  const handleDrivePedalsChange = useCallback((steer: number, throttle: number, brake: boolean) => {
+    engineRef.current?.setTouchDrivePedals(steer, throttle, brake);
+  }, []);
+
+  const handlePhotoTouchChange = useCallback((strafe: number, forward: number, vertical: number) => {
+    engineRef.current?.setTouchPhotoInput(strafe, forward, vertical);
+  }, []);
+
   const handleActionChange = useCallback(
-    (action: 'boost' | 'handbrake' | 'horn', pressed: boolean) => {
+    (action: 'boost' | 'handbrake' | 'horn' | 'brake', pressed: boolean) => {
       engineRef.current?.setTouchAction(action, pressed);
     },
     []
   );
+
+  const handleToggleFullscreen = useCallback(() => {
+    void toggleMobileFullscreen(true).then((entered) => {
+      engineRef.current?.triggerResize();
+      showToast(entered ? '已进入横屏全屏手游模式' : '已退出全屏模式');
+    });
+  }, [showToast]);
+
+  const handleChangeCameraSensitivity = useCallback((scale: number) => {
+    engineRef.current?.setTouchSensitivity(scale);
+  }, []);
 
   const handleToggleInteract = useCallback(() => {
     engineRef.current?.toggleVehicleInteract();
@@ -964,10 +1005,14 @@ export const App: React.FC = () => {
       <HudOverlay
         onSelectWorld={handleSelectWorld}
         onStickChange={handleStickChange}
+        onDrivePedalsChange={handleDrivePedalsChange}
+        onPhotoTouchChange={handlePhotoTouchChange}
         onActionChange={handleActionChange}
         onToggleInteract={handleToggleInteract}
         onToggleSeat={handleToggleSeat}
         onResetVehicle={handleResetVehicle}
+        onToggleFullscreen={handleToggleFullscreen}
+        onChangeCameraSensitivity={handleChangeCameraSensitivity}
         onToggleMute={handleToggleMute}
         onToggleBgmMute={handleToggleBgmMute}
         onNextBgmTrack={handleNextBgmTrack}

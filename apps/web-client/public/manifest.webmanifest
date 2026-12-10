@@ -1,0 +1,26 @@
+{
+  "name": "网上广旅 · Online Guanglv 3D 开放世界",
+  "short_name": "网上广旅",
+  "description": "广西旅游发展集团 3D 文旅开放世界，支持畅游南宁总部活力城、驾驶五款载具与邕江实景垂钓。",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone", "minimal-ui"],
+  "orientation": "landscape",
+  "theme_color": "#0f766e",
+  "background_color": "#dff2f7",
+  "icons": [
+    {
+      "src": "/assets/logos/guanglv-group.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/logos/guanglv-group.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

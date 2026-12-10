@@ -14,8 +14,11 @@ export const CarNavBar: React.FC<CarNavBarProps> = ({ onSelectWorld }) => {
   const currentWorld = useHudStore((s) => s.currentWorld);
   const transition = useHudStore((s) => s.transition);
   const photoMode = useHudStore((s) => s.photoMode);
+  const isCompactViewport = useHudStore((s) => s.mobileUi.isCompactViewport);
 
-  if (worlds.length === 0 || photoMode) return null;
+  // On mobile/compact viewports, world switching lives cleanly inside the side tool drawer
+  // so the entire bottom edge stays 100% dedicated to ergonomic thumb controls.
+  if (worlds.length === 0 || photoMode || isCompactViewport) return null;
   if (transition.active && transition.phase !== 'bloom-fade') return null;
 
   return (

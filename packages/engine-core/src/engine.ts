@@ -422,6 +422,7 @@ export class GuanglvEngine {
     this.modalOpen = open;
     if (open) {
       this.input.exitPointerLock();
+      this.input.clearTouchInputs();
       if (this.seatSystem.isSeated()) {
         this.seatSystem.standUp(true);
       }
@@ -925,8 +926,24 @@ export class GuanglvEngine {
     this.input.setTouchStick(x, y);
   }
 
+  public setTouchDrivePedals(steer: number, throttle: number, brake: boolean): void {
+    this.input.setTouchDrivePedals(steer, throttle, brake);
+  }
+
+  public setTouchPhotoInput(strafe: number, forward: number, vertical: number): void {
+    this.input.setTouchPhotoInput(strafe, forward, vertical);
+  }
+
+  public setTouchSensitivity(scale: number): void {
+    this.input.setTouchSensitivity(scale);
+  }
+
   public setTouchAction(action: TouchActionKey, pressed: boolean): void {
     this.input.setTouchAction(action, pressed);
+  }
+
+  public triggerResize(): void {
+    this.handleResize();
   }
 
   public honk(): void {
@@ -1359,10 +1376,17 @@ export class GuanglvEngine {
           isDriving: true,
           vehicleYaw: veh.getYaw(),
           drivingForwardStraight,
+          vehicleSpeedMs: veh.getForwardSpeed(),
         });
         const camState = this.input.getCameraState();
         if (this.photoCamera.isActive()) {
-          this.photoCamera.update(dt, this.camera, this.input.getPressedKeys(), this.worldPhysics);
+          this.photoCamera.update(
+            dt,
+            this.camera,
+            this.input.getPressedKeys(),
+            this.worldPhysics,
+            this.input.getPhotoTouchInput()
+          );
         } else {
           veh.updateChaseCamera(
             this.camera,
@@ -1428,7 +1452,13 @@ export class GuanglvEngine {
         if (this.fishing.isActive()) {
           this.fishing.update(dt, this.camera);
         } else if (this.photoCamera.isActive()) {
-          this.photoCamera.update(dt, this.camera, this.input.getPressedKeys(), this.worldPhysics);
+          this.photoCamera.update(
+            dt,
+            this.camera,
+            this.input.getPressedKeys(),
+            this.worldPhysics,
+            this.input.getPhotoTouchInput()
+          );
         } else if (this.avatarPreviewMode) {
           this.player.updatePreviewCamera(this.camera, dt);
         } else {
