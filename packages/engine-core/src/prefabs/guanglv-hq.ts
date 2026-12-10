@@ -968,9 +968,9 @@ export function createGuanglvHQComplex(
   styleUnifier.registerWarmMaterial({
     material: closedLobbyMat,
     category: 'building-window',
-    dayColor: 0x0b1f26,
+    dayColor: 0x000000,
     sunsetColor: 0xfff0d4,
-    dayIntensity: 0.04,
+    dayIntensity: 0.0,
     sunsetIntensity: 1.15,
     phaseOffset: 0.3,
   });
@@ -1039,9 +1039,9 @@ export function createGuanglvHQComplex(
   styleUnifier.registerWarmMaterial({
     material: podiumGlassMat,
     category: 'building-window',
-    dayColor: 0x0d242c,
+    dayColor: 0x000000,
     sunsetColor: 0xffe4b8,
-    dayIntensity: 0.04,
+    dayIntensity: 0.0,
     sunsetIntensity: 0.65,
     phaseOffset: 0.36,
   });
@@ -1287,9 +1287,9 @@ export function createGuanglvHQComplex(
   styleUnifier.registerWarmMaterial({
     material: checkinBeaconMat,
     category: 'landmark-beacon',
-    dayColor: 0xd97706,
+    dayColor: 0x000000,
     sunsetColor: 0xffc845,
-    dayIntensity: 0.95,
+    dayIntensity: 0.0,
     sunsetIntensity: 2.1,
   });
   const checkinBeacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), checkinBeaconMat);

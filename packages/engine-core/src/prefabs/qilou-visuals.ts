@@ -186,27 +186,35 @@ export function createLingnanQilouDetailLayer(styleUnifier: StyleUnifier): THREE
     color: 0x2563eb,
     roughness: 0.16,
     metalness: 0.18,
-    emissive: new THREE.Color(0x38bdf8),
-    emissiveIntensity: 0.28,
+    emissive: new THREE.Color(0x000000),
+    emissiveIntensity: 0.0,
     envMapIntensity: 1.35,
   });
   patchStylizedPbrMaterial(stainedBlueGlass, { hueShiftStrength: 0.15, heightFog: true });
+  styleUnifier.registerWarmMaterial({
+    material: stainedBlueGlass,
+    category: 'building-window',
+    dayColor: 0x000000,
+    sunsetColor: 0x38bdf8,
+    dayIntensity: 0.0,
+    sunsetIntensity: 0.95,
+  });
 
   const stainedAmberGlass = new THREE.MeshStandardMaterial({
     color: 0xf59e0b,
     roughness: 0.18,
     metalness: 0.15,
-    emissive: new THREE.Color(0xffaa33),
-    emissiveIntensity: 0.55,
+    emissive: new THREE.Color(0x000000),
+    emissiveIntensity: 0.0,
     envMapIntensity: 1.35,
   });
   patchStylizedPbrMaterial(stainedAmberGlass, { hueShiftStrength: 0.15, heightFog: true });
   styleUnifier.registerWarmMaterial({
     material: stainedAmberGlass,
     category: 'building-window',
-    dayColor: 0x7c4a12,
+    dayColor: 0x000000,
     sunsetColor: 0xffa62b,
-    dayIntensity: 0.22,
+    dayIntensity: 0.0,
     sunsetIntensity: 1.45,
   });
 
@@ -331,13 +339,13 @@ export function createLingnanQilouDetailLayer(styleUnifier: StyleUnifier): THREE
       envMapIntensity: 0.85,
     });
     patchStylizedPbrMaterial(silkLanternMat, { hueShiftStrength: 0.12, heightFog: true });
-    // Drives crisp warm Selective Bloom halos during Golden Hour & Night!
+    // Drives crisp warm Selective Bloom halos during Dusk & Night; cleanly OFF in daylight!
     styleUnifier.registerWarmMaterial({
       material: silkLanternMat,
       category: 'lantern-warm',
-      dayColor: 0x991b1b,
+      dayColor: 0x000000,
       sunsetColor: 0xff7a1f,
-      dayIntensity: 0.35,
+      dayIntensity: 0.0,
       sunsetIntensity: 1.75,
     });
 

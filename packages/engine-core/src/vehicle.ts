@@ -26,6 +26,7 @@ import {
   type VehicleDefinition,
   type VehicleVisualSpec,
 } from './vehicle-registry';
+import type { VehicleHeadlightBeamAnchor } from './visual/light-source-manager';
 
 export interface VehicleConfig {
   id?: string;
@@ -145,6 +146,9 @@ export class VehicleActor {
   private readonly headlightLensMat: THREE.MeshBasicMaterial;
   private readonly headlightLensMesh: THREE.Mesh | null;
   private readonly headlightSpots: THREE.SpotLight[] = [];
+  private readonly tmpHeadOrigin = new THREE.Vector3();
+  private readonly tmpHeadTarget = new THREE.Vector3();
+  private readonly headlightAnchorCache: VehicleHeadlightBeamAnchor[] = [];
   private readonly contactShadowMesh: THREE.Mesh;
   private readonly brakeLightMat: THREE.MeshBasicMaterial;
   private readonly brakeLightMesh: THREE.Mesh | null;
@@ -655,6 +659,60 @@ export class VehicleActor {
     return this.headlightSpots;
   }
 
+  /**
+   * Computes world-space headlight beam origins & road targets for the constant 2-slot
+   * world SpotLight rig in `LightSourceManager` (zero per-frame allocations, zero shader recompiles!).
+   */
+  public getHeadlightBeamAnchors(): readonly VehicleHeadlightBeamAnchor[] {
+    this.root.updateMatrixWorld(true);
+    const isDual = this.spec.headlightSpreadX > 0.001;
+    const sides = isDual ? [-this.spec.headlightSpreadX, this.spec.headlightSpreadX] : [0];
+    const distance = isDual ? 58 : 48;
+    const angle = isDual ? Math.PI * 0.23 : Math.PI * 0.25;
+    const penumbra = 0.84;
+    const decay = 1.24;
+    const maxIntensity = isDual ? 38 : 48;
+    const minActiveIntensity = isDual ? 18 : 24;
+    const reachZ = this.spec.headlightZ - (isDual ? 17.5 : 15.0);
+
+    this.headlightAnchorCache.length = sides.length;
+    for (let i = 0; i < sides.length; i++) {
+      const side = sides[i];
+      this.tmpHeadOrigin
+        .set(side, this.spec.headlightY, this.spec.headlightZ - 0.04)
+        .applyMatrix4(this.chassisGroup.matrixWorld);
+      this.tmpHeadTarget
+        .set(side * 1.15, 0.0, reachZ)
+        .applyMatrix4(this.chassisGroup.matrixWorld);
+      this.headlightAnchorCache[i] = {
+        origin: [this.tmpHeadOrigin.x, this.tmpHeadOrigin.y, this.tmpHeadOrigin.z],
+        target: [this.tmpHeadTarget.x, this.tmpHeadTarget.y, this.tmpHeadTarget.z],
+        distance,
+        angle,
+        penumbra,
+        decay,
+        maxIntensity,
+        minActiveIntensity,
+      };
+    }
+    return this.headlightAnchorCache;
+  }
+
+  /**
+   * Updates only the flush headlamp lens bead (used in open worlds where LightSourceManager's
+   * constant 2-slot SpotLight pool provides the real road beam without toggling SpotLight.visible).
+   */
+  public setHeadlightLensState(enabled: boolean, intensity = 28): void {
+    const active = enabled && intensity > 0.01;
+    if (this.headlightLensMesh) {
+      this.headlightLensMesh.visible = active;
+      if (active) {
+        const hdr = clamp(1.15 + (intensity / 36) * 0.95, 1.1, 2.2);
+        this.headlightLensMat.color.setRGB(hdr, hdr * 0.96, hdr * 0.84);
+      }
+    }
+  }
+
   private resetDynamicStates(initialSpeed = 0): void {
     this.forwardSpeed = initialSpeed;
     this.prevForwardSpeed = initialSpeed;
@@ -850,13 +908,7 @@ export class VehicleActor {
       spot.visible = active;
       spot.intensity = active ? intensity : 0;
     }
-    if (this.headlightLensMesh) {
-      this.headlightLensMesh.visible = active;
-      if (active) {
-        const hdr = clamp(1.15 + (intensity / 36) * 0.95, 1.1, 2.2);
-        this.headlightLensMat.color.setRGB(hdr, hdr * 0.96, hdr * 0.84);
-      }
-    }
+    this.setHeadlightLensState(active, intensity);
   }
 
   public getPosition(): Vec3Tuple {

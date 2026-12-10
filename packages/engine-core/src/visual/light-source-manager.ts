@@ -79,9 +79,26 @@ interface PooledPointLightSlot {
   currentColor: THREE.Color;
 }
 
+export interface VehicleHeadlightBeamAnchor {
+  readonly origin: Vec3Tuple;
+  readonly target: Vec3Tuple;
+  readonly distance: number;
+  readonly angle: number;
+  readonly penumbra: number;
+  readonly decay: number;
+  readonly maxIntensity: number;
+  readonly minActiveIntensity: number;
+}
+
+interface PooledSpotLightSlot {
+  readonly light: THREE.SpotLight;
+  readonly target: THREE.Object3D;
+}
+
 const MAX_STREET_POOL_RANGE_M = 46;
 const FULL_STREET_POOL_RANGE_M = 20;
 const BASE_STREET_POINT_INTENSITY = 36;
+const PARKED_LIGHT_Y = -9999;
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
@@ -130,22 +147,29 @@ export function resolveMergedSchedule(
 
 /**
  * Evaluates a normalized activation factor [0..1] (plus optional organic pulse multiplier)
- * from the canonical 24h game clock + weather state.
+ * from the canonical 24h game clock + solar elevation + weather state.
+ *
+ * Daylight discipline:
+ * - Once sunrise completes (~06:00–06:15) and the sun is up, city streetlamps, building windows,
+ *   lanterns, and neon signs stay strictly OFF during daytime (even under clear/cloudy/misty/light-rain).
+ * - Heavy storm overcast only brings city lights on earlier near twilight (low solar elevation < 20°).
+ * - Vehicle headlights additionally activate during real rainfall (`rainIntensity >= 0.45`) for road safety.
  */
 export function evaluateLightSchedule(
   snapshot: Pick<
     WorldEnvironmentSnapshot,
-    'timeHours' | 'rainIntensity' | 'cloudCoverage' | 'fogDensityFactor'
+    'timeHours' | 'sunElevationDeg' | 'rainIntensity' | 'cloudCoverage' | 'fogDensityFactor'
   >,
   schedule: LightTriggerSchedule,
   elapsedSec: number,
-  phaseOffset = 0
+  phaseOffset = 0,
+  category?: LightSourceCategory
 ): { factor: number; modulated: number } {
   const h = normalizeTimeHours(snapshot.timeHours);
   const fade = Math.max(0.08, schedule.fadeDurationHours);
 
-  // Staggered phase shifts turn-on slightly (up to +-12 in-game minutes) for natural city boot-up
-  const staggerHours = (phaseOffset - 0.5) * 0.36;
+  // Staggered phase shifts turn-on slightly (up to +-10 in-game minutes) for natural city boot-up
+  const staggerHours = (phaseOffset - 0.5) * 0.32;
   const effTurnOn = normalizeTimeHours(schedule.turnOnHour + staggerHours);
   const effTurnOff = normalizeTimeHours(schedule.turnOffHour);
 
@@ -172,15 +196,23 @@ export function evaluateLightSchedule(
     }
   }
 
-  // Heavy rain, storm overcast, or thick river fog triggers early dusk lighting automatically
-  const weatherDarkness = clamp(
-    snapshot.rainIntensity * 0.95 +
-      Math.max(0, snapshot.cloudCoverage - 0.65) * 0.8 +
-      Math.max(0, snapshot.fogDensityFactor - 1.35) * 0.45,
-    0,
-    1
-  );
-  const stormFactor = weatherDarkness * clamp(schedule.stormBoost ?? 0, 0, 1);
+  let stormFactor = 0;
+  if (category === 'vehicle-headlight') {
+    // Vehicle safety rule: headlights turn on in genuine rain/storm even in daytime, OFF in clear/cloudy/mist
+    const rainFactor = smoothstep(0.4, 0.85, snapshot.rainIntensity);
+    stormFactor = rainFactor * clamp(schedule.stormBoost ?? 0, 0, 1);
+  } else {
+    // City lights only turn on early in heavy storm/rain when the sun is already low (twilight), NEVER at bright noon!
+    const lowSunGate = 1 - smoothstep(4, 20, snapshot.sunElevationDeg);
+    const heavyStormDarkness = clamp(
+      smoothstep(0.45, 0.95, snapshot.rainIntensity) * 0.95 +
+        smoothstep(0.82, 0.98, snapshot.cloudCoverage) * 0.35,
+      0,
+      1
+    );
+    stormFactor = heavyStormDarkness * lowSunGate * clamp(schedule.stormBoost ?? 0, 0, 1);
+  }
+
   const factor = clamp(1 - (1 - timeFactor) * (1 - stormFactor), 0, 1);
 
   let modulated = factor;
@@ -312,9 +344,12 @@ export class LightSourceManager
   private poolMat: THREE.MeshBasicMaterial | null = null;
   private streetlampsDirty = false;
 
-  // Dynamic nearby streetlamp PointLight pool
+  // Dynamic nearby streetlamp PointLight pool (CONSTANT `visible = true` -> 0 runtime shader recompiles!)
   private pointLightPool: PooledPointLightSlot[] = [];
   private activePoolCount = 0;
+
+  // World-level vehicle headlight SpotLight pool (CONSTANT 2 `visible = true` slots -> 0 runtime shader recompiles!)
+  private headlightSpotPool: PooledSpotLightSlot[] = [];
 
   // Last known environment snapshot for immediate application on late registrations
   private lastSnapshot: WorldEnvironmentSnapshot | null = null;
@@ -327,12 +362,20 @@ export class LightSourceManager
   private readonly nearestScratch: Array<{ lamp: StreetlampEntry; distSq: number }> = [];
 
   public attachToScene(scene: THREE.Scene, profile: QualityProfileSpec): void {
+    if (this.activeScene === scene) {
+      this.applyQualityProfile(profile);
+      if (this.streetlampsDirty) {
+        this.rebuildStreetlampBatches();
+      }
+      return;
+    }
     if (this.activeScene && this.activeScene !== scene) {
       this.detachSceneObjects();
     }
     this.activeScene = scene;
     this.qualityProfile = profile;
     this.rebuildPointLightPool();
+    this.rebuildHeadlightSpotPool();
     if (this.streetlamps.size > 0) {
       this.streetlampsDirty = true;
       this.rebuildStreetlampBatches();
@@ -517,7 +560,8 @@ export class LightSourceManager
         snapshot,
         DEFAULT_LIGHT_SCHEDULES[cat],
         this.elapsedSec,
-        0.5
+        0.5,
+        cat
       );
       this.categoryFactors[cat] = factor;
     }
@@ -564,7 +608,8 @@ export class LightSourceManager
       snapshot,
       entry.schedule,
       this.elapsedSec,
-      entry.phaseOffset
+      entry.phaseOffset,
+      entry.category
     );
 
     const intensity =
@@ -592,14 +637,19 @@ export class LightSourceManager
     const allowed = entry.enabled && (entry.isEnabled ? entry.isEnabled() : true);
     if (!allowed) {
       for (const l of entry.lights) {
-        l.visible = false;
         l.intensity = 0;
       }
       entry.onUpdate?.(false, 0, 0);
       return;
     }
 
-    const { factor } = evaluateLightSchedule(snapshot, entry.schedule, this.elapsedSec, 0.5);
+    const { factor } = evaluateLightSchedule(
+      snapshot,
+      entry.schedule,
+      this.elapsedSec,
+      0.5,
+      entry.category
+    );
     const active = forcedOn || factor > 0.14;
     let intensity = 0;
     if (active) {
@@ -611,7 +661,6 @@ export class LightSourceManager
     }
 
     for (const l of entry.lights) {
-      l.visible = active && intensity > 0.01;
       l.intensity = active ? intensity : 0;
     }
     entry.onUpdate?.(active, intensity, forcedOn ? 1 : factor);
@@ -823,16 +872,88 @@ export class LightSourceManager
       const light = new THREE.PointLight(0xffcf82, 0, 22, 1.55);
       light.name = `streetlamp-pool-light-${i}`;
       light.castShadow = false;
-      light.visible = false;
+      // CRITICAL PERF: Keep `visible = true` permanently so `NUM_POINT_LIGHTS` NEVER changes
+      // at runtime (changing NUM_POINT_LIGHTS forces synchronous 4-7s D3D11/ANGLE shader recompiles!).
+      light.visible = true;
+      light.position.set(0, PARKED_LIGHT_Y, 0);
       this.activeScene.add(light);
       this.pointLightPool.push({
         light,
         assignedLampId: null,
         currentIntensity: 0,
-        currentPos: new THREE.Vector3(0, 6, 0),
+        currentPos: new THREE.Vector3(0, PARKED_LIGHT_Y, 0),
         currentColor: new THREE.Color(0xffcf82),
       });
     }
+  }
+
+  private disposeHeadlightSpotPool(): void {
+    for (const slot of this.headlightSpotPool) {
+      slot.light.parent?.remove(slot.light);
+      slot.target.parent?.remove(slot.target);
+      slot.light.dispose();
+    }
+    this.headlightSpotPool = [];
+  }
+
+  private rebuildHeadlightSpotPool(): void {
+    this.disposeHeadlightSpotPool();
+    if (!this.activeScene) return;
+
+    // Fixed 2-slot world SpotLight rig (always `visible = true`, `intensity = 0` when parked/daytime)
+    // so boarding/exiting vehicles or switching 1-lamp escooter <-> 2-lamp cars NEVER triggers shader recompiles!
+    for (let i = 0; i < 2; i++) {
+      const light = new THREE.SpotLight(0xfff4da, 0, 56, Math.PI * 0.24, 0.84, 1.24);
+      light.name = `vehicle-headlight-pool-${i}`;
+      light.castShadow = false;
+      light.visible = true;
+      light.position.set(0, PARKED_LIGHT_Y, 0);
+      const target = new THREE.Object3D();
+      target.name = `vehicle-headlight-pool-target-${i}`;
+      target.position.set(0, PARKED_LIGHT_Y - 10, 0);
+      light.target = target;
+      this.activeScene.add(target);
+      this.activeScene.add(light);
+      this.headlightSpotPool.push({ light, target });
+    }
+  }
+
+  /**
+   * Syncs the active driven vehicle's world-space headlight beam anchors onto the constant 2-slot
+   * world SpotLight rig without ever toggling `light.visible` (0 shader recompiles!).
+   * Pass `null` when on foot or parked to cleanly zero both slots.
+   */
+  public syncActiveVehicleHeadlights(
+    anchors: readonly VehicleHeadlightBeamAnchor[] | null,
+    forcedOn = false
+  ): { active: boolean; intensity: number; factor: number } {
+    const factor = forcedOn ? 1 : this.categoryFactors['vehicle-headlight'];
+    const active = Boolean(anchors && anchors.length > 0 && (forcedOn || factor > 0.14));
+    const ramp = active ? smoothstep(0.14, 0.92, forcedOn ? Math.max(factor, 0.85) : factor) : 0;
+
+    let leadIntensity = 0;
+    for (let i = 0; i < this.headlightSpotPool.length; i++) {
+      const slot = this.headlightSpotPool[i];
+      const anchor = active && anchors && i < anchors.length ? anchors[i] : null;
+      if (!anchor) {
+        slot.light.intensity = 0;
+        slot.light.position.set(0, PARKED_LIGHT_Y, 0);
+        slot.target.position.set(0, PARKED_LIGHT_Y - 10, 0);
+        continue;
+      }
+      const intensity =
+        anchor.minActiveIntensity + (anchor.maxIntensity - anchor.minActiveIntensity) * ramp;
+      if (i === 0) leadIntensity = intensity;
+      slot.light.position.set(anchor.origin[0], anchor.origin[1], anchor.origin[2]);
+      slot.target.position.set(anchor.target[0], anchor.target[1], anchor.target[2]);
+      slot.light.distance = anchor.distance;
+      slot.light.angle = anchor.angle;
+      slot.light.penumbra = anchor.penumbra;
+      slot.light.decay = anchor.decay;
+      slot.light.intensity = intensity;
+    }
+
+    return { active, intensity: leadIntensity, factor };
   }
 
   private updateStreetlampPointLightPool(
@@ -847,7 +968,7 @@ export class LightSourceManager
         slot.assignedLampId = null;
         slot.currentIntensity = 0;
         slot.light.intensity = 0;
-        slot.light.visible = false;
+        slot.light.position.set(0, PARKED_LIGHT_Y, 0);
       }
       return;
     }
@@ -913,10 +1034,9 @@ export class LightSourceManager
         if (slot.currentIntensity < 0.05) {
           slot.currentIntensity = 0;
           slot.light.intensity = 0;
-          slot.light.visible = false;
+          slot.light.position.set(0, PARKED_LIGHT_Y, 0);
         } else {
           slot.light.intensity = slot.currentIntensity;
-          slot.light.visible = true;
           activeCount++;
         }
         continue;
@@ -955,8 +1075,7 @@ export class LightSourceManager
       slot.light.color.copy(slot.currentColor);
       slot.light.distance = lamp.pointLightDistance;
       slot.light.intensity = slot.currentIntensity;
-      slot.light.visible = slot.currentIntensity > 0.05;
-      if (slot.light.visible) {
+      if (slot.currentIntensity > 0.05) {
         activeCount++;
       }
     }
@@ -967,6 +1086,7 @@ export class LightSourceManager
   private detachSceneObjects(): void {
     this.disposeStreetlampBatchMeshes();
     this.disposePointLightPool();
+    this.disposeHeadlightSpotPool();
     this.activeScene = null;
   }
 

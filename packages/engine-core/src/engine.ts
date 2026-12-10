@@ -405,13 +405,9 @@ export class GuanglvEngine {
     this.styleUnifier.registerDynamicSubtree(this.player.root);
     this.player.attachToPhysics(this.worldPhysics, spawn.position, spawn.yaw);
     this.input.alignCameraTo(spawn.yaw);
-    this.lighting.update(
-      0,
-      this.environmentCycle.getSnapshot(),
-      this.environmentCycle.getAtmosphere(),
-      spawn.position,
-      this.qualityProfile
-    );
+    this.syncWorldLighting(0, spawn.position);
+    // Warm up all shaders once at boot with constant NUM_POINT_LIGHTS & NUM_SPOT_LIGHTS -> 0 runtime stutters!
+    this.renderer.compile(scene, this.camera);
 
     this.callbacks.onWorldChanged?.(mod.meta);
     this.callbacks.onQualityChanged?.(this.qualityProfile);
@@ -549,34 +545,30 @@ export class GuanglvEngine {
     return this.player.getPosition();
   }
 
-  private registerVehicleHeadlightSource(actor: VehicleActor): void {
-    const isDual = actor.spec.headlightSpreadX > 0.001;
-    this.lighting.registerDynamicLight({
-      id: `vehicle-headlight-${actor.id}`,
-      category: 'vehicle-headlight',
-      lights: actor.getHeadlightLights(),
-      maxIntensity: isDual ? 38 : 48,
-      minActiveIntensity: isDual ? 18 : 24,
-      isEnabled: () =>
-        this.activeVehicle === actor &&
-        (this.controlMode === 'driving' || this.controlMode === 'tunnel'),
-      isForcedOn: () => this.controlMode === 'tunnel' && this.activeVehicle === actor,
-      onUpdate: (active, intensity) => {
-        actor.setHeadlights(active, intensity);
-      },
-    });
+  private syncWorldLighting(dt: number, focusPos?: Vec3Tuple): void {
+    const pos = focusPos ?? this.getActiveFocusPosition();
+    this.lighting.update(
+      dt,
+      this.environmentCycle.getSnapshot(),
+      this.environmentCycle.getAtmosphere(),
+      pos,
+      this.qualityProfile
+    );
+    if (this.controlMode === 'driving' && this.activeVehicle) {
+      const res = this.lighting.syncActiveVehicleHeadlights(
+        this.activeVehicle.getHeadlightBeamAnchors(),
+        false
+      );
+      this.activeVehicle.setHeadlightLensState(res.active, res.intensity);
+    } else {
+      this.lighting.syncActiveVehicleHeadlights(null, false);
+    }
   }
 
   public setTimeOfDay(preset: TimeOfDayPreset): void {
     this.environmentCycle.setLegacyTimeOfDay(preset);
     this.styleUnifier.applyResolvedAtmosphere(this.environmentCycle.getAtmosphere());
-    this.lighting.update(
-      0,
-      this.environmentCycle.getSnapshot(),
-      this.environmentCycle.getAtmosphere(),
-      this.getActiveFocusPosition(),
-      this.qualityProfile
-    );
+    this.syncWorldLighting(0);
   }
 
   public getTimeOfDay(): TimeOfDayPreset {
@@ -589,13 +581,7 @@ export class GuanglvEngine {
   public applyServerEnvironment(state: ServerEnvironmentState): void {
     this.environmentCycle.applyServerState(state);
     this.styleUnifier.applyResolvedAtmosphere(this.environmentCycle.getAtmosphere());
-    this.lighting.update(
-      0,
-      this.environmentCycle.getSnapshot(),
-      this.environmentCycle.getAtmosphere(),
-      this.getActiveFocusPosition(),
-      this.qualityProfile
-    );
+    this.syncWorldLighting(0);
   }
 
   /**
@@ -604,13 +590,7 @@ export class GuanglvEngine {
   public updateEnvironment(patch: WorldEnvironmentControlPatch): WorldEnvironmentSnapshot {
     const snap = this.environmentCycle.applyControlPatch(patch);
     this.styleUnifier.applyResolvedAtmosphere(this.environmentCycle.getAtmosphere());
-    this.lighting.update(
-      0,
-      snap,
-      this.environmentCycle.getAtmosphere(),
-      this.getActiveFocusPosition(),
-      this.qualityProfile
-    );
+    this.syncWorldLighting(0);
     return snap;
   }
 
@@ -951,13 +931,7 @@ export class GuanglvEngine {
     this.camera.updateMatrixWorld(true);
     this.styleUnifier.syncCameraProjection();
     const focusPos = this.getActiveFocusPosition();
-    this.lighting.update(
-      dt,
-      this.environmentCycle.getSnapshot(),
-      this.environmentCycle.getAtmosphere(),
-      focusPos,
-      this.qualityProfile
-    );
+    this.syncWorldLighting(dt, focusPos);
     this.styleUnifier.updateFrame(dt, focusPos);
     this.renderPipeline.render(this.worldScene, this.camera, dt);
   }
@@ -1052,13 +1026,7 @@ export class GuanglvEngine {
     this.vehicleTweakpane.syncActiveVehicle(target.kind);
     this.input.alignCameraTo(yaw);
     this.audio.playVehicleDoor(target.kind, true);
-    this.lighting.update(
-      0,
-      this.environmentCycle.getSnapshot(),
-      this.environmentCycle.getAtmosphere(),
-      pos,
-      this.qualityProfile
-    );
+    this.syncWorldLighting(0, pos);
   }
 
   public exitCurrentVehicle(): void {
@@ -1087,6 +1055,7 @@ export class GuanglvEngine {
     this.activeVehicle = null;
     this.controlMode = 'on-foot';
     this.input.alignCameraTo(vehYaw);
+    this.syncWorldLighting(0, exitPos);
   }
 
   /**
@@ -1248,6 +1217,8 @@ export class GuanglvEngine {
 
     onProgress(0.95, `隧道出口准备就绪，即将驶入 ${entry.meta.name}…`);
     await nextAnimationFrame();
+    // Attach constant PointLight + SpotLight pools BEFORE compile so world arrival has 0 shader recompiles!
+    this.lighting.attachToScene(nextScene, this.qualityProfile);
     this.renderer.compile(nextScene, this.camera);
 
     this.stagedScene = nextScene;
@@ -1311,7 +1282,6 @@ export class GuanglvEngine {
       if (!this.worldVehicles.includes(carrier)) {
         this.worldVehicles.push(carrier);
       }
-      this.registerVehicleHeadlightSource(carrier);
       this.worldScene.add(carrier.root);
       this.styleUnifier.registerDynamicSubtree(carrier.root);
       carrier.attachToPhysics(this.worldPhysics, spawn.position, spawn.yaw);
@@ -1321,13 +1291,7 @@ export class GuanglvEngine {
       this.controlMode = 'driving';
     }
 
-    this.lighting.update(
-      0,
-      this.environmentCycle.getSnapshot(),
-      this.environmentCycle.getAtmosphere(),
-      spawn.position,
-      this.qualityProfile
-    );
+    this.syncWorldLighting(0, spawn.position);
 
     this.input.setAutopilotOverride(null);
     this.input.alignCameraTo(spawn.yaw);
@@ -1484,7 +1448,6 @@ export class GuanglvEngine {
         await actor.loadModel(this.assetKit);
         scene.add(actor.root);
         actor.parkInWorld(physics, config.position, config.yaw);
-        this.registerVehicleHeadlightSource(actor);
         vehicles.push(actor);
         return actor;
       },
@@ -1805,7 +1768,7 @@ export class GuanglvEngine {
       }
 
       this.vehicleEffects.update(dt);
-      this.lighting.update(dt, envSnapshot, envAtmosphere, actorPos, this.qualityProfile);
+      this.syncWorldLighting(dt, actorPos);
       this.weatherFx.update(dt, actorPos, envAtmosphere, this.qualityProfile, false);
       this.remotePlayers.update(dt);
       if (this.colliderDebugEnabled) {

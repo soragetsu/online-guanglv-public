@@ -84,24 +84,24 @@ export function buildEastQilouDistrict(
   styleUnifier.registerWarmMaterial({
     material: qilouWindowMat,
     category: 'building-window',
-    dayColor: 0x3b6070,
+    dayColor: 0x000000,
     sunsetColor: 0xffb347,
-    dayIntensity: 0.14,
+    dayIntensity: 0.0,
     sunsetIntensity: 0.96,
   });
 
   const lanternMat = new THREE.MeshStandardMaterial({
     color: 0xef4444,
     roughness: 0.36,
-    emissive: new THREE.Color(0xf97316),
-    emissiveIntensity: 0.45,
+    emissive: new THREE.Color(0x000000),
+    emissiveIntensity: 0.0,
   });
   styleUnifier.registerWarmMaterial({
     material: lanternMat,
     category: 'lantern-warm',
-    dayColor: 0x991b1b,
+    dayColor: 0x000000,
     sunsetColor: 0xff7b24,
-    dayIntensity: 0.25,
+    dayIntensity: 0.0,
     sunsetIntensity: 1.15,
   });
 
