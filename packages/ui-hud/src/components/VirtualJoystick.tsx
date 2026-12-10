@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { getVehicleDescriptor } from '@guanglv/shared-protocol';
 import { useHudStore } from '../store';
 
 export interface VirtualJoystickProps {
@@ -9,6 +10,8 @@ export interface VirtualJoystickProps {
   onToggleSeat?: () => void;
   onReset: () => void;
 }
+
+const CRUISE_THROTTLE = 0.88;
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
@@ -23,14 +26,29 @@ function hapticPulse(enabled: boolean, ms = 8): void {
   }
 }
 
+function safeSetPointerCapture(el: Element, pointerId: number): void {
+  try {
+    el.setPointerCapture?.(pointerId);
+  } catch {
+    // Guard against WebView / rapid multi-touch / synthetic pointer events
+  }
+}
+
 /**
  * AAA Mobile Dual-Hand Ergonomic Controls:
  * - On-Foot: Left-half Dynamic Floating Joystick (analog walk->jog->rim auto-sprint + drag-up Auto-Run lock)
  *   + Right Thumb-Arc Jump / Sprint / Context Interact & Seat pills (zero PC key leaks!).
- * - Driving (Default Pedals Mode): Left Slide-Across Split Steering Pads + Right Gas / Brake-Reverse Pedals
- *   + Ergonomic Drift (Handbrake) / Nitro (Boost) / Horn / Exit buttons.
- * - Driving (Optional Classic Joystick Mode): Dynamic Floating Joystick + Right Drift / Nitro / Horn / Exit.
- * - All action buttons use setPointerCapture so thumbs never lose contact when sliding near edges.
+ * - Driving Utility Dock (all 3 driving modes): Exit & Horn separated to right-edge mid-upper zone
+ *   (>= 80px clear of bottom thumb-arc to prevent mis-taps).
+ * - Driving Mode 1 (Default 'arcade' - 极简双键):
+ *   Left Slide-Across Split Steering Pads + Right 2-Button Thumb Arc:
+ *   [Drift/Brake-Reverse] + [Launch/Auto-Cruise/Nitro].
+ *   Tap Launch to cruise smoothly (starts parked in P gear so open-world sightseeing never runs away);
+ *   hold for Nitro; tap/hold Drift while turning to slide without losing momentum; straight hold brakes & reverses.
+ * - Driving Mode 2 ('pedals' - 三键踏板):
+ *   Left Steering Pads + Right 3-Button Arc: [Drift/Brake-Reverse] + [Gas (drag-up Auto-Cruise)] + [Nitro (auto full-throttle)].
+ * - Driving Mode 3 ('joystick' - 经典摇杆):
+ *   Left Dynamic Floating Joystick (with drag-up Auto-Cruise) + Right 2-Button Arc: [Drift/Brake-Reverse] + [Nitro].
  */
 export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
   onStickChange,
@@ -41,21 +59,40 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
 }) => {
   const visible = useHudStore((s) => s.touchControlsVisible);
   const telemetryMode = useHudStore((s) => s.telemetry.mode);
+  const activeVehicleKind = useHudStore((s) => s.telemetry.activeVehicleKind);
+  const speedKmh = useHudStore((s) => s.telemetry.speedKmh);
+  const isDrifting = useHudStore((s) => Boolean(s.telemetry.isDrifting));
   const isSeated = useHudStore((s) => Boolean(s.telemetry.isSeated));
   const nearbySeatLabel = useHudStore((s) => s.telemetry.nearbySeat?.label ?? null);
   const nearbyInteractableLabel = useHudStore((s) => s.telemetry.nearbyInteractable?.label ?? null);
   const nearbyVehicleName = useHudStore((s) => s.telemetry.nearbyVehicle?.name ?? null);
   const mobileUi = useHudStore((s) => s.mobileUi);
+  const setMobileAutoCruiseActive = useHudStore((s) => s.setMobileAutoCruiseActive);
   const inTunnel = useHudStore(
     (s) => s.transition.active && s.transition.phase !== 'bloom-fade'
   );
 
   const isOnFoot = telemetryMode === 'on-foot';
   const isDriving = telemetryMode === 'driving';
+  const useArcadeDriving = isDriving && !inTunnel && mobileUi.drivingMode === 'arcade';
   const usePedalDriving = isDriving && !inTunnel && mobileUi.drivingMode === 'pedals';
+  const useJoystickDriving = isDriving && !inTunnel && mobileUi.drivingMode === 'joystick';
+  const useSplitSteerPads = useArcadeDriving || usePedalDriving;
   const hapticsEnabled = mobileUi.hapticsEnabled;
 
-  // Dynamic floating joystick state
+  const vehicleDriftCapable = activeVehicleKind
+    ? getVehicleDescriptor(activeVehicleKind).capabilities.driftCapable
+    : false;
+
+  // Fresh refs for pointer callbacks & timers
+  const speedKmhRef = useRef(speedKmh);
+  speedKmhRef.current = speedKmh;
+  const isDriftingRef = useRef(isDrifting);
+  isDriftingRef.current = isDrifting;
+  const driftCapableRef = useRef(vehicleDriftCapable);
+  driftCapableRef.current = vehicleDriftCapable;
+
+  // Dynamic floating joystick state (On-Foot & Classic Joystick Driving)
   const stickZoneRef = useRef<HTMLDivElement | null>(null);
   const stickPointerId = useRef<number | null>(null);
   const stickOrigin = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -67,60 +104,131 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
   const [autoRunLocked, setAutoRunLocked] = useState(false);
   const autoRunLockedRef = useRef(false);
 
-  // Slide-across driving steering pad state
+  // Slide-across driving steering pad & cruise/pedal state
   const steerPadRef = useRef<HTMLDivElement | null>(null);
   const steerPointerId = useRef<number | null>(null);
-  const pedalStateRef = useRef<{ steer: number; gas: boolean; reverse: boolean }>({
+  const pedalStateRef = useRef<{
+    steer: number;
+    gas: boolean;
+    cruise: boolean;
+    brake: boolean;
+  }>({
     steer: 0,
     gas: false,
-    reverse: false,
+    cruise: false,
+    brake: false,
   });
   const [steerVisual, setSteerVisual] = useState<number>(0);
   const [gasPressed, setGasPressed] = useState(false);
-  const [reversePressed, setReversePressed] = useState(false);
+  const [gasCruiseArmed, setGasCruiseArmed] = useState(false);
+  const gasStartYRef = useRef<number | null>(null);
+  const gasPointerIdRef = useRef<number | null>(null);
 
-  // Pressed visual states for right-hand buttons
+  // Shared Auto-Cruise state (used in Arcade mode, Pedals drag-up lock, & Joystick drag-up lock)
+  const [cruiseActive, setCruiseActive] = useState(false);
+  const cruiseActiveRef = useRef(false);
+
+  // Arcade primary button & smart drift/brake timers
+  const arcadePrimaryPointerIdRef = useRef<number | null>(null);
+  const arcadeBoostTimerRef = useRef<number | null>(null);
+  const arcadeBoostFiredRef = useRef(false);
+  const [arcadePrimaryPressed, setArcadePrimaryPressed] = useState(false);
+
+  const driftBrakePointerIdRef = useRef<number | null>(null);
+  const driftBrakeHeldRef = useRef(false);
+  const driftedDuringHoldRef = useRef(false);
+  const brakeCancelCruiseTimerRef = useRef<number | null>(null);
+
+  // Pressed visual states for action buttons
   const [pressedActions, setPressedActions] = useState<Record<string, boolean>>({});
+
+  const clearDrivingTimers = useCallback(() => {
+    if (arcadeBoostTimerRef.current !== null) {
+      window.clearTimeout(arcadeBoostTimerRef.current);
+      arcadeBoostTimerRef.current = null;
+    }
+    if (brakeCancelCruiseTimerRef.current !== null) {
+      window.clearTimeout(brakeCancelCruiseTimerRef.current);
+      brakeCancelCruiseTimerRef.current = null;
+    }
+  }, []);
 
   const emitDrivePedals = useCallback(() => {
     const p = pedalStateRef.current;
-    // Both pedals held simultaneously = emergency foot brake; otherwise Gas=+1, Reverse=-1 (auto-brakes while moving forward, then smoothly reverses!)
-    const bothHeld = p.gas && p.reverse;
-    const throttle = bothHeld ? 0 : p.gas ? 1 : p.reverse ? -1 : 0;
-    const brake = bothHeld;
-    onDrivePedalsChange?.(p.steer, throttle, brake);
+    const throttle = p.gas ? 1 : p.cruise ? CRUISE_THROTTLE : 0;
+    onDrivePedalsChange?.(p.steer, throttle, p.brake);
   }, [onDrivePedalsChange]);
 
+  const setCruise = useCallback(
+    (active: boolean) => {
+      cruiseActiveRef.current = active;
+      setCruiseActive(active);
+      setMobileAutoCruiseActive(active);
+      pedalStateRef.current.cruise = active;
+      if (useSplitSteerPads) {
+        emitDrivePedals();
+      } else if (useJoystickDriving) {
+        autoRunLockedRef.current = active;
+        setAutoRunLocked(active);
+        onStickChange(0, active ? CRUISE_THROTTLE : 0);
+      }
+    },
+    [emitDrivePedals, onStickChange, setMobileAutoCruiseActive, useJoystickDriving, useSplitSteerPads]
+  );
+
   const resetAllControls = useCallback(() => {
+    clearDrivingTimers();
     stickPointerId.current = null;
     steerPointerId.current = null;
+    gasPointerIdRef.current = null;
+    gasStartYRef.current = null;
+    arcadePrimaryPointerIdRef.current = null;
+    arcadeBoostFiredRef.current = false;
+    driftBrakePointerIdRef.current = null;
+    driftBrakeHeldRef.current = false;
+    driftedDuringHoldRef.current = false;
     autoRunLockedRef.current = false;
+    cruiseActiveRef.current = false;
+
     setStickActive(false);
     setStickAnchor(null);
     setKnobOffset({ x: 0, y: 0 });
     setRimSprinting(false);
     setAutoRunArmed(false);
     setAutoRunLocked(false);
-    pedalStateRef.current = { steer: 0, gas: false, reverse: false };
+    setCruiseActive(false);
+    setMobileAutoCruiseActive(false);
+
+    pedalStateRef.current = { steer: 0, gas: false, cruise: false, brake: false };
     setSteerVisual(0);
     setGasPressed(false);
-    setReversePressed(false);
+    setGasCruiseArmed(false);
+    setArcadePrimaryPressed(false);
     setPressedActions({});
+
     onStickChange(0, 0);
     onDrivePedalsChange?.(0, 0, false);
     onActionChange('boost', false);
     onActionChange('handbrake', false);
     onActionChange('horn', false);
     onActionChange('brake', false);
-  }, [onActionChange, onDrivePedalsChange, onStickChange]);
+  }, [
+    clearDrivingTimers,
+    onActionChange,
+    onDrivePedalsChange,
+    onStickChange,
+    setMobileAutoCruiseActive,
+  ]);
 
-  // Reset cleanly on mode switches, tunnel entry, or visibility toggle
+  // Reset cleanly on mode switches, vehicle changes, tunnel entry, or visibility toggle
   useEffect(() => {
     resetAllControls();
-  }, [telemetryMode, mobileUi.drivingMode, inTunnel, visible, resetAllControls]);
+  }, [telemetryMode, activeVehicleKind, mobileUi.drivingMode, inTunnel, visible, resetAllControls]);
 
   useEffect(() => {
     return () => {
+      clearDrivingTimers();
+      setMobileAutoCruiseActive(false);
       onStickChange(0, 0);
       onDrivePedalsChange?.(0, 0, false);
       onActionChange('boost', false);
@@ -128,7 +236,30 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
       onActionChange('horn', false);
       onActionChange('brake', false);
     };
-  }, [onActionChange, onDrivePedalsChange, onStickChange]);
+  }, [
+    clearDrivingTimers,
+    onActionChange,
+    onDrivePedalsChange,
+    onStickChange,
+    setMobileAutoCruiseActive,
+  ]);
+
+  // Keep smart Drift/Brake aware of live drift entry & low-speed stop
+  useEffect(() => {
+    if (!driftBrakeHeldRef.current) return;
+    if (isDrifting) {
+      driftedDuringHoldRef.current = true;
+      if (brakeCancelCruiseTimerRef.current !== null) {
+        window.clearTimeout(brakeCancelCruiseTimerRef.current);
+        brakeCancelCruiseTimerRef.current = null;
+      }
+      return;
+    }
+    // If the player kept holding Drift/Brake down to near-stop, release cruise so car parks cleanly (or reverses)
+    if (cruiseActiveRef.current && speedKmh < 10) {
+      setCruise(false);
+    }
+  }, [isDrifting, speedKmh, setCruise]);
 
   if (!visible) return null;
 
@@ -136,8 +267,10 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
   const autoRunLockOffsetY = -(maxRadius + 38);
 
   // -------------------------------------------------------------------------
-  // Left-Half Dynamic Floating Joystick Handlers
+  // Left-Half Dynamic Floating Joystick Handlers (On-Foot & Classic Joystick Driving)
   // -------------------------------------------------------------------------
+  const canDragLockStick = (isOnFoot || useJoystickDriving) && !inTunnel;
+
   const updateDynamicStick = (clientX: number, clientY: number) => {
     const zone = stickZoneRef.current;
     if (!zone) return;
@@ -151,7 +284,7 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
 
     // Gentle follow-mode when thumb drags past 1.22x outer rim (keeps direction reversals snappy)
     const followThreshold = maxRadius * 1.22;
-    if (dist > followThreshold && !(isOnFoot && dy < -maxRadius * 1.15 && Math.abs(dx) < 34)) {
+    if (dist > followThreshold && !(canDragLockStick && dy < -maxRadius * 1.15 && Math.abs(dx) < 34)) {
       const pull = dist - followThreshold;
       const nx = dx / dist;
       const ny = dy / dist;
@@ -163,12 +296,9 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
       dy = clientY - oy;
     }
 
-    // Check drag-up Auto-Run lock zone (On-Foot only)
+    // Check drag-up Auto-Run (On-Foot) / Auto-Cruise (Joystick Driving) lock zone
     const armed =
-      isOnFoot &&
-      !inTunnel &&
-      dy <= autoRunLockOffsetY + 14 &&
-      Math.abs(dx) <= 34;
+      canDragLockStick && dy <= autoRunLockOffsetY + 14 && Math.abs(dx) <= 34;
     if (armed !== autoRunArmed) {
       setAutoRunArmed(armed);
       if (armed) hapticPulse(hapticsEnabled, 10);
@@ -200,10 +330,15 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
     if (!zone) return;
     const rect = zone.getBoundingClientRect();
 
-    // Cancel existing auto-run lock on fresh left-zone touch
+    // Cancel existing auto-run / auto-cruise lock on fresh left-zone touch
     if (autoRunLockedRef.current) {
       autoRunLockedRef.current = false;
       setAutoRunLocked(false);
+      if (useJoystickDriving) {
+        cruiseActiveRef.current = false;
+        setCruiseActive(false);
+        setMobileAutoCruiseActive(false);
+      }
     }
 
     const ox = clamp(e.clientX, rect.left + maxRadius + 10, rect.right - maxRadius - 10);
@@ -211,7 +346,7 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
 
     stickPointerId.current = e.pointerId;
     stickOrigin.current = { x: ox, y: oy };
-    e.currentTarget.setPointerCapture(e.pointerId);
+    safeSetPointerCapture(e.currentTarget, e.pointerId);
 
     setStickActive(true);
     setStickAnchor({ x: ox - rect.left, y: oy - rect.top });
@@ -231,15 +366,22 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
     if (stickPointerId.current !== e.pointerId) return;
     stickPointerId.current = null;
 
-    if (autoRunArmed && isOnFoot && !inTunnel) {
+    if (autoRunArmed && canDragLockStick) {
       autoRunLockedRef.current = true;
       setAutoRunLocked(true);
       setAutoRunArmed(false);
       setStickActive(false);
       setStickAnchor(null);
       setKnobOffset({ x: 0, y: 0 });
-      setRimSprinting(true);
-      onStickChange(0, 0.96);
+      if (isOnFoot) {
+        setRimSprinting(true);
+        onStickChange(0, 0.96);
+      } else if (useJoystickDriving) {
+        cruiseActiveRef.current = true;
+        setCruiseActive(true);
+        setMobileAutoCruiseActive(true);
+        onStickChange(0, CRUISE_THROTTLE);
+      }
       hapticPulse(hapticsEnabled, 14);
       return;
     }
@@ -256,11 +398,16 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
     autoRunLockedRef.current = false;
     setAutoRunLocked(false);
     setRimSprinting(false);
+    if (useJoystickDriving) {
+      cruiseActiveRef.current = false;
+      setCruiseActive(false);
+      setMobileAutoCruiseActive(false);
+    }
     onStickChange(0, 0);
   };
 
   // -------------------------------------------------------------------------
-  // Left-Hand Slide-Across Split Steering Pad (Driving Pedals Mode)
+  // Left-Hand Slide-Across Split Steering Pad (Arcade & Pedals Driving)
   // -------------------------------------------------------------------------
   const updateSteerFromClientX = (clientX: number) => {
     const el = steerPadRef.current;
@@ -269,7 +416,6 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
     const rel = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1; // -1..+1
     let steerVal = 0;
     if (rel < -0.06) {
-      // Smooth full lock once inside left half, with slight progressive ramp near center
       steerVal = -clamp((-rel - 0.06) / 0.34, 0.38, 1);
     } else if (rel > 0.06) {
       steerVal = clamp((rel - 0.06) / 0.34, 0.38, 1);
@@ -284,7 +430,7 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
     e.preventDefault();
     e.stopPropagation();
     steerPointerId.current = e.pointerId;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    safeSetPointerCapture(e.currentTarget, e.pointerId);
     hapticPulse(hapticsEnabled, 6);
     updateSteerFromClientX(e.clientX);
   };
@@ -310,7 +456,7 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
     onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
       e.preventDefault();
       e.stopPropagation();
-      e.currentTarget.setPointerCapture(e.pointerId);
+      safeSetPointerCapture(e.currentTarget, e.pointerId);
       setPressedActions((prev) => ({ ...prev, [action]: true }));
       hapticPulse(hapticsEnabled, pulseMs);
       onActionChange(action, true);
@@ -328,43 +474,200 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
     },
   });
 
-  const bindPedal = (kind: 'gas' | 'reverse') => ({
+  // -------------------------------------------------------------------------
+  // Smart Drift / Brake-Reverse Button (All 3 Driving Modes)
+  // - High speed + steering on drift-capable car -> Drift (keeps Auto-Cruise alive!)
+  // - Straight / low speed / non-drift car -> Smooth Brake (disengages Auto-Cruise -> parks in P -> hold for R!)
+  // -------------------------------------------------------------------------
+  const releaseSmartDriftBrake = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (driftBrakePointerIdRef.current !== null && driftBrakePointerIdRef.current !== e.pointerId) {
+      return;
+    }
+    driftBrakePointerIdRef.current = null;
+    driftBrakeHeldRef.current = false;
+    driftedDuringHoldRef.current = false;
+    if (brakeCancelCruiseTimerRef.current !== null) {
+      window.clearTimeout(brakeCancelCruiseTimerRef.current);
+      brakeCancelCruiseTimerRef.current = null;
+    }
+    setPressedActions((prev) => ({ ...prev, handbrake: false }));
+    onActionChange('handbrake', false);
+  };
+
+  const bindSmartDriftBrake = () => ({
     onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
       e.preventDefault();
       e.stopPropagation();
-      e.currentTarget.setPointerCapture(e.pointerId);
-      hapticPulse(hapticsEnabled, 7);
-      if (kind === 'gas') {
-        pedalStateRef.current.gas = true;
-        setGasPressed(true);
-      } else {
-        pedalStateRef.current.reverse = true;
-        setReversePressed(true);
+      driftBrakePointerIdRef.current = e.pointerId;
+      driftBrakeHeldRef.current = true;
+      driftedDuringHoldRef.current = isDriftingRef.current;
+      safeSetPointerCapture(e.currentTarget, e.pointerId);
+
+      setPressedActions((prev) => ({ ...prev, handbrake: true }));
+      hapticPulse(hapticsEnabled, 10);
+      onActionChange('handbrake', true);
+
+      if (brakeCancelCruiseTimerRef.current !== null) {
+        window.clearTimeout(brakeCancelCruiseTimerRef.current);
+        brakeCancelCruiseTimerRef.current = null;
       }
-      emitDrivePedals();
+
+      // Decide whether to cancel Auto-Cruise immediately (straight/slow/non-drift) or give 280ms drift grace
+      if (cruiseActiveRef.current) {
+        const fastEnoughToDrift = driftCapableRef.current && speedKmhRef.current >= 18;
+        if (!fastEnoughToDrift) {
+          setCruise(false);
+        } else {
+          brakeCancelCruiseTimerRef.current = window.setTimeout(() => {
+            brakeCancelCruiseTimerRef.current = null;
+            const steeringNow = Math.abs(pedalStateRef.current.steer) > 0.12;
+            if (
+              driftBrakeHeldRef.current &&
+              !driftedDuringHoldRef.current &&
+              !isDriftingRef.current &&
+              !steeringNow
+            ) {
+              setCruise(false);
+            }
+          }, 280);
+        }
+      }
     },
     onPointerUp: (e: React.PointerEvent<HTMLButtonElement>) => {
       e.preventDefault();
       e.stopPropagation();
-      if (kind === 'gas') {
-        pedalStateRef.current.gas = false;
-        setGasPressed(false);
-      } else {
-        pedalStateRef.current.reverse = false;
-        setReversePressed(false);
-      }
-      emitDrivePedals();
+      releaseSmartDriftBrake(e);
     },
     onPointerCancel: (e: React.PointerEvent<HTMLButtonElement>) => {
       e.stopPropagation();
-      if (kind === 'gas') {
-        pedalStateRef.current.gas = false;
-        setGasPressed(false);
-      } else {
-        pedalStateRef.current.reverse = false;
-        setReversePressed(false);
+      releaseSmartDriftBrake(e);
+    },
+  });
+
+  // -------------------------------------------------------------------------
+  // Arcade Primary Button: Launch (Tap -> Auto-Cruise, Hold -> Nitro) / Nitro (when cruising)
+  // -------------------------------------------------------------------------
+  const releaseArcadePrimary = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (
+      arcadePrimaryPointerIdRef.current !== null &&
+      arcadePrimaryPointerIdRef.current !== e.pointerId
+    ) {
+      return;
+    }
+    arcadePrimaryPointerIdRef.current = null;
+    if (arcadeBoostTimerRef.current !== null) {
+      window.clearTimeout(arcadeBoostTimerRef.current);
+      arcadeBoostTimerRef.current = null;
+    }
+    setArcadePrimaryPressed(false);
+    if (arcadeBoostFiredRef.current) {
+      arcadeBoostFiredRef.current = false;
+      setPressedActions((prev) => ({ ...prev, boost: false }));
+      onActionChange('boost', false);
+    }
+  };
+
+  const bindArcadePrimary = () => ({
+    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      arcadePrimaryPointerIdRef.current = e.pointerId;
+      safeSetPointerCapture(e.currentTarget, e.pointerId);
+      setArcadePrimaryPressed(true);
+      hapticPulse(hapticsEnabled, 10);
+
+      if (arcadeBoostTimerRef.current !== null) {
+        window.clearTimeout(arcadeBoostTimerRef.current);
+        arcadeBoostTimerRef.current = null;
       }
+
+      if (cruiseActiveRef.current) {
+        // Already cruising -> instant 0ms Nitro boost!
+        arcadeBoostFiredRef.current = true;
+        setPressedActions((prev) => ({ ...prev, boost: true }));
+        onActionChange('boost', true);
+      } else {
+        // Parked -> start smooth Auto-Cruise immediately; if player keeps holding >240ms, fire Nitro launch!
+        setCruise(true);
+        arcadeBoostFiredRef.current = false;
+        arcadeBoostTimerRef.current = window.setTimeout(() => {
+          arcadeBoostTimerRef.current = null;
+          if (arcadePrimaryPointerIdRef.current !== null) {
+            arcadeBoostFiredRef.current = true;
+            setPressedActions((prev) => ({ ...prev, boost: true }));
+            hapticPulse(hapticsEnabled, 12);
+            onActionChange('boost', true);
+          }
+        }, 240);
+      }
+    },
+    onPointerUp: (e: React.PointerEvent<HTMLButtonElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      releaseArcadePrimary(e);
+    },
+    onPointerCancel: (e: React.PointerEvent<HTMLButtonElement>) => {
+      e.stopPropagation();
+      releaseArcadePrimary(e);
+    },
+  });
+
+  // -------------------------------------------------------------------------
+  // Pedals Mode Gas Button (with drag-up Auto-Cruise lock!)
+  // -------------------------------------------------------------------------
+  const releaseGasPedal = (e: React.PointerEvent<HTMLButtonElement>, cancelled = false) => {
+    if (gasPointerIdRef.current !== null && gasPointerIdRef.current !== e.pointerId) return;
+    gasPointerIdRef.current = null;
+    gasStartYRef.current = null;
+    pedalStateRef.current.gas = false;
+    setGasPressed(false);
+    if (!cancelled && gasCruiseArmed) {
+      setGasCruiseArmed(false);
+      hapticPulse(hapticsEnabled, 14);
+      setCruise(true);
+      return;
+    }
+    setGasCruiseArmed(false);
+    emitDrivePedals();
+  };
+
+  const bindGasPedal = () => ({
+    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      gasPointerIdRef.current = e.pointerId;
+      gasStartYRef.current = e.clientY;
+      safeSetPointerCapture(e.currentTarget, e.pointerId);
+      hapticPulse(hapticsEnabled, 7);
+      // Fresh press on gas cancels existing cruise lock so lifting stops unless dragged up again
+      if (cruiseActiveRef.current) {
+        cruiseActiveRef.current = false;
+        setCruiseActive(false);
+        setMobileAutoCruiseActive(false);
+        pedalStateRef.current.cruise = false;
+      }
+      pedalStateRef.current.gas = true;
+      setGasPressed(true);
+      setGasCruiseArmed(false);
       emitDrivePedals();
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLButtonElement>) => {
+      if (gasPointerIdRef.current !== e.pointerId || gasStartYRef.current === null) return;
+      const dy = gasStartYRef.current - e.clientY;
+      const armed = dy >= 42;
+      if (armed !== gasCruiseArmed) {
+        setGasCruiseArmed(armed);
+        if (armed) hapticPulse(hapticsEnabled, 10);
+      }
+    },
+    onPointerUp: (e: React.PointerEvent<HTMLButtonElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      releaseGasPedal(e, false);
+    },
+    onPointerCancel: (e: React.PointerEvent<HTMLButtonElement>) => {
+      e.stopPropagation();
+      releaseGasPedal(e, true);
     },
   });
 
@@ -374,23 +677,32 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
     knobMag > 6 ? (Math.atan2(knobOffset.y, knobOffset.x) * 180) / Math.PI + 90 : null;
 
   // Context action label (On-Foot)
-  const showSeatPill =
-    isOnFoot && !inTunnel && (isSeated || Boolean(nearbySeatLabel));
+  const showSeatPill = isOnFoot && !inTunnel && (isSeated || Boolean(nearbySeatLabel));
   const showContextInteract =
     isOnFoot && !inTunnel && (Boolean(nearbyInteractableLabel) || Boolean(nearbyVehicleName));
+
+  // Adaptive Drift/Brake visual label based on vehicle capabilities & live speed
+  const showDriftHighlight = vehicleDriftCapable && (speedKmh >= 16 || isDrifting);
+  const showReverseHint = !showDriftHighlight && speedKmh < 2;
 
   const bottomSafe = 'max(14px, var(--sab))';
   const leftSafe = 'max(14px, var(--sal))';
   const rightSafe = 'max(14px, var(--sar))';
+  const utilityTopSafe = mobileUi.isPortrait
+    ? 'calc(max(8px, var(--sat)) + 156px)'
+    : mobileUi.isCompactViewport
+      ? 'calc(max(8px, var(--sat)) + 52px)'
+      : 'calc(max(16px, var(--sat)) + 58px)';
 
   return (
     <div className="pointer-events-none fixed inset-0 z-30 select-none">
       {/* =================================================================== */}
-      {/* LEFT HAND: Slide-Across Steering Pads (Pedals Driving) OR Dynamic Floating Joystick */}
+      {/* LEFT HAND: Slide-Across Steering Pads (Arcade/Pedals) OR Floating Joystick */}
       {/* =================================================================== */}
-      {usePedalDriving ? (
+      {useSplitSteerPads ? (
         <div
           ref={steerPadRef}
+          data-testid="mobile-drive-steer-pad"
           onPointerDown={handleSteerDown}
           onPointerMove={handleSteerMove}
           onPointerUp={handleSteerUp}
@@ -404,9 +716,9 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
           {/* Left Turn Pad */}
           <div
             className={[
-              'flex h-16 w-19 items-center justify-center rounded-2xl border-2 backdrop-blur-md transition-transform duration-75 sm:h-17 sm:w-21',
+              'flex h-17 w-19 items-center justify-center rounded-2xl border-2 backdrop-blur-md transition-transform duration-75 sm:h-18 sm:w-22',
               steerVisual < -0.1
-                ? 'scale-95 border-teal-200 bg-teal-500/80 text-white shadow-[0_0_20px_rgba(20,184,166,0.55)]'
+                ? 'scale-95 border-teal-200 bg-teal-500/82 text-white shadow-[0_0_22px_rgba(20,184,166,0.58)]'
                 : 'border-white/30 bg-slate-950/38 text-white/90 shadow-lg',
             ].join(' ')}
           >
@@ -418,9 +730,9 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
           {/* Right Turn Pad */}
           <div
             className={[
-              'flex h-16 w-19 items-center justify-center rounded-2xl border-2 backdrop-blur-md transition-transform duration-75 sm:h-17 sm:w-21',
+              'flex h-17 w-19 items-center justify-center rounded-2xl border-2 backdrop-blur-md transition-transform duration-75 sm:h-18 sm:w-22',
               steerVisual > 0.1
-                ? 'scale-95 border-teal-200 bg-teal-500/80 text-white shadow-[0_0_20px_rgba(20,184,166,0.55)]'
+                ? 'scale-95 border-teal-200 bg-teal-500/82 text-white shadow-[0_0_22px_rgba(20,184,166,0.58)]'
                 : 'border-white/30 bg-slate-950/38 text-white/90 shadow-lg',
             ].join(' ')}
           >
@@ -442,7 +754,7 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
             paddingBottom: bottomSafe,
           }}
         >
-          {/* Floating Joystick Ring (snaps to finger touch down, rests subtly in bottom-left when idle) */}
+          {/* Floating Joystick Ring */}
           <div
             className={[
               'pointer-events-none absolute flex h-28 w-28 items-center justify-center rounded-full border-2 backdrop-blur-sm transition-opacity duration-150',
@@ -464,10 +776,8 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
                   }
             }
           >
-            {/* Inner guide ring */}
             <div className="pointer-events-none absolute inset-3 rounded-full border border-dashed border-white/22" />
 
-            {/* Direction glow indicator wedge */}
             {dirAngleDeg !== null && (
               <div
                 className="pointer-events-none absolute inset-0"
@@ -481,8 +791,8 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
               </div>
             )}
 
-            {/* Drag-Up Auto-Run Lock Target (On-Foot only, appears while pushing forward) */}
-            {stickActive && isOnFoot && !inTunnel && knobOffset.y < -18 && (
+            {/* Drag-Up Auto-Run (On-Foot) / Auto-Cruise (Joystick Driving) Lock Target */}
+            {stickActive && canDragLockStick && knobOffset.y < -18 && (
               <div
                 className={[
                   'pointer-events-none absolute left-1/2 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-[10px] font-black transition-all',
@@ -493,7 +803,15 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
                 style={{ top: `${autoRunLockOffsetY - 10}px` }}
               >
                 <span>🔒</span>
-                <span>{autoRunArmed ? '松手锁定奔跑' : '上滑锁定'}</span>
+                <span>
+                  {isOnFoot
+                    ? autoRunArmed
+                      ? '松手锁定奔跑'
+                      : '上滑锁定'
+                    : autoRunArmed
+                      ? '松手锁定巡航'
+                      : '上滑巡航'}
+                </span>
               </div>
             )}
 
@@ -515,7 +833,7 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
             </div>
           </div>
 
-          {/* Active Auto-Run Cancel Pill */}
+          {/* Active Auto-Run Cancel Pill (On-Foot) */}
           {autoRunLocked && isOnFoot && (
             <button
               type="button"
@@ -538,10 +856,67 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
       )}
 
       {/* =================================================================== */}
-      {/* RIGHT HAND: Context Action Capsules + Ergonomic Thumb Arc / Pedals  */}
+      {/* DRIVING RIGHT-EDGE UTILITY DOCK (Separated far above thumb-arc!)    */}
       {/* =================================================================== */}
+      {isDriving && !inTunnel && (
+        <div
+          className="pointer-events-auto fixed flex flex-col items-end gap-1.5"
+          style={{
+            right: rightSafe,
+            top: utilityTopSafe,
+          }}
+        >
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              {...bindCapturedAction('horn', 6)}
+              className={[
+                'flex h-8.5 w-8.5 touch-none items-center justify-center rounded-full border text-sm backdrop-blur-md transition-transform duration-75',
+                pressedActions.horn
+                  ? 'scale-92 border-amber-200 bg-amber-400 text-slate-950 shadow-[0_0_14px_rgba(251,191,36,0.65)]'
+                  : 'border-white/30 bg-slate-950/42 text-white shadow',
+              ].join(' ')}
+              aria-label="鸣笛"
+            >
+              📣
+            </button>
 
-      {/* ON-FOOT RIGHT THUMB ARC */}
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                hapticPulse(hapticsEnabled, 10);
+                onToggleInteract();
+              }}
+              className="flex h-8.5 touch-none items-center gap-1 rounded-full border border-white/35 bg-slate-950/48 px-2.5 text-[11px] font-black text-white shadow backdrop-blur-md active:scale-95"
+            >
+              <span>🚪</span>
+              <span>下车</span>
+            </button>
+          </div>
+
+          {cruiseActive && (
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                hapticPulse(hapticsEnabled, 7);
+                setCruise(false);
+              }}
+              className="flex h-7 touch-none items-center gap-1 rounded-full border border-emerald-300/60 bg-emerald-600/82 px-2.5 text-[10px] font-black text-white shadow backdrop-blur-md active:scale-95"
+            >
+              <span>⏸</span>
+              <span>停巡航</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* ON-FOOT RIGHT THUMB ARC                                             */}
+      {/* =================================================================== */}
       {isOnFoot && !inTunnel && (
         <div
           className="pointer-events-none fixed flex flex-col items-end gap-2.5"
@@ -550,7 +925,6 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
             bottom: bottomSafe,
           }}
         >
-          {/* Context Interactive Pills (Clean, Zero PC Key Letters, Never Overlaps Controls) */}
           {(showSeatPill || showContextInteract) && (
             <div className="pointer-events-auto flex flex-col items-end gap-1.5 pb-1">
               {showSeatPill && (
@@ -567,9 +941,7 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
                 >
                   <span>🪑</span>
                   <span>
-                    {isSeated
-                      ? '起身'
-                      : `坐下 · ${nearbySeatLabel ?? '长椅'}`}
+                    {isSeated ? '起身' : `坐下 · ${nearbySeatLabel ?? '长椅'}`}
                   </span>
                 </button>
               )}
@@ -634,7 +1006,15 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
                   : 'border-white/45 bg-teal-600/72 text-white shadow-xl',
               ].join(' ')}
             >
-              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
+              <svg
+                viewBox="0 0 24 24"
+                className="h-5 w-5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
                 <path d="M12 19V5" />
                 <path d="M5 12l7-7 7 7" />
               </svg>
@@ -644,7 +1024,78 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
         </div>
       )}
 
-      {/* DRIVING RIGHT HAND: PEDALS MODE (Default AAA Layout) */}
+      {/* =================================================================== */}
+      {/* DRIVING MODE 1 (DEFAULT): ARCADE 2-BUTTON THUMB ARC                 */}
+      {/* Right hand has ONLY 2 generous buttons: [Drift/Brake] + [Launch/Nitro] */}
+      {/* =================================================================== */}
+      {useArcadeDriving && (
+        <div
+          className="pointer-events-auto fixed flex items-end gap-3"
+          style={{
+            right: rightSafe,
+            bottom: bottomSafe,
+          }}
+        >
+          {/* Left-Lower Thumb Arc: Smart Drift / Brake / Reverse */}
+          <button
+            type="button"
+            data-testid="mobile-drive-drift-brake"
+            {...bindSmartDriftBrake()}
+            className={[
+              'flex h-17 w-17 touch-none flex-col items-center justify-center rounded-full border-2 backdrop-blur-md transition-transform duration-75 sm:h-18 sm:w-18',
+              pressedActions.handbrake
+                ? showDriftHighlight
+                  ? 'scale-92 border-orange-100 bg-orange-500/95 text-white shadow-[0_0_24px_rgba(249,115,22,0.8)]'
+                  : 'scale-92 border-rose-100 bg-rose-500/92 text-white shadow-[0_0_22px_rgba(244,63,94,0.75)]'
+                : showDriftHighlight
+                  ? 'border-orange-300/70 bg-orange-600/48 text-white shadow-xl'
+                  : 'border-rose-300/55 bg-slate-950/46 text-white shadow-xl',
+            ].join(' ')}
+          >
+            <span className="text-base leading-none">{showDriftHighlight ? '🔥' : '🛑'}</span>
+            <span className="mt-0.5 text-[11px] font-black leading-none">
+              {showDriftHighlight ? '漂移/刹' : '刹 / 倒'}
+            </span>
+            <span className="mt-0.5 text-[8.5px] font-bold leading-none text-white/80">
+              {showDriftHighlight ? 'DRIFT' : showReverseHint ? '长按倒车' : 'BRAKE'}
+            </span>
+          </button>
+
+          {/* Right-Upper Primary Thumb Spot: Launch (Tap Cruise / Hold Nitro) -> Nitro */}
+          <button
+            type="button"
+            data-testid="mobile-drive-primary-nitro"
+            {...bindArcadePrimary()}
+            className={[
+              'mb-1.5 flex h-20 w-20 touch-none flex-col items-center justify-center rounded-full border-2 backdrop-blur-md transition-transform duration-75 sm:h-21 sm:w-21',
+              pressedActions.boost
+                ? 'scale-92 border-amber-100 bg-amber-400/96 text-slate-950 shadow-[0_0_28px_rgba(251,191,36,0.88)]'
+                : arcadePrimaryPressed
+                  ? 'scale-94 border-emerald-100 bg-emerald-500/94 text-white shadow-[0_0_24px_rgba(16,185,129,0.78)]'
+                  : cruiseActive
+                    ? 'border-amber-300/80 bg-gradient-to-br from-amber-500/72 to-orange-500/68 text-white shadow-2xl'
+                    : 'border-emerald-200/85 bg-gradient-to-br from-emerald-500/80 to-teal-600/80 text-white shadow-2xl',
+            ].join(' ')}
+          >
+            <span className="text-xl leading-none">{cruiseActive ? '⚡' : '▶'}</span>
+            <span className="mt-0.5 text-xs font-black leading-none">
+              {cruiseActive ? '氮气' : '起步'}
+            </span>
+            <span
+              className={`mt-0.5 text-[8.5px] font-extrabold leading-none ${
+                pressedActions.boost ? 'text-slate-900/80' : 'text-white/85'
+              }`}
+            >
+              {cruiseActive ? 'NITRO' : '点巡航/按氮气'}
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* DRIVING MODE 2: STREAMLINED 3-BUTTON PEDALS                         */}
+      {/* [Drift/Brake-Reverse] + [Gas (drag-up cruise)] + [Nitro (auto gas)] */}
+      {/* =================================================================== */}
       {usePedalDriving && (
         <div
           className="pointer-events-none fixed flex flex-col items-end gap-2.5"
@@ -653,171 +1104,146 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
             bottom: bottomSafe,
           }}
         >
-          {/* Upper Utility Row: Exit Vehicle & Horn (kept safely clear of Gas/Drift!) */}
-          <div className="pointer-events-auto flex items-center gap-2">
+          {/* Upper Arc: Standalone Auto-Throttle Nitro */}
+          <div className="pointer-events-auto pr-1">
             <button
               type="button"
-              {...bindCapturedAction('horn', 6)}
-              className={[
-                'flex h-10 w-10 touch-none items-center justify-center rounded-full border text-sm backdrop-blur-md transition-transform duration-75',
-                pressedActions.horn
-                  ? 'scale-92 border-amber-200 bg-amber-400 text-slate-950 shadow-[0_0_16px_rgba(251,191,36,0.6)]'
-                  : 'border-white/30 bg-slate-950/40 text-white shadow',
-              ].join(' ')}
-              aria-label="鸣笛"
-            >
-              📣
-            </button>
-
-            <button
-              type="button"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                hapticPulse(hapticsEnabled, 10);
-                onToggleInteract();
-              }}
-              className="flex h-10 touch-none items-center gap-1 rounded-full border border-white/35 bg-slate-950/48 px-3 text-[11px] font-black text-white shadow backdrop-blur-md active:scale-95"
-            >
-              <span>🚪</span>
-              <span>下车</span>
-            </button>
-          </div>
-
-          {/* Middle Action Arc: Drift (Handbrake) & Nitro (Boost) */}
-          <div className="pointer-events-auto flex items-center gap-2.5 pr-0.5">
-            <button
-              type="button"
-              {...bindCapturedAction('handbrake', 10)}
-              className={[
-                'flex h-13 w-13 touch-none flex-col items-center justify-center rounded-full border-2 text-[10px] font-black backdrop-blur-md transition-transform duration-75',
-                pressedActions.handbrake
-                  ? 'scale-92 border-orange-200 bg-orange-500/92 text-white shadow-[0_0_20px_rgba(249,115,22,0.7)]'
-                  : 'border-orange-300/55 bg-orange-600/42 text-white shadow-lg',
-              ].join(' ')}
-            >
-              <span className="text-sm leading-none">🔥</span>
-              <span className="mt-0.5 leading-none">漂移</span>
-            </button>
-
-            <button
-              type="button"
+              data-testid="mobile-drive-primary-nitro"
               {...bindCapturedAction('boost', 10)}
               className={[
-                'flex h-13 w-13 touch-none flex-col items-center justify-center rounded-full border-2 text-[10px] font-black backdrop-blur-md transition-transform duration-75',
+                'flex h-14 w-14 touch-none flex-col items-center justify-center rounded-full border-2 text-[10px] font-black backdrop-blur-md transition-transform duration-75',
                 pressedActions.boost
-                  ? 'scale-92 border-amber-100 bg-amber-400/95 text-slate-950 shadow-[0_0_22px_rgba(251,191,36,0.75)]'
-                  : 'border-amber-300/60 bg-amber-500/42 text-white shadow-lg',
+                  ? 'scale-92 border-amber-100 bg-amber-400/95 text-slate-950 shadow-[0_0_22px_rgba(251,191,36,0.78)]'
+                  : 'border-amber-300/70 bg-amber-500/52 text-white shadow-lg',
               ].join(' ')}
             >
-              <span className="text-sm leading-none">⚡</span>
+              <span className="text-base leading-none">⚡</span>
               <span className="mt-0.5 leading-none">氮气</span>
             </button>
           </div>
 
-          {/* Bottom Pedals Row: Brake/Reverse + Tall Gas Pedal */}
-          <div className="pointer-events-auto flex items-end gap-2.5">
+          {/* Bottom Pedals Row: Smart Drift/Brake-Reverse + Tall Gas Pedal */}
+          <div className="pointer-events-auto relative flex items-end gap-2.5">
             <button
               type="button"
-              {...bindPedal('reverse')}
+              data-testid="mobile-drive-drift-brake"
+              {...bindSmartDriftBrake()}
               className={[
-                'flex h-16 w-15 touch-none flex-col items-center justify-center rounded-2xl border-2 backdrop-blur-md transition-transform duration-75',
-                reversePressed
-                  ? 'scale-94 border-rose-200 bg-rose-500/90 text-white shadow-[0_0_20px_rgba(244,63,94,0.65)]'
-                  : 'border-rose-300/50 bg-slate-950/42 text-white shadow-lg',
+                'flex h-16 w-16 touch-none flex-col items-center justify-center rounded-2xl border-2 backdrop-blur-md transition-transform duration-75',
+                pressedActions.handbrake
+                  ? showDriftHighlight
+                    ? 'scale-94 border-orange-200 bg-orange-500/92 text-white shadow-[0_0_20px_rgba(249,115,22,0.72)]'
+                    : 'scale-94 border-rose-200 bg-rose-500/90 text-white shadow-[0_0_20px_rgba(244,63,94,0.68)]'
+                  : showDriftHighlight
+                    ? 'border-orange-300/65 bg-orange-600/44 text-white shadow-lg'
+                    : 'border-rose-300/55 bg-slate-950/46 text-white shadow-lg',
               ].join(' ')}
             >
-              <span className="text-[11px] font-black leading-none">刹 / 倒</span>
-              <span className="mt-1 font-mono text-[9px] font-bold text-rose-200/90">BRAKE</span>
+              <span className="text-sm leading-none">{showDriftHighlight ? '🔥' : '🛑'}</span>
+              <span className="mt-0.5 text-[11px] font-black leading-none">
+                {showDriftHighlight ? '漂移/刹' : '刹 / 倒'}
+              </span>
             </button>
 
-            <button
-              type="button"
-              {...bindPedal('gas')}
-              className={[
-                'flex h-21 w-16 touch-none flex-col items-center justify-center rounded-2xl border-2 backdrop-blur-md transition-transform duration-75',
-                gasPressed
-                  ? 'scale-94 border-emerald-200 bg-emerald-500/92 text-white shadow-[0_0_24px_rgba(16,185,129,0.7)]'
-                  : 'border-emerald-300/60 bg-emerald-600/55 text-white shadow-xl',
-              ].join(' ')}
-            >
-              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 19V5" />
-                <path d="M5 12l7-7 7 7" />
-              </svg>
-              <span className="mt-0.5 text-xs font-black leading-none">油门</span>
-              <span className="mt-0.5 font-mono text-[8.5px] font-bold text-emerald-100/90">GAS</span>
-            </button>
+            <div className="relative">
+              {gasPressed && (
+                <div
+                  className={[
+                    'pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border px-2 py-0.5 text-[9.5px] font-black transition-all',
+                    gasCruiseArmed
+                      ? 'scale-105 border-emerald-200 bg-emerald-500 text-white shadow-[0_0_14px_rgba(16,185,129,0.75)]'
+                      : 'border-white/30 bg-slate-950/65 text-white/85',
+                  ].join(' ')}
+                >
+                  {gasCruiseArmed ? '🔒 松手锁巡航' : '↑ 上滑巡航'}
+                </div>
+              )}
+
+              <button
+                type="button"
+                data-testid="mobile-drive-gas"
+                {...bindGasPedal()}
+                className={[
+                  'flex h-20 w-16 touch-none flex-col items-center justify-center rounded-2xl border-2 backdrop-blur-md transition-transform duration-75',
+                  gasPressed || cruiseActive
+                    ? 'scale-94 border-emerald-200 bg-emerald-500/92 text-white shadow-[0_0_24px_rgba(16,185,129,0.72)]'
+                    : 'border-emerald-300/60 bg-emerald-600/55 text-white shadow-xl',
+                ].join(' ')}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  className="h-5 w-5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M12 19V5" />
+                  <path d="M5 12l7-7 7 7" />
+                </svg>
+                <span className="mt-0.5 text-xs font-black leading-none">
+                  {cruiseActive ? '巡航中' : '油门'}
+                </span>
+                <span className="mt-0.5 font-mono text-[8.5px] font-bold text-emerald-100/90">
+                  GAS
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       )}
 
-      {/* DRIVING RIGHT HAND: CLASSIC JOYSTICK MODE (Alternative Setting) */}
-      {isDriving && !inTunnel && !usePedalDriving && (
+      {/* =================================================================== */}
+      {/* DRIVING MODE 3: CLASSIC JOYSTICK RIGHT HAND (ONLY 2 LARGE BUTTONS)  */}
+      {/* =================================================================== */}
+      {useJoystickDriving && (
         <div
-          className="pointer-events-none fixed flex flex-col items-end gap-2.5"
+          className="pointer-events-auto fixed flex items-end gap-3"
           style={{
             right: rightSafe,
             bottom: bottomSafe,
           }}
         >
-          <div className="pointer-events-auto flex items-center gap-2">
-            <button
-              type="button"
-              {...bindCapturedAction('horn', 6)}
-              className="flex h-10 w-10 touch-none items-center justify-center rounded-full border border-white/30 bg-slate-950/42 text-sm text-white shadow backdrop-blur-md active:scale-92"
-              aria-label="鸣笛"
-            >
-              📣
-            </button>
-            <button
-              type="button"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                hapticPulse(hapticsEnabled, 10);
-                onToggleInteract();
-              }}
-              className="flex h-10 touch-none items-center gap-1 rounded-full border border-white/35 bg-slate-950/48 px-3 text-[11px] font-black text-white shadow backdrop-blur-md active:scale-95"
-            >
-              <span>🚪</span>
-              <span>下车</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            data-testid="mobile-drive-drift-brake"
+            {...bindSmartDriftBrake()}
+            className={[
+              'flex h-16 w-16 touch-none flex-col items-center justify-center rounded-full border-2 text-[10px] font-black backdrop-blur-md transition-transform duration-75',
+              pressedActions.handbrake
+                ? 'scale-92 border-orange-200 bg-orange-500/92 text-white shadow-[0_0_20px_rgba(249,115,22,0.72)]'
+                : showDriftHighlight
+                  ? 'border-orange-300/65 bg-orange-600/48 text-white shadow-lg'
+                  : 'border-rose-300/55 bg-slate-950/46 text-white shadow-lg',
+            ].join(' ')}
+          >
+            <span className="text-base leading-none">{showDriftHighlight ? '🔥' : '🛑'}</span>
+            <span className="mt-0.5 leading-none">
+              {showDriftHighlight ? '漂移/刹' : '刹 / 倒'}
+            </span>
+          </button>
 
-          <div className="pointer-events-auto flex items-end gap-2.5">
-            <button
-              type="button"
-              {...bindCapturedAction('handbrake', 9)}
-              className={[
-                'flex h-14 w-14 touch-none flex-col items-center justify-center rounded-full border-2 text-[10px] font-black backdrop-blur-md transition-transform duration-75',
-                pressedActions.handbrake
-                  ? 'scale-92 border-orange-200 bg-orange-500/92 text-white'
-                  : 'border-orange-300/55 bg-orange-600/45 text-white shadow-lg',
-              ].join(' ')}
-            >
-              <span className="text-sm leading-none">🔥</span>
-              <span className="mt-0.5 leading-none">漂移/刹</span>
-            </button>
-
-            <button
-              type="button"
-              {...bindCapturedAction('boost', 9)}
-              className={[
-                'flex h-16 w-16 touch-none flex-col items-center justify-center rounded-full border-2 text-[11px] font-black backdrop-blur-md transition-transform duration-75',
-                pressedActions.boost
-                  ? 'scale-92 border-amber-100 bg-amber-400/95 text-slate-950'
-                  : 'border-amber-300/65 bg-amber-500/55 text-white shadow-xl',
-              ].join(' ')}
-            >
-              <span className="text-sm leading-none">⚡</span>
-              <span className="mt-0.5 leading-none">氮气</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            data-testid="mobile-drive-primary-nitro"
+            {...bindCapturedAction('boost', 10)}
+            className={[
+              'mb-1.5 flex h-19 w-19 touch-none flex-col items-center justify-center rounded-full border-2 text-xs font-black backdrop-blur-md transition-transform duration-75',
+              pressedActions.boost
+                ? 'scale-92 border-amber-100 bg-amber-400/95 text-slate-950 shadow-[0_0_24px_rgba(251,191,36,0.8)]'
+                : 'border-amber-300/75 bg-amber-500/58 text-white shadow-xl',
+            ].join(' ')}
+          >
+            <span className="text-lg leading-none">⚡</span>
+            <span className="mt-0.5 leading-none">氮气</span>
+          </button>
         </div>
       )}
 
-      {/* TUNNEL CRUISE RIGHT HAND: Horn only */}
+      {/* =================================================================== */}
+      {/* TUNNEL CRUISE RIGHT HAND: Horn only                                 */}
+      {/* =================================================================== */}
       {inTunnel && (
         <div
           className="pointer-events-auto fixed"

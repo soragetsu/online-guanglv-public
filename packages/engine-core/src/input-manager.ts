@@ -465,6 +465,17 @@ export class InputManager {
 
     const hasTouchStick = Math.abs(this.touchX) > 0.04 || Math.abs(this.touchY) > 0.04;
     const hasTouchPedals = this.pedalActive;
+    const hasKeyboardDrive =
+      kbForward !== 0 ||
+      kbSteer !== 0 ||
+      this.keys.has('ShiftLeft') ||
+      this.keys.has('ShiftRight') ||
+      this.keys.has('Space');
+    const hasTouchActions =
+      this.touchActions.boost ||
+      this.touchActions.handbrake ||
+      this.touchActions.brake ||
+      this.touchActions.horn;
 
     let rawThrottle = kbForward;
     let rawSteer = kbSteer;
@@ -477,6 +488,8 @@ export class InputManager {
     } else if (hasTouchStick) {
       rawThrottle = this.touchY;
       rawSteer = this.touchX;
+      usingTouchInput = true;
+    } else if (hasTouchActions && !hasKeyboardDrive) {
       usingTouchInput = true;
     }
 

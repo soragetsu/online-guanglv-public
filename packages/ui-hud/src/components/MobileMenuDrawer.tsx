@@ -414,8 +414,38 @@ export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
                 </div>
 
                 <div>
-                  <div className="mb-1 text-[10px] font-bold text-[#476661]">驾驶操控方式</div>
-                  <div className="grid grid-cols-2 gap-1.5">
+                  <div className="mb-1 flex items-center justify-between text-[10px] font-bold text-[#476661]">
+                    <span>驾驶操控方式</span>
+                    <span className="font-semibold text-teal-700">
+                      {mobileUi.drivingMode === 'arcade'
+                        ? '自动巡航 · 仅2大键'
+                        : mobileUi.drivingMode === 'pedals'
+                          ? '手动油门 · 刹漂合一'
+                          : '左手摇杆 · 右手2键'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleDrivingModeChange('arcade')}
+                      className={[
+                        'relative rounded-xl py-1.5 text-[11px] font-extrabold transition',
+                        mobileUi.drivingMode === 'arcade'
+                          ? 'bg-teal-600 text-white shadow-xs'
+                          : 'bg-teal-900/5 text-teal-900',
+                      ].join(' ')}
+                    >
+                      极简双键
+                      <span
+                        className={`ml-0.5 rounded px-1 py-0.2 text-[8px] font-black ${
+                          mobileUi.drivingMode === 'arcade'
+                            ? 'bg-amber-300 text-slate-950'
+                            : 'bg-teal-600/15 text-teal-800'
+                        }`}
+                      >
+                        荐
+                      </span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleDrivingModeChange('pedals')}
@@ -426,7 +456,7 @@ export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
                           : 'bg-teal-900/5 text-teal-900',
                       ].join(' ')}
                     >
-                      方向键+踏板
+                      三键踏板
                     </button>
                     <button
                       type="button"
@@ -438,8 +468,15 @@ export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
                           : 'bg-teal-900/5 text-teal-900',
                       ].join(' ')}
                     >
-                      经典单摇杆
+                      经典摇杆
                     </button>
+                  </div>
+                  <div className="mt-1 text-[9.5px] leading-snug text-[#476661]">
+                    {mobileUi.drivingMode === 'arcade'
+                      ? '点「起步」自动巡航，按住喷氮气；弯道按「漂移/刹」丝滑横滑，直行长按刹停/倒车。'
+                      : mobileUi.drivingMode === 'pedals'
+                        ? '保留手动油门（上滑可锁巡航），单按氮气自动满油，弯道按刹漂合一不断速。'
+                        : '左手 360° 摇杆控前进/倒车/转向（上滑锁巡航），右手仅漂移与氮气双大键。'}
                   </div>
                 </div>
 
