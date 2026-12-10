@@ -25,6 +25,8 @@ export const SpeedometerHud: React.FC = () => {
   const touchVisible = useHudStore((s) => s.touchControlsVisible);
   const isCompactViewport = useHudStore((s) => s.mobileUi.isCompactViewport);
   const isPortrait = useHudStore((s) => s.mobileUi.isPortrait);
+  const drivingMode = useHudStore((s) => s.mobileUi.drivingMode);
+  const autoCruiseActive = useHudStore((s) => s.mobileUi.autoCruiseActive);
   const photoMode = useHudStore((s) => s.photoMode);
   const inTunnel = useHudStore(
     (s) => s.transition.active && s.transition.phase !== 'bloom-fade'
@@ -129,8 +131,10 @@ export const SpeedometerHud: React.FC = () => {
           </div>
         </div>
 
-        {/* Transient Drift / Boost Pill */}
-        {(isDrifting || telemetry.isBoosting) && (
+        {/* Transient Drift / Boost / Auto-Cruise Pill */}
+        {(isDrifting ||
+          telemetry.isBoosting ||
+          (!inTunnel && (autoCruiseActive || (drivingMode === 'arcade' && telemetry.speedKmh < 2)))) && (
           <div className="mt-1 flex items-center gap-1.5 text-[10px] font-black">
             {isDrifting && (
               <span className="rounded-full bg-orange-500/90 px-2.5 py-0.5 text-white shadow">
@@ -142,6 +146,21 @@ export const SpeedometerHud: React.FC = () => {
                 ⚡ NITRO
               </span>
             )}
+            {!inTunnel && !isDrifting && !telemetry.isBoosting && autoCruiseActive && (
+              <span className="rounded-full border border-emerald-300/50 bg-emerald-600/85 px-2.5 py-0.5 text-white shadow">
+                ● 自动巡航
+              </span>
+            )}
+            {!inTunnel &&
+              !isDrifting &&
+              !telemetry.isBoosting &&
+              !autoCruiseActive &&
+              drivingMode === 'arcade' &&
+              telemetry.speedKmh < 2 && (
+                <span className="rounded-full border border-white/20 bg-slate-950/65 px-2.5 py-0.5 text-teal-100/90 shadow">
+                  P 驻车 · 点「起步」巡航
+                </span>
+              )}
           </div>
         )}
       </div>

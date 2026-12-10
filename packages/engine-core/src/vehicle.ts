@@ -186,6 +186,12 @@ export class VehicleActor {
   private driftAngleDeg = 0;
   private slipIntensity = 0;
 
+  // Touch-only Arcade Driving Assist states (never active for PC keyboard input)
+  private touchDriftGraceTimer = 0;
+  private touchBrakeHoldStoppedSec = 0;
+  private prevTouchHandbrake = false;
+  private touchHandbrakeStartedStopped = false;
+
   // Surface & 2nd-Order Spring-Damper Suspension states
   private currentSurface: VehicleSurfaceKind = 'asphalt';
   private lastGroundHeight = 0;
@@ -634,6 +640,10 @@ export class VehicleActor {
     this.driftActive = false;
     this.driftAngleDeg = 0;
     this.slipIntensity = 0;
+    this.touchDriftGraceTimer = 0;
+    this.touchBrakeHoldStoppedSec = 0;
+    this.prevTouchHandbrake = false;
+    this.touchHandbrakeStartedStopped = false;
     this.isBrakingState = false;
     this.throttleLoad = 0;
     this.rollPos = 0;
@@ -945,7 +955,51 @@ export class VehicleActor {
     const speedAbs = Math.abs(currentForward);
 
     // -----------------------------------------------------------------------
-    // 4. Multi-Speed Gearbox & Realistic RPM Simulation
+    // 4. Touch-Only Smart Input Assist (Zero impact on PC keyboard!)
+    // -----------------------------------------------------------------------
+    const isTouchInput = input.source === 'touch';
+
+    // Track touch handbrake rising edge so holding Drift/Brake from standstill enters Reverse crisply,
+    // while braking from speed pauses briefly at 0 km/h before reversing (easy open-world parking).
+    if (isTouchInput && input.handbrake && !input.brake) {
+      if (!this.prevTouchHandbrake) {
+        this.touchHandbrakeStartedStopped = currentForward <= 0.45;
+      }
+      this.prevTouchHandbrake = true;
+    } else {
+      this.prevTouchHandbrake = false;
+      this.touchHandbrakeStartedStopped = false;
+      this.touchBrakeHoldStoppedSec = 0;
+    }
+
+    // Touch-only: pressing Nitro alone automatically supplies full forward throttle (unless braking/reversing).
+    let effectiveThrottle =
+      isTouchInput && input.boost && !input.brake && input.throttle >= -0.05
+        ? Math.max(input.throttle, 1.0)
+        : input.throttle;
+
+    // Touch-only: holding combined Drift/Brake while stopped engages smooth Reverse.
+    let touchHandbrakeReversing = false;
+    if (
+      isTouchInput &&
+      input.handbrake &&
+      !input.brake &&
+      !input.boost &&
+      !this.driftActive &&
+      currentForward <= 0.22
+    ) {
+      this.touchBrakeHoldStoppedSec += fixedDt;
+      const reverseEngageDelay = this.touchHandbrakeStartedStopped ? 0.06 : 0.34;
+      if (this.touchBrakeHoldStoppedSec >= reverseEngageDelay || currentForward < -0.15) {
+        touchHandbrakeReversing = true;
+        effectiveThrottle = -1.0;
+      }
+    } else if (!isTouchInput || !input.handbrake || currentForward > 0.35) {
+      this.touchBrakeHoldStoppedSec = 0;
+    }
+
+    // -----------------------------------------------------------------------
+    // 5. Multi-Speed Gearbox & Realistic RPM Simulation
     // -----------------------------------------------------------------------
     if (this.shiftTimer > 0) {
       this.shiftTimer = Math.max(0, this.shiftTimer - fixedDt);
@@ -961,14 +1015,14 @@ export class VehicleActor {
       // Single-speed EV (Nanning E-Scooter)
       this.gearIndex = 0;
       this.gearLabel =
-        speedAbs < 0.25 && Math.abs(input.throttle) < 0.05
+        speedAbs < 0.25 && Math.abs(effectiveThrottle) < 0.05
           ? 'P'
           : currentForward < -0.25
             ? 'R'
             : 'E';
       const evRpmTarget = clamp(
         (speedAbs / Math.max(1, h.boostSpeed)) * h.redlineRpm +
-          Math.max(0, input.throttle) * 950,
+          Math.max(0, effectiveThrottle) * 950,
         0,
         h.redlineRpm
       );
@@ -999,7 +1053,7 @@ export class VehicleActor {
           this.shiftTimer <= 0 &&
           this.gearIndex < h.gearCount &&
           currentForward >= curTop * 0.94 &&
-          input.throttle > 0.12
+          effectiveThrottle > 0.12
         ) {
           this.gearIndex += 1;
           this.shiftTimer = h.shiftDurationSec;
@@ -1024,7 +1078,7 @@ export class VehicleActor {
         const gearSpan = Math.max(2.5, nextGearTop - gearFloor);
         const inGearFrac = clamp((currentForward - gearFloor) / gearSpan, 0, 1.04);
         const clutchLaunchSlip =
-          Math.max(0, 1 - speedAbs / 3.2) * Math.max(0, input.throttle) * 0.18;
+          Math.max(0, 1 - speedAbs / 3.2) * Math.max(0, effectiveThrottle) * 0.18;
 
         const targetRpm =
           this.shiftTimer > 0
@@ -1057,7 +1111,7 @@ export class VehicleActor {
         }
 
         this.gearLabel =
-          speedAbs < 0.25 && Math.abs(input.throttle) < 0.05
+          speedAbs < 0.25 && Math.abs(effectiveThrottle) < 0.05
             ? 'P'
             : (String(this.gearIndex) as VehicleGearLabel);
       }
@@ -1066,16 +1120,37 @@ export class VehicleActor {
     this.rpmNormalized = clamp(this.currentRpm / Math.max(1, h.redlineRpm), 0, 1);
 
     // -----------------------------------------------------------------------
-    // 5. Drift State Detection (RWD / AWD Controlled Slide vs Straight Brake)
+    // 6. Drift State Detection (RWD / AWD Controlled Slide vs Straight Brake)
     // -----------------------------------------------------------------------
     const footBraking =
-      input.brake || (input.throttle < -0.1 && currentForward > 0.65);
+      input.brake || (effectiveThrottle < -0.1 && currentForward > 0.65);
+
+    const steerThreshold = isTouchInput ? 0.12 : 0.15;
+    const canTouchPreDrift =
+      isTouchInput &&
+      h.driftCapable &&
+      input.handbrake &&
+      !input.brake &&
+      !touchHandbrakeReversing &&
+      currentForward >= h.driftMinSpeedMs;
+
+    if (canTouchPreDrift && Math.abs(this.smoothedSteer) <= steerThreshold && !this.driftActive) {
+      this.touchDriftGraceTimer = Math.min(0.4, this.touchDriftGraceTimer + fixedDt);
+    } else {
+      this.touchDriftGraceTimer = 0;
+    }
+
+    // 0.26s pre-input grace so tapping Drift slightly before steering glides into drift instead of locking brakes
+    const touchInDriftPreInputGrace =
+      canTouchPreDrift && this.touchDriftGraceTimer > 0 && this.touchDriftGraceTimer < 0.26;
+
     const wantsDriftEntry =
       h.driftCapable &&
       input.handbrake &&
       !input.brake &&
+      !touchHandbrakeReversing &&
       currentForward >= h.driftMinSpeedMs &&
-      (Math.abs(this.smoothedSteer) > 0.15 || this.driftActive);
+      (Math.abs(this.smoothedSteer) > steerThreshold || this.driftActive);
 
     const prevSlipDeg =
       speedAbs > 2.5
@@ -1096,11 +1171,23 @@ export class VehicleActor {
 
     // Emergency braking applies when foot brake is pressed OR straight-line handbrake without drifting
     const emergencyBrake =
-      input.brake || (input.handbrake && !this.driftActive);
+      input.brake ||
+      (input.handbrake &&
+        !this.driftActive &&
+        !touchInDriftPreInputGrace &&
+        !touchHandbrakeReversing);
     this.isBrakingState = emergencyBrake || footBraking;
 
+    // Touch-only: keep momentum alive during an active drift even if the right thumb lifted off the gas pedal.
+    const driveThrottle =
+      isTouchInput && this.driftActive && input.handbrake && !footBraking && effectiveThrottle < 0.76
+        ? 0.76
+        : touchInDriftPreInputGrace
+          ? 0
+          : effectiveThrottle;
+
     // -----------------------------------------------------------------------
-    // 6. Longitudinal Dynamics (Accel / Brake / Coasting / Surface Drag)
+    // 7. Longitudinal Dynamics (Accel / Brake / Coasting / Surface Drag)
     // -----------------------------------------------------------------------
     let nextSpeed = currentForward;
     this.throttleLoad = 0;
@@ -1112,11 +1199,11 @@ export class VehicleActor {
       } else {
         nextSpeed -= Math.sign(nextSpeed) * decel;
       }
-    } else if (input.throttle > 0.02) {
-      this.throttleLoad = input.throttle;
+    } else if (driveThrottle > 0.02) {
+      this.throttleLoad = driveThrottle;
       const boostMult = input.boost ? h.boostAccelMult : 1.0;
       const driveAcc =
-        input.throttle * h.driveAccel * torqueFactor * boostMult * surfaceMod.accelMult;
+        driveThrottle * h.driveAccel * torqueFactor * boostMult * surfaceMod.accelMult;
       const aeroDecel = h.aeroDrag * nextSpeed * Math.abs(nextSpeed);
       const driftScrub = this.driftActive ? 1.85 : 0;
       const slopeForce = -Math.sin(this.groundSlopeRad) * 9.8;
@@ -1131,9 +1218,9 @@ export class VehicleActor {
           nextSpeed + (driveAcc - aeroDecel - driftScrub + slopeForce) * fixedDt
         );
       }
-    } else if (input.throttle < -0.02) {
-      this.throttleLoad = Math.abs(input.throttle) * 0.7;
-      const revAcc = input.throttle * h.driveAccel * 0.72 * surfaceMod.accelMult;
+    } else if (driveThrottle < -0.02) {
+      this.throttleLoad = Math.abs(driveThrottle) * 0.7;
+      const revAcc = driveThrottle * h.driveAccel * 0.72 * surfaceMod.accelMult;
       nextSpeed = Math.max(-h.maxReverseSpeed, nextSpeed + revAcc * fixedDt);
     } else {
       // Natural inertia-weighted coasting (Bus glides long, E-scooter slows smoothly)
@@ -1143,8 +1230,8 @@ export class VehicleActor {
       if (Math.abs(nextSpeed) < 0.08) nextSpeed = 0;
     }
 
-    // Smoothly cap top speed in drift so slide stays controllable
-    if (this.driftActive && input.handbrake && input.throttle <= 0.05) {
+    // Smoothly cap top speed in drift so slide stays controllable (PC coast-drift behavior preserved)
+    if (!isTouchInput && this.driftActive && input.handbrake && input.throttle <= 0.05) {
       nextSpeed = Math.max(0, nextSpeed - h.brakeDecel * 0.28 * fixedDt);
     }
 

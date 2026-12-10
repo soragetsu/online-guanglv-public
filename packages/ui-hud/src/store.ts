@@ -18,7 +18,7 @@ export type { PhotoFilterId } from '@guanglv/shared-protocol';
 export type PhotoPoseId = 'stand' | 'wave' | 'cheer';
 export type TimeOfDayId = 'day' | 'golden' | 'sunset';
 export type NetworkStatus = 'connecting' | 'online' | 'offline-fallback';
-export type MobileDrivingControlMode = 'pedals' | 'joystick';
+export type MobileDrivingControlMode = 'arcade' | 'pedals' | 'joystick';
 
 export interface MobileUiState {
   isTouchDevice: boolean;
@@ -29,6 +29,7 @@ export interface MobileUiState {
   fullscreenSupported: boolean;
   isIosSafariPromptable: boolean;
   drivingMode: MobileDrivingControlMode;
+  autoCruiseActive: boolean;
   cameraSensitivity: number;
   hapticsEnabled: boolean;
   menuDrawerOpen: boolean;
@@ -167,6 +168,7 @@ export interface HudStoreState {
     >
   ) => void;
   setMobileDrivingMode: (mode: MobileDrivingControlMode) => void;
+  setMobileAutoCruiseActive: (active: boolean) => void;
   setMobileCameraSensitivity: (scale: number) => void;
   setMobileHapticsEnabled: (enabled: boolean) => void;
   setMobileMenuDrawerOpen: (open: boolean) => void;
@@ -333,6 +335,11 @@ const detectInitialTouch = (): boolean => {
   );
 };
 
+const resolveDrivingMode = (saved?: string): MobileDrivingControlMode => {
+  if (saved === 'pedals' || saved === 'joystick' || saved === 'arcade') return saved;
+  return 'arcade';
+};
+
 const createInitialMobileUi = (): MobileUiState => {
   const prefs = loadMobilePrefs();
   if (typeof window === 'undefined') {
@@ -344,7 +351,8 @@ const createInitialMobileUi = (): MobileUiState => {
       isStandalonePwa: false,
       fullscreenSupported: false,
       isIosSafariPromptable: false,
-      drivingMode: prefs.drivingMode === 'joystick' ? 'joystick' : 'pedals',
+      drivingMode: resolveDrivingMode(prefs.drivingMode),
+      autoCruiseActive: false,
       cameraSensitivity:
         typeof prefs.cameraSensitivity === 'number'
           ? Math.max(0.5, Math.min(2.0, prefs.cameraSensitivity))
@@ -368,7 +376,8 @@ const createInitialMobileUi = (): MobileUiState => {
     isStandalonePwa: false,
     fullscreenSupported: false,
     isIosSafariPromptable: false,
-    drivingMode: prefs.drivingMode === 'joystick' ? 'joystick' : 'pedals',
+    drivingMode: resolveDrivingMode(prefs.drivingMode),
+    autoCruiseActive: false,
     cameraSensitivity:
       typeof prefs.cameraSensitivity === 'number'
         ? Math.max(0.5, Math.min(2.0, prefs.cameraSensitivity))
@@ -461,8 +470,14 @@ export const useHudStore = create<HudStoreState>((set) => ({
     }),
   setMobileDrivingMode: (drivingMode) => {
     saveMobilePrefs({ drivingMode });
-    set((s) => ({ mobileUi: { ...s.mobileUi, drivingMode } }));
+    set((s) => ({ mobileUi: { ...s.mobileUi, drivingMode, autoCruiseActive: false } }));
   },
+  setMobileAutoCruiseActive: (autoCruiseActive) =>
+    set((s) =>
+      s.mobileUi.autoCruiseActive === autoCruiseActive
+        ? s
+        : { mobileUi: { ...s.mobileUi, autoCruiseActive } }
+    ),
   setMobileCameraSensitivity: (scale) => {
     const cameraSensitivity = Math.max(0.5, Math.min(2.0, Number(scale.toFixed(2))));
     saveMobilePrefs({ cameraSensitivity });
