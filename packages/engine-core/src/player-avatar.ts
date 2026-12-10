@@ -636,7 +636,9 @@ export class PlayerAvatarActor {
       }
     }
 
-    if (this.movementFrozen && this.photoPose !== 'none') {
+    if (this.mountedOpenVehicle) {
+      this.playAnimation('drive');
+    } else if (this.movementFrozen && this.photoPose !== 'none') {
       this.photoPoseTime += clampedDt;
       if (this.photoPose === 'wave') {
         this.playAnimation('wave');

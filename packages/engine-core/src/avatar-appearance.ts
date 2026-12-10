@@ -132,32 +132,34 @@ export const HEAD_ACCESSORY_BUILDERS: Partial<Record<HeadAccessoryId, AccessoryB
     const primaryMat = unifier.getToonMaterial(primaryHex);
     const accentMat = unifier.getToonMaterial(accentHex);
 
+    // Measured Quaternius hair crown spans X ∈ [-0.118, +0.118], Ymax = +0.322m, Zcenter = -0.048m
+    // Size crown generously (r=0.146, dome top +0.352m) so hair never clips during idle breathing!
     const crown = new THREE.Mesh(
-      new THREE.SphereGeometry(0.128, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
+      new THREE.SphereGeometry(0.146, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
       primaryMat
     );
-    crown.position.set(0, 0.168, -0.02);
-    crown.scale.set(1.04, 0.88, 1.12);
+    crown.position.set(0, 0.214, -0.048);
+    crown.scale.set(1.04, 0.94, 1.14);
     crown.castShadow = true;
 
-    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.129, 0.132, 0.024, 16), primaryMat);
-    rim.position.set(0, 0.175, -0.02);
-    rim.scale.set(1.04, 1, 1.1);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.147, 0.15, 0.028, 18), primaryMat);
+    rim.position.set(0, 0.222, -0.048);
+    rim.scale.set(1.04, 1, 1.13);
 
     const visor = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.13, 0.14, 0.012, 12, 1, false, -0.85, 1.7),
+      new THREE.CylinderGeometry(0.145, 0.155, 0.014, 14, 1, false, -0.85, 1.7),
       primaryMat
     );
-    visor.position.set(0, 0.168, 0.072);
+    visor.position.set(0, 0.216, 0.068);
     visor.rotation.x = 0.12;
-    visor.scale.set(0.95, 1, 1.35);
+    visor.scale.set(0.95, 1, 1.32);
     visor.castShadow = true;
 
-    const badge = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.036, 0.016), accentMat);
-    badge.position.set(0, 0.212, 0.116);
+    const badge = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.038, 0.018), accentMat);
+    badge.position.set(0, 0.264, 0.112);
 
-    const button = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), accentMat);
-    button.position.set(0, 0.282, -0.02);
+    const button = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 6), accentMat);
+    button.position.set(0, 0.352, -0.048);
 
     g.add(crown, rim, visor, badge, button);
     return g;
@@ -169,20 +171,20 @@ export const HEAD_ACCESSORY_BUILDERS: Partial<Record<HeadAccessoryId, AccessoryB
     const strawMat = unifier.getToonMaterial(0xd8bc7e);
     const darkBambooMat = unifier.getToonMaterial(0x9a7538);
 
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.31, 0.145, 20), strawMat);
-    cone.position.set(0, 0.258, -0.02);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.33, 0.155, 22), strawMat);
+    cone.position.set(0, 0.282, -0.048);
     cone.castShadow = true;
 
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.308, 0.011, 6, 22), darkBambooMat);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.328, 0.012, 6, 24), darkBambooMat);
     rim.rotation.x = Math.PI / 2;
-    rim.position.set(0, 0.19, -0.02);
+    rim.position.set(0, 0.208, -0.048);
 
-    const band = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.016, 6, 16), primaryMat);
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.152, 0.018, 6, 18), primaryMat);
     band.rotation.x = Math.PI / 2;
-    band.position.set(0, 0.196, -0.02);
+    band.position.set(0, 0.216, -0.048);
 
-    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), accentMat);
-    finial.position.set(0, 0.332, -0.02);
+    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 8), accentMat);
+    finial.position.set(0, 0.36, -0.048);
 
     g.add(cone, rim, band, finial);
     return g;
@@ -193,14 +195,14 @@ export const HEAD_ACCESSORY_BUILDERS: Partial<Record<HeadAccessoryId, AccessoryB
     const darkMat = unifier.getToonMaterial(0x111827);
     for (const sx of [-0.048, 0.048]) {
       const lens = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.04, 0.015), darkMat);
-      lens.position.set(sx, 0.132, 0.095);
+      lens.position.set(sx, 0.14, 0.104);
       g.add(lens);
-      const temple = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.012, 0.14), accentMat);
-      temple.position.set(sx * 1.65, 0.138, 0.028);
+      const temple = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.012, 0.15), accentMat);
+      temple.position.set(sx * 1.75, 0.145, 0.032);
       g.add(temple);
     }
     const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.012, 0.014), accentMat);
-    bridge.position.set(0, 0.138, 0.095);
+    bridge.position.set(0, 0.146, 0.104);
     g.add(bridge);
     return g;
   },
@@ -210,19 +212,19 @@ export const HEAD_ACCESSORY_BUILDERS: Partial<Record<HeadAccessoryId, AccessoryB
     const ribbonMat = unifier.getToonMaterial(0x0d9488);
     const goldMat = unifier.getToonMaterial(0xfbbf24);
 
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.265, 0.018, 20), strawMat);
-    brim.position.set(0, 0.192, -0.02);
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.255, 0.285, 0.02, 22), strawMat);
+    brim.position.set(0, 0.236, -0.048);
     brim.castShadow = true;
 
-    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.135, 0.105, 16), strawMat);
-    crown.position.set(0, 0.245, -0.02);
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.132, 0.152, 0.118, 18), strawMat);
+    crown.position.set(0, 0.296, -0.048);
     crown.castShadow = true;
 
-    const ribbon = new THREE.Mesh(new THREE.CylinderGeometry(0.136, 0.138, 0.026, 16), ribbonMat);
-    ribbon.position.set(0, 0.208, -0.02);
+    const ribbon = new THREE.Mesh(new THREE.CylinderGeometry(0.154, 0.156, 0.028, 18), ribbonMat);
+    ribbon.position.set(0, 0.254, -0.048);
 
     const lurePin = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), goldMat);
-    lurePin.position.set(0.135, 0.214, 0.02);
+    lurePin.position.set(0.152, 0.26, -0.008);
 
     g.add(brim, crown, ribbon, lurePin);
     return g;
@@ -433,6 +435,7 @@ function getOrBuildAdDecalTexture(adDecalId: AdDecalId): THREE.CanvasTexture | n
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.flipY = false; // Match glTF 2.0 top-left UV convention on baked mat_ad_logo_slot primitives
   tex.anisotropy = 4;
   tex.needsUpdate = true;
   tex.userData.__guanglvSharedTex = true;
@@ -473,7 +476,13 @@ function tintMaterialByRole(
   primaryColor: THREE.Color,
   accentColor: THREE.Color
 ): THREE.Material {
-  if (role === 'skin' || role === 'eye' || role === 'hair' || role === 'neutral') {
+  if (
+    role === 'skin' ||
+    role === 'eye' ||
+    role === 'hair' ||
+    role === 'neutral' ||
+    role === 'ad-logo-slot'
+  ) {
     return srcMat;
   }
   if (!(srcMat instanceof THREE.MeshStandardMaterial || srcMat instanceof THREE.MeshToonMaterial)) {
@@ -794,26 +803,63 @@ function applyBrandAdDecal(
   const adDecalId = avatar.adDecalId ?? 'none';
   const tex = getOrBuildAdDecalTexture(adDecalId);
 
-  // 1. Check for dedicated Blender-authored `mat_ad_logo_slot` material first
-  let injectedNativeSlot = false;
+  // 1. Bind directly onto baked skin-weighted `mat_ad_logo_slot_front` / `mat_ad_logo_slot_back` primitives!
+  //    Because these sub-meshes inherit exact cloth bone weights, they deform in 100% lockstep with
+  //    breathing, walking, sitting, and jumping — ZERO breathing clipping!
+  let foundNativeSlot = false;
   characterRoot.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh) || !obj.material) return;
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-    for (const m of mats) {
-      if (
-        m instanceof THREE.MeshStandardMaterial &&
-        m.name.toLowerCase().includes('mat_ad_logo_slot')
-      ) {
-        m.map = tex;
-        m.needsUpdate = true;
-        injectedNativeSlot = true;
+    let isAdSlotMesh = false;
+    let isBackSlot = false;
+
+    const updatedMats = mats.map((m) => {
+      const mName = (m.name || '').toLowerCase();
+      const role = m.userData?.guanglvRole as string | undefined;
+      if (!mName.includes('mat_ad_logo_slot') && role !== 'ad-logo-slot') {
+        return m;
       }
+      isAdSlotMesh = true;
+      foundNativeSlot = true;
+      if (mName.includes('back') || m.userData?.guanglvAdSide === 'back') {
+        isBackSlot = true;
+      }
+      if (!(m instanceof THREE.MeshStandardMaterial)) return m;
+      let mat = m;
+      if (!mat.userData.__guanglvAdMatCloned) {
+        mat = cloneMaterialSafely(m);
+        mat.userData = { ...m.userData, __guanglvAdMatCloned: true, guanglvRole: 'ad-logo-slot' };
+      }
+      mat.color.setHex(0xffffff);
+      mat.map = tex;
+      mat.transparent = true;
+      mat.alphaTest = 0.08;
+      mat.depthWrite = false;
+      mat.roughness = 0.74;
+      mat.metalness = 0.0;
+      mat.polygonOffset = true;
+      mat.polygonOffsetFactor = -2;
+      mat.polygonOffsetUnits = -2;
+      mat.needsUpdate = true;
+      return mat;
+    });
+
+    if (isAdSlotMesh) {
+      obj.material = Array.isArray(obj.material) ? updatedMats : updatedMats[0];
+      obj.castShadow = false;
+      obj.receiveShadow = true;
+      obj.visible = Boolean(tex) && (!isBackSlot || avatar.backAccessory === 'none');
     }
   });
 
-  if (!tex || injectedNativeSlot) return;
+  if (foundNativeSlot) {
+    unifier.registerDynamicSubtree(characterRoot);
+    return;
+  }
 
-  // 2. Attach curved cloth-fitted chest & back logo patches onto Chest metric bone mount
+  if (!tex) return;
+
+  // 2. Fallback only for legacy rigs lacking baked `mat_ad_logo_slot` primitives
   const chestBone = findAvatarBone(characterRoot, 'chest');
   if (!chestBone) return;
 
@@ -831,30 +877,15 @@ function applyBrandAdDecal(
   });
 
   const isFemale = avatar.gender === 'female';
-  // Slight forward chest offset tuned to Quaternius male/female torso profiles
-  const frontZ =
-    avatar.topId === 'sport'
-      ? isFemale
-        ? 0.15
-        : 0.15
-      : avatar.topId === 'explorer'
-        ? isFemale
-          ? 0.152
-          : 0.152
-        : isFemale
-          ? 0.148
-          : 0.144;
-
   const frontPatch = new THREE.Mesh(patchGeo, patchMat);
   frontPatch.name = 'ad-decal-front';
   frontPatch.scale.set(isFemale ? 0.142 : 0.155, isFemale ? 0.142 : 0.155, 1);
-  frontPatch.position.set(0, isFemale ? -0.028 : -0.025, frontZ);
+  frontPatch.position.set(0, isFemale ? -0.028 : -0.025, isFemale ? 0.148 : 0.144);
   frontPatch.rotation.x = isFemale ? 0.04 : -0.05;
   frontPatch.castShadow = false;
   frontPatch.receiveShadow = true;
   mount.add(frontPatch);
 
-  // Back brand badge (hidden automatically when a back accessory covers the back)
   if (avatar.backAccessory === 'none') {
     const backPatch = new THREE.Mesh(patchGeo, patchMat);
     backPatch.name = 'ad-decal-back';
@@ -940,6 +971,9 @@ async function mountAccessoriesAsync(
     }
     if (headProp) {
       const mount = createMetricBoneMount(characterRoot, headBone, ACCESSORY_GROUP_NAME);
+      if (avatar.hairId === 'trendy' && avatar.headAccessory !== 'glasses-cool') {
+        headProp.position.y += 0.035;
+      }
       mount.add(headProp);
       headBone.add(mount);
       unifier.registerDynamicSubtree(mount);

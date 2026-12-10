@@ -99,10 +99,11 @@ export class EngineSeatSystem {
   }
 
   private computeSeatedPose(seat: EngineSeatSpot): [number, number, number] {
-    const nudge = seat.hasBackrest !== false ? 0.13 : 0;
+    const nudge = seat.hasBackrest !== false ? 0.14 : 0.02;
     const fwdX = -Math.sin(seat.facingYaw);
     const fwdZ = -Math.cos(seat.facingYaw);
-    const seatedRootY = Math.max(0.08, seat.seatTopY - 0.28);
+    // Quaternius seated thighs rest at y ≈ +0.42m above root.y; align flush onto seatTopY
+    const seatedRootY = Math.max(0.02, seat.seatTopY - 0.42);
     return [seat.x + fwdX * nudge, seatedRootY, seat.z + fwdZ * nudge];
   }
 
