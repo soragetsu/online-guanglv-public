@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   COSMETIC_CATALOG,
   generateRandomNickname,
+  getCosmeticDisplayForGender,
   getOutfitColors,
   normalizeAvatarConfig,
   type AdDecalId,
@@ -162,6 +163,7 @@ export const AvatarWardrobeModal: React.FC<AvatarWardrobeModalProps> = ({
         const active = activeValue === item.value;
         const owned = unlockedSet.has(item.id) || item.priceCoins === 0;
         const busy = buyingId === item.id;
+        const display = getCosmeticDisplayForGender(item, draft.gender);
         return (
           <button
             key={item.id}
@@ -181,7 +183,7 @@ export const AvatarWardrobeModal: React.FC<AvatarWardrobeModalProps> = ({
                 {item.logoUrl && (
                   <img
                     src={item.logoUrl}
-                    alt={item.name}
+                    alt={display.name}
                     className="h-5 w-5 shrink-0 rounded bg-white object-contain p-0.5 shadow-xs"
                   />
                 )}
@@ -191,7 +193,7 @@ export const AvatarWardrobeModal: React.FC<AvatarWardrobeModalProps> = ({
                     style={{ backgroundColor: item.primaryColor }}
                   />
                 )}
-                <span className="truncate">{item.name}</span>
+                <span className="truncate">{display.name}</span>
               </span>
               {!owned && (
                 <span className="shrink-0 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-black text-amber-800">
@@ -200,7 +202,7 @@ export const AvatarWardrobeModal: React.FC<AvatarWardrobeModalProps> = ({
               )}
             </div>
             <span className="mt-1 line-clamp-1 text-[10px] font-medium text-[#5c7873]">
-              {item.description}
+              {display.description}
             </span>
           </button>
         );

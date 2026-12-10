@@ -224,7 +224,7 @@ export const CC0_ASSETS = {
         sport: '/assets/models/characters/parts/tops/female-top-punk.glb',
         explorer: '/assets/models/characters/parts/tops/female-top-adventurer.glb',
         resort: '/assets/models/characters/parts/tops/female-top-formal.glb',
-        formal: '/assets/models/characters/parts/tops/female-top-formal.glb',
+        formal: '/assets/models/characters/parts/tops/female-top-cloak.glb',
       },
       bottoms: {
         casual: '/assets/models/characters/parts/bottoms/female-bottom-casual.glb',

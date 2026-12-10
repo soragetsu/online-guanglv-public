@@ -168,6 +168,10 @@ export interface CosmeticItemDef {
     | UnlockableFilterId;
   name: string;
   description: string;
+  /** Optional female-specific display label when male/female modular meshes have distinct styles. */
+  femaleName?: string;
+  /** Optional female-specific description matching the actual 3D garment silhouette. */
+  femaleDescription?: string;
   priceCoins: number;
   freeByDefault?: boolean;
   primaryColor?: string;
@@ -419,7 +423,9 @@ export const COSMETIC_CATALOG: readonly CosmeticItemDef[] = [
     category: 'hair',
     value: 'casual',
     name: '清爽旅人短发',
-    description: '自然百搭的日常旅人造型',
+    description: '自然百搭的男款日常短发',
+    femaleName: '清爽披肩齐发',
+    femaleDescription: '自然垂顺的日常齐肩中发',
     priceCoins: 0,
     freeByDefault: true,
   },
@@ -427,8 +433,10 @@ export const COSMETIC_CATALOG: readonly CosmeticItemDef[] = [
     id: 'hair:urban',
     category: 'hair',
     value: 'urban',
-    name: '邕城都市风',
-    description: '利落干练的潮流都市发型',
+    name: '邕城潮流卷发',
+    description: '阳光蓬松的都市微卷发型',
+    femaleName: '优雅盘发造型',
+    femaleDescription: '温婉精致的文旅礼遇发髻',
     priceCoins: 0,
     freeByDefault: true,
   },
@@ -436,8 +444,10 @@ export const COSMETIC_CATALOG: readonly CosmeticItemDef[] = [
     id: 'hair:explorer',
     category: 'hair',
     value: 'explorer',
-    name: '八桂探险客',
-    description: '阳光飒爽的户外徒步发型',
+    name: '山野络腮探险发',
+    description: '硬朗飒爽的户外徒步造型',
+    femaleName: '干练马尾探险发',
+    femaleDescription: '利落清爽的户外马尾发型',
     priceCoins: 0,
     freeByDefault: true,
   },
@@ -445,26 +455,32 @@ export const COSMETIC_CATALOG: readonly CosmeticItemDef[] = [
     id: 'hair:resort',
     category: 'hair',
     value: 'resort',
-    name: '滨海度假风',
-    description: '防城港白沙湾海风质感造型',
+    name: '滨海度假束发',
+    description: '防城港白沙湾清爽海风发型',
+    femaleName: '优雅海滨盘发',
+    femaleDescription: '白沙湾度假风典雅挽发',
     priceCoins: 50,
   },
   {
     id: 'hair:trendy',
     category: 'hair',
     value: 'trendy',
-    name: '潮酷街区发',
+    name: '潮酷朋克短发',
     description: '三街两巷夜游潮人个性发型',
+    femaleName: '潮酷莫西干发型',
+    femaleDescription: '三街两巷街头撞色个性短发',
     priceCoins: 80,
   },
 
-  // v0.7 Modular Tops
+  // v0.7 Modular Tops (accurate 1:1 male & female 3D garment labels!)
   {
     id: 'top:casual',
     category: 'top',
     value: 'casual',
-    name: '广旅休闲T恤',
-    description: '清爽百搭，胸口自带品牌联名印花位',
+    name: '广旅休闲短袖T恤',
+    description: '清爽圆领短袖T恤，胸口可叠印联名徽章',
+    femaleName: '清爽休闲短袖T恤',
+    femaleDescription: '百搭修身短袖T恤，胸口可叠印联名徽章',
     priceCoins: 0,
     freeByDefault: true,
   },
@@ -472,8 +488,10 @@ export const COSMETIC_CATALOG: readonly CosmeticItemDef[] = [
     id: 'top:sport',
     category: 'top',
     value: 'sport',
-    name: '活力运动卫衣',
-    description: '轻盈连帽/潮酷街区上装',
+    name: '活力长袖连帽卫衣',
+    description: '街头休闲长袖卫衣，版型挺括保暖',
+    femaleName: '潮酷短款露腰短袖',
+    femaleDescription: '轻盈街头短款运动上衣，配黑色腕饰',
     priceCoins: 0,
     freeByDefault: true,
   },
@@ -481,24 +499,30 @@ export const COSMETIC_CATALOG: readonly CosmeticItemDef[] = [
     id: 'top:explorer',
     category: 'top',
     value: 'explorer',
-    name: '山野冲锋夹克',
-    description: '桂林山水与通灵峡谷徒步机能服',
+    name: '山野户外探险长袖',
+    description: '喀斯特山野徒步长袖探险服，配机能腰带',
+    femaleName: '山野长袖护肩探险衫',
+    femaleDescription: '户外长袖探险束腰衫，自带肩部披巾卷',
     priceCoins: 60,
   },
   {
     id: 'top:resort',
     category: 'top',
     value: 'resort',
-    name: '海滨度假礼衫',
-    description: '白沙湾阳光康养度假轻装',
+    name: '白沙湾度假短袖衫',
+    description: '防城港白沙湾海滨轻爽透气短袖',
+    femaleName: '优雅无袖文旅礼衫',
+    femaleDescription: '清爽无袖收腰礼服上装，适合广场打卡',
     priceCoins: 80,
   },
   {
     id: 'top:formal',
     category: 'top',
     value: 'formal',
-    name: '广旅礼遇西装',
-    description: '总部港试驾官与文旅大使正装',
+    name: '广旅礼遇西装领带',
+    description: '总部港试驾官与文旅大使正装西服',
+    femaleName: '典雅长袖文旅披肩装',
+    femaleDescription: '长袖交领复古民族风披肩礼装',
     priceCoins: 120,
   },
 
@@ -509,6 +533,8 @@ export const COSMETIC_CATALOG: readonly CosmeticItemDef[] = [
     value: 'casual',
     name: '经典休闲长裤',
     description: '舒适直筒剪裁，步履轻快',
+    femaleName: '活力直筒长裤',
+    femaleDescription: '简约百搭修身休闲长裤',
     priceCoins: 0,
     freeByDefault: true,
   },
@@ -516,8 +542,10 @@ export const COSMETIC_CATALOG: readonly CosmeticItemDef[] = [
     id: 'bottom:resort',
     category: 'bottom',
     value: 'resort',
-    name: '清凉度假裤装',
-    description: '海风漫步与骑楼街拍优选',
+    name: '海滨条纹沙滩短裤',
+    description: '白沙湾清凉休闲条纹短裤',
+    femaleName: '优雅文旅半身裙',
+    femaleDescription: '轻盈及膝礼服半身裙，适合骑楼街拍',
     priceCoins: 0,
     freeByDefault: true,
   },
@@ -526,15 +554,19 @@ export const COSMETIC_CATALOG: readonly CosmeticItemDef[] = [
     category: 'bottom',
     value: 'explorer',
     name: '户外工装长裤',
-    description: '多口袋耐磨山野探险裤',
+    description: '耐磨多袋山野探险工装裤',
+    femaleName: '户外探险修身长裤',
+    femaleDescription: '利落防刮山野徒步束口长裤',
     priceCoins: 50,
   },
   {
     id: 'bottom:formal',
     category: 'bottom',
     value: 'formal',
-    name: '修身礼遇长裤',
-    description: '挺括线条商务与时尚修身裤',
+    name: '修身礼遇西裤',
+    description: '挺括线条商务正装西裤',
+    femaleName: '潮酷修身长裤',
+    femaleDescription: '街头利落显瘦深色修身长裤',
     priceCoins: 70,
   },
 
@@ -545,6 +577,8 @@ export const COSMETIC_CATALOG: readonly CosmeticItemDef[] = [
     value: 'casual',
     name: '轻盈运动板鞋',
     description: '全城暴走与骑行舒适首选',
+    femaleName: '轻便休闲平底鞋',
+    femaleDescription: '轻盈百搭城市漫游平底鞋',
     priceCoins: 0,
     freeByDefault: true,
   },
@@ -552,8 +586,10 @@ export const COSMETIC_CATALOG: readonly CosmeticItemDef[] = [
     id: 'shoes:explorer',
     category: 'shoes',
     value: 'explorer',
-    name: '山野徒步登山靴',
+    name: '山野徒步登山短靴',
     description: '防滑抓地，征服喀斯特峰林',
+    femaleName: '户外高筒探险长靴',
+    femaleDescription: '飒爽高筒耐磨户外长靴',
     priceCoins: 0,
     freeByDefault: true,
   },
@@ -561,16 +597,20 @@ export const COSMETIC_CATALOG: readonly CosmeticItemDef[] = [
     id: 'shoes:resort',
     category: 'shoes',
     value: 'resort',
-    name: '海滨轻便凉履',
-    description: '清凉透气海滩度假鞋款',
+    name: '海滨轻便凉鞋',
+    description: '清凉透气沙滩度假鞋款',
+    femaleName: '优雅礼遇单鞋',
+    femaleDescription: '精致轻巧文旅礼服单鞋',
     priceCoins: 40,
   },
   {
     id: 'shoes:formal',
     category: 'shoes',
     value: 'formal',
-    name: '质感皮鞋短靴',
-    description: '精致正装与夜游街拍鞋履',
+    name: '商务质感皮鞋',
+    description: '正装西服配套经典皮鞋',
+    femaleName: '街头潮酷短靴',
+    femaleDescription: '三街两巷夜游潮酷马丁短靴',
     priceCoins: 60,
   },
 
@@ -692,6 +732,19 @@ export const FREE_COSMETIC_IDS: readonly string[] = COSMETIC_CATALOG.filter(
 
 export function getCosmeticById(id: string): CosmeticItemDef | undefined {
   return COSMETIC_CATALOG.find((c) => c.id === id);
+}
+
+export function getCosmeticDisplayForGender(
+  item: CosmeticItemDef,
+  gender: AvatarGender
+): { name: string; description: string } {
+  if (gender === 'female') {
+    return {
+      name: item.femaleName ?? item.name,
+      description: item.femaleDescription ?? item.description,
+    };
+  }
+  return { name: item.name, description: item.description };
 }
 
 export function getOutfitColors(outfitId: OutfitPresetId): {
