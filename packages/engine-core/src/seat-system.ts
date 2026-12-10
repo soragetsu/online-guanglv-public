@@ -119,7 +119,7 @@ export class EngineSeatSystem {
     const [sx, sy, sz] = this.computeSeatedPose(seat);
     this.currentPlayer.teleport([sx, sy, sz], seat.facingYaw);
     this.currentPlayer.setMovementFrozen(true);
-    this.currentPlayer.setSeatedOnVehicle(true);
+    this.currentPlayer.setSeatedOnBench(true);
     this.currentPlayer.root.position.set(sx, sy, sz);
     this.currentPlayer.root.rotation.set(0, seat.facingYaw, 0);
     return true;
@@ -136,7 +136,7 @@ export class EngineSeatSystem {
     this.activeSeat = null;
     this.lastToggleMs = performance.now();
 
-    this.currentPlayer.setSeatedOnVehicle(false);
+    this.currentPlayer.setSeatedOnBench(false);
     this.currentPlayer.setMovementFrozen(false);
 
     if (!skipTeleport) {
@@ -210,7 +210,7 @@ export class EngineSeatSystem {
     if (!isOnFoot) {
       if (this.activeSeat) {
         this.activeSeat = null;
-        player.setSeatedOnVehicle(false);
+        player.setSeatedOnBench(false);
       }
       this.nearestSeat = null;
       this.nearestDist = Infinity;
@@ -262,7 +262,7 @@ export class EngineSeatSystem {
 
   public clearForWorldChange(): void {
     if (this.activeSeat && this.currentPlayer) {
-      this.currentPlayer.setSeatedOnVehicle(false);
+      this.currentPlayer.setSeatedOnBench(false);
       this.currentPlayer.setMovementFrozen(false);
     }
     this.activeSeat = null;

@@ -96,7 +96,7 @@ const BUILTIN_VEHICLE_DEFS: readonly VehicleDefinition[] = [
       taillightY: 0.72,
       taillightSpreadX: 0,
       taillightSize: [0.22, 0.1],
-      riderOffset: [0, 0.36, 0.12],
+      riderOffset: [0, 0.4, 0.04],
       exitSideOffset: 1.45,
       remoteProxy: {
         style: 'scooter',

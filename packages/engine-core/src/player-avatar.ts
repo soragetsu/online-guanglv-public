@@ -78,7 +78,7 @@ export class PlayerAvatarActor {
   private airborneSec = 0;
   private groundElevationY = 0;
   private walkPhase = 0;
-  private mountedOpenVehicle = false;
+  private seatPosture: 'none' | 'bench' | 'vehicle' = 'none';
   private movementFrozen = false;
   private photoPose: 'none' | 'stand' | 'wave' | 'cheer' = 'none';
   private photoPoseTime = 0;
@@ -166,7 +166,8 @@ export class PlayerAvatarActor {
         idle: ['idle', 'characterarmature|idle_neutral', 'characterarmature|idle', 'static'],
         walk: ['walk', 'characterarmature|walk'],
         sprint: ['sprint', 'run', 'characterarmature|run', 'walk'],
-        jump: ['jump', 'roll', 'characterarmature|roll', 'fall'],
+        jump: ['jump', 'fall'],
+        sit: ['sit', 'drive', 'idle'],
         drive: ['drive', 'sit', 'idle', 'characterarmature|idle'],
         wave: ['wave', 'characterarmature|wave', 'interact-right', 'emote-yes', 'idle'],
         cheer: ['cheer', 'interact', 'characterarmature|interact', 'wave', 'emote-yes', 'idle'],
@@ -326,7 +327,7 @@ export class PlayerAvatarActor {
   public attachToPhysics(physics: PhysicsWorld, position: Vec3Tuple, yaw: number): void {
     this.detachFromPhysics();
     this.physics = physics;
-    this.mountedOpenVehicle = false;
+    this.seatPosture = 'none';
     this.movementFrozen = false;
     this.photoPose = 'none';
     this.root.visible = true;
@@ -412,7 +413,7 @@ export class PlayerAvatarActor {
   }
 
   public setSeatedOnVehicle(seated: boolean): void {
-    this.mountedOpenVehicle = seated;
+    this.seatPosture = seated ? 'vehicle' : 'none';
     this.contactShadow.visible = !seated;
     if (seated) {
       this.root.visible = true;
@@ -422,8 +423,19 @@ export class PlayerAvatarActor {
     }
   }
 
+  public setSeatedOnBench(seated: boolean): void {
+    this.seatPosture = seated ? 'bench' : 'none';
+    this.contactShadow.visible = !seated;
+    if (seated) {
+      this.root.visible = true;
+      this.playAnimation('sit');
+    } else {
+      this.playAnimation('idle');
+    }
+  }
+
   public updateSeated(dt: number): void {
-    if (this.mixer && this.mountedOpenVehicle) {
+    if (this.mixer && this.seatPosture !== 'none') {
       this.mixer.update(dt);
     }
   }
@@ -636,7 +648,9 @@ export class PlayerAvatarActor {
       }
     }
 
-    if (this.mountedOpenVehicle) {
+    if (this.seatPosture === 'bench') {
+      this.playAnimation('sit');
+    } else if (this.seatPosture === 'vehicle') {
       this.playAnimation('drive');
     } else if (this.movementFrozen && this.photoPose !== 'none') {
       this.photoPoseTime += clampedDt;

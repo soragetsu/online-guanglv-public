@@ -123,8 +123,238 @@ function removeTaggedGroups(root: THREE.Object3D, names: readonly string[]): voi
 }
 
 /**
- * Metric-calibrated procedural head accessories (1 unit = 1 meter on Quaternius Head bone).
- * Head bone is at base of skull (y ≈ 1.55m), face looks +Z, cranium top is y ≈ +0.27m, z ≈ -0.04m.
+ * Unified Head Accessory Socket Standard:
+ * - Every head accessory (procedural OR any future .glb model) uses canonical local origin (0,0,0)
+ *   and declares a semantic `mode` ('hat-crown' | 'hat-top' | 'face-eyes').
+ * - `measureHeadFitMetrics()` auto-measures the currently mounted head/hair SkinnedMeshes in
+ *   bind-pose metric space, and `fitHeadAccessoryToSocket()` auto-scales & auto-seats the prop
+ *   with ZERO per-hairstyle magic coordinate tweaking!
+ */
+export type HeadAccessorySocketMode = 'hat-crown' | 'hat-top' | 'face-eyes';
+
+export interface HeadAccessorySocketSpec {
+  mode: HeadAccessorySocketMode;
+  glbUrl?: string;
+  /** Target width ratio relative to measured head/hair width. */
+  widthRatio?: number;
+  /** Optional subtle vertical seating adjustment (meters, negative seats lower). */
+  seatOffsetY?: number;
+  /** Optional subtle forward/back adjustment (meters, positive shifts toward face +Z). */
+  seatOffsetZ?: number;
+  /** Optional yaw rotation in radians for imported GLB orientation alignment. */
+  yawOffset?: number;
+  /** Keep local Z=0 as crown center (prevents forward visors from pulling the hat backward). */
+  preserveCrownCenterZ?: boolean;
+}
+
+export interface HeadFitMetrics {
+  centerX: number;
+  centerZ: number;
+  hairCenterZ: number;
+  headWidth: number;
+  hairWidth: number;
+  hairDepth: number;
+  eyeY: number;
+  browY: number;
+  hairTopY: number;
+  faceFrontZ: number;
+}
+
+export const HEAD_ACCESSORY_SOCKETS: Partial<Record<HeadAccessoryId, HeadAccessorySocketSpec>> = {
+  'hat-cap': {
+    mode: 'hat-crown',
+    widthRatio: 1.2,
+    seatOffsetY: -0.015,
+    seatOffsetZ: 0.01,
+    preserveCrownCenterZ: true,
+  },
+  'hat-bamboo': {
+    mode: 'hat-top',
+    widthRatio: 2.85,
+    seatOffsetY: 0.012,
+  },
+  'hat-angler': {
+    mode: 'hat-crown',
+    widthRatio: 2.15,
+    seatOffsetY: -0.008,
+  },
+  'glasses-cool': {
+    mode: 'face-eyes',
+    glbUrl: CC0_ASSETS.characterAccessories.glassesCool,
+    widthRatio: 1.02,
+    seatOffsetZ: 0.01,
+  },
+};
+
+const DEFAULT_HEAD_METRICS: HeadFitMetrics = {
+  centerX: 0,
+  centerZ: -0.045,
+  hairCenterZ: -0.045,
+  headWidth: 0.215,
+  hairWidth: 0.228,
+  hairDepth: 0.245,
+  eyeY: 0.14,
+  browY: 0.195,
+  hairTopY: 0.305,
+  faceFrontZ: 0.088,
+};
+
+/**
+ * Measures the currently mounted head + hair SkinnedMesh bounding boxes in Head-bone bind-pose
+ * metric coordinates (1 unit = 1 meter, completely invariant to active animation frame!).
+ */
+export function measureHeadFitMetrics(
+  characterRoot: THREE.Object3D,
+  headBone: THREE.Object3D
+): HeadFitMetrics {
+  characterRoot.updateMatrixWorld(true);
+  const rootScale = new THREE.Vector3();
+  const boneScale = new THREE.Vector3();
+  characterRoot.getWorldScale(rootScale);
+  headBone.getWorldScale(boneScale);
+  const relScale =
+    Math.max(0.001, (boneScale.x + boneScale.y + boneScale.z) / 3) /
+    Math.max(0.001, (rootScale.x + rootScale.y + rootScale.z) / 3);
+
+  const skinBox = new THREE.Box3();
+  const hairBox = new THREE.Box3();
+  const allBox = new THREE.Box3();
+  const tmpV = new THREE.Vector3();
+  const matMeshToHead = new THREE.Matrix4();
+
+  characterRoot.traverse((obj) => {
+    if (!(obj instanceof THREE.SkinnedMesh) || !obj.skeleton) return;
+    if (obj.userData.__guanglvSlot !== 'head') return;
+    const boneIdx = obj.skeleton.bones.indexOf(headBone as THREE.Bone);
+    if (boneIdx < 0 || !obj.skeleton.boneInverses[boneIdx]) return;
+
+    // Bind-pose transform: vertex(mesh local) -> bindMatrix -> boneInverse(head local) -> * relScale (meters!)
+    matMeshToHead.multiplyMatrices(obj.skeleton.boneInverses[boneIdx], obj.bindMatrix);
+    const pos = obj.geometry.attributes.position;
+    if (!pos) return;
+
+    const firstMat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+    const role = firstMat ? inferMaterialRole(firstMat, obj.name) : 'neutral';
+
+    for (let i = 0; i < pos.count; i++) {
+      tmpV.fromBufferAttribute(pos, i).applyMatrix4(matMeshToHead).multiplyScalar(relScale);
+      allBox.expandByPoint(tmpV);
+      if (role === 'skin') {
+        skinBox.expandByPoint(tmpV);
+      } else if (role === 'hair' || role === 'accent') {
+        hairBox.expandByPoint(tmpV);
+      }
+    }
+  });
+
+  if (allBox.isEmpty()) {
+    return { ...DEFAULT_HEAD_METRICS };
+  }
+  const refSkin = skinBox.isEmpty() ? allBox : skinBox;
+  const refHair = hairBox.isEmpty() ? allBox : hairBox;
+
+  const skinH = Math.max(0.16, refSkin.max.y - refSkin.min.y);
+  const headWidth = Math.max(0.16, refSkin.max.x - refSkin.min.x);
+  const hairWidth = Math.max(headWidth, refHair.max.x - refHair.min.x);
+  const hairDepth = Math.max(0.18, allBox.max.z - allBox.min.z);
+
+  return {
+    centerX: (refSkin.min.x + refSkin.max.x) * 0.5,
+    centerZ: (refSkin.min.z + refSkin.max.z) * 0.5,
+    hairCenterZ: (allBox.min.z + allBox.max.z) * 0.5,
+    headWidth,
+    hairWidth,
+    hairDepth,
+    eyeY: refSkin.min.y + skinH * 0.54,
+    // Forehead / temple headband line (~74% of skull height, right above eyebrows)
+    browY: refSkin.min.y + skinH * 0.74,
+    hairTopY: allBox.max.y,
+    faceFrontZ: refSkin.max.z,
+  };
+}
+
+/**
+ * Auto-normalizes, scales, and seats ANY head accessory (procedural or imported .glb)
+ * onto the measured head/hair metrics with ZERO manual coordinate guesswork.
+ */
+export function fitHeadAccessoryToSocket(
+  prop: THREE.Object3D,
+  spec: HeadAccessorySocketSpec,
+  metrics: HeadFitMetrics
+): THREE.Group {
+  const container = new THREE.Group();
+  const pivot = new THREE.Group();
+  pivot.add(prop);
+  if (spec.yawOffset) {
+    pivot.rotation.y = spec.yawOffset;
+  }
+  container.add(pivot);
+  container.updateMatrixWorld(true);
+
+  const box = new THREE.Box3().setFromObject(container);
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  box.getSize(size);
+  box.getCenter(center);
+
+  if (size.x < 1e-4 && size.y < 1e-4 && size.z < 1e-4) {
+    return container;
+  }
+
+  // Normalize pivot: center X, bottom Y = 0 (for hats) or center Y (for glasses), center Z = 0 (unless preserveCrownCenterZ)
+  pivot.position.x -= center.x;
+  if (!spec.preserveCrownCenterZ) {
+    pivot.position.z -= center.z;
+  }
+  if (spec.mode === 'face-eyes') {
+    pivot.position.y -= center.y;
+  } else {
+    pivot.position.y -= box.min.y;
+  }
+  container.updateMatrixWorld(true);
+
+  if (spec.mode === 'hat-crown') {
+    // Scale cleanly to measured hair width; clamp vertical scale so tall mohawks never turn caps into giant helmets
+    const targetWidth = Math.max(metrics.headWidth, metrics.hairWidth) * (spec.widthRatio ?? 1.18);
+    const scaleByW = targetWidth / Math.max(0.05, size.x);
+    const requiredCrownH = Math.max(0.08, metrics.hairTopY - metrics.browY + 0.014);
+    const scaleByH = requiredCrownH / Math.max(0.05, size.y);
+    const cappedHScale = Math.min(Math.max(scaleByW, scaleByH), scaleByW * 1.18);
+    container.scale.set(scaleByW, cappedHScale, scaleByW);
+    container.position.set(
+      metrics.centerX,
+      metrics.browY + (spec.seatOffsetY ?? 0),
+      metrics.hairCenterZ + (spec.seatOffsetZ ?? 0)
+    );
+  } else if (spec.mode === 'hat-top') {
+    // Wide-brim conical / top-resting hats: seat cleanly onto upper hair crown without floating
+    const targetWidth = metrics.headWidth * (spec.widthRatio ?? 2.85);
+    const uniformScale = targetWidth / Math.max(0.05, size.x);
+    container.scale.setScalar(uniformScale);
+    container.position.set(
+      metrics.centerX,
+      Math.max(metrics.browY + 0.02, metrics.hairTopY - 0.068) + (spec.seatOffsetY ?? 0),
+      metrics.hairCenterZ + (spec.seatOffsetZ ?? 0)
+    );
+  } else {
+    // 'face-eyes': snap glasses squarely onto eye bridge in front of nose/face surface
+    const targetWidth = metrics.headWidth * (spec.widthRatio ?? 1.02);
+    const uniformScale = targetWidth / Math.max(0.05, size.x);
+    container.scale.setScalar(uniformScale);
+    const scaledDepth = size.z * uniformScale;
+    container.position.set(
+      metrics.centerX,
+      metrics.eyeY + (spec.seatOffsetY ?? 0),
+      metrics.faceFrontZ - scaledDepth * 0.36 + (spec.seatOffsetZ ?? 0.01)
+    );
+  }
+
+  return container;
+}
+
+/**
+ * Canonical procedural head accessories built at local origin (0, 0, 0) with min.y = 0.
+ * Zero character-specific offsets here — `fitHeadAccessoryToSocket()` handles exact sizing & seating!
  */
 export const HEAD_ACCESSORY_BUILDERS: Partial<Record<HeadAccessoryId, AccessoryBuilderFn>> = {
   'hat-cap': (primaryHex, accentHex, unifier) => {
@@ -132,34 +362,32 @@ export const HEAD_ACCESSORY_BUILDERS: Partial<Record<HeadAccessoryId, AccessoryB
     const primaryMat = unifier.getToonMaterial(primaryHex);
     const accentMat = unifier.getToonMaterial(accentHex);
 
-    // Measured Quaternius hair crown spans X ∈ [-0.118, +0.118], Ymax = +0.322m, Zcenter = -0.048m
-    // Size crown generously (r=0.146, dome top +0.352m) so hair never clips during idle breathing!
     const crown = new THREE.Mesh(
-      new THREE.SphereGeometry(0.146, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
+      new THREE.SphereGeometry(0.132, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
       primaryMat
     );
-    crown.position.set(0, 0.214, -0.048);
-    crown.scale.set(1.04, 0.94, 1.14);
+    crown.position.set(0, 0.008, 0);
+    crown.scale.set(1.0, 0.96, 1.08);
     crown.castShadow = true;
 
-    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.147, 0.15, 0.028, 18), primaryMat);
-    rim.position.set(0, 0.222, -0.048);
-    rim.scale.set(1.04, 1, 1.13);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.133, 0.135, 0.024, 18), primaryMat);
+    rim.position.set(0, 0.012, 0);
+    rim.scale.set(1.0, 1, 1.07);
 
     const visor = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.145, 0.155, 0.014, 14, 1, false, -0.85, 1.7),
+      new THREE.CylinderGeometry(0.125, 0.135, 0.012, 14, 1, false, -0.82, 1.64),
       primaryMat
     );
-    visor.position.set(0, 0.216, 0.068);
+    visor.position.set(0, 0.008, 0.105);
     visor.rotation.x = 0.12;
-    visor.scale.set(0.95, 1, 1.32);
+    visor.scale.set(0.92, 1, 1.18);
     visor.castShadow = true;
 
-    const badge = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.038, 0.018), accentMat);
-    badge.position.set(0, 0.264, 0.112);
+    const badge = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.034, 0.016), accentMat);
+    badge.position.set(0, 0.058, 0.142);
 
-    const button = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 6), accentMat);
-    button.position.set(0, 0.352, -0.048);
+    const button = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), accentMat);
+    button.position.set(0, 0.136, 0);
 
     g.add(crown, rim, visor, badge, button);
     return g;
@@ -171,20 +399,20 @@ export const HEAD_ACCESSORY_BUILDERS: Partial<Record<HeadAccessoryId, AccessoryB
     const strawMat = unifier.getToonMaterial(0xd8bc7e);
     const darkBambooMat = unifier.getToonMaterial(0x9a7538);
 
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.33, 0.155, 22), strawMat);
-    cone.position.set(0, 0.282, -0.048);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.15, 22), strawMat);
+    cone.position.set(0, 0.075, 0);
     cone.castShadow = true;
 
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.328, 0.012, 6, 24), darkBambooMat);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.318, 0.012, 6, 24), darkBambooMat);
     rim.rotation.x = Math.PI / 2;
-    rim.position.set(0, 0.208, -0.048);
+    rim.position.set(0, 0.004, 0);
 
-    const band = new THREE.Mesh(new THREE.TorusGeometry(0.152, 0.018, 6, 18), primaryMat);
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.018, 6, 18), primaryMat);
     band.rotation.x = Math.PI / 2;
-    band.position.set(0, 0.216, -0.048);
+    band.position.set(0, 0.016, 0);
 
-    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 8), accentMat);
-    finial.position.set(0, 0.36, -0.048);
+    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), accentMat);
+    finial.position.set(0, 0.154, 0);
 
     g.add(cone, rim, band, finial);
     return g;
@@ -194,15 +422,15 @@ export const HEAD_ACCESSORY_BUILDERS: Partial<Record<HeadAccessoryId, AccessoryB
     const accentMat = unifier.getToonMaterial(accentHex);
     const darkMat = unifier.getToonMaterial(0x111827);
     for (const sx of [-0.048, 0.048]) {
-      const lens = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.04, 0.015), darkMat);
-      lens.position.set(sx, 0.14, 0.104);
+      const lens = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.04, 0.014), darkMat);
+      lens.position.set(sx, 0, 0.068);
       g.add(lens);
-      const temple = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.012, 0.15), accentMat);
-      temple.position.set(sx * 1.75, 0.145, 0.032);
+      const temple = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.012, 0.14), accentMat);
+      temple.position.set(sx * 1.72, 0.005, 0);
       g.add(temple);
     }
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.012, 0.014), accentMat);
-    bridge.position.set(0, 0.146, 0.104);
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.012, 0.012), accentMat);
+    bridge.position.set(0, 0.006, 0.068);
     g.add(bridge);
     return g;
   },
@@ -212,19 +440,19 @@ export const HEAD_ACCESSORY_BUILDERS: Partial<Record<HeadAccessoryId, AccessoryB
     const ribbonMat = unifier.getToonMaterial(0x0d9488);
     const goldMat = unifier.getToonMaterial(0xfbbf24);
 
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.255, 0.285, 0.02, 22), strawMat);
-    brim.position.set(0, 0.236, -0.048);
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.27, 0.018, 22), strawMat);
+    brim.position.set(0, 0.01, 0);
     brim.castShadow = true;
 
-    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.132, 0.152, 0.118, 18), strawMat);
-    crown.position.set(0, 0.296, -0.048);
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.142, 0.115, 18), strawMat);
+    crown.position.set(0, 0.068, 0);
     crown.castShadow = true;
 
-    const ribbon = new THREE.Mesh(new THREE.CylinderGeometry(0.154, 0.156, 0.028, 18), ribbonMat);
-    ribbon.position.set(0, 0.254, -0.048);
+    const ribbon = new THREE.Mesh(new THREE.CylinderGeometry(0.144, 0.146, 0.026, 18), ribbonMat);
+    ribbon.position.set(0, 0.028, 0);
 
-    const lurePin = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), goldMat);
-    lurePin.position.set(0.152, 0.26, -0.008);
+    const lurePin = new THREE.Mesh(new THREE.SphereGeometry(0.017, 8, 6), goldMat);
+    lurePin.position.set(0.145, 0.034, 0.03);
 
     g.add(brim, crown, ribbon, lurePin);
     return g;
@@ -940,16 +1168,21 @@ async function mountAccessoriesAsync(
   const headBone = findAvatarBone(characterRoot, 'head');
   const chestBone = findAvatarBone(characterRoot, 'chest');
 
-  // Head Accessory
+  // Head Accessory (Unified Auto-Fitting Head Socket: automatically adapts to any hairstyle/gender/GLB!)
   if (headBone && avatar.headAccessory !== 'none') {
-    let headProp: THREE.Object3D | null = null;
-    if (avatar.headAccessory === 'glasses-cool' && assetKit) {
-      const inst = await assetKit.instantiate(CC0_ASSETS.characterAccessories.glassesCool, unifier, {
-        targetLengthMeters: 0.21,
+    const socketSpec: HeadAccessorySocketSpec = HEAD_ACCESSORY_SOCKETS[avatar.headAccessory] ?? {
+      mode: 'hat-crown',
+    };
+    const headMetrics = measureHeadFitMetrics(characterRoot, headBone);
+    let rawHeadProp: THREE.Object3D | null = null;
+
+    if (socketSpec.glbUrl && assetKit) {
+      const inst = await assetKit.instantiate(socketSpec.glbUrl, unifier, {
+        scale: 1,
         groundToZero: false,
-        centerXZ: true,
+        centerXZ: false,
         unifyToon: false,
-        castShadow: false,
+        castShadow: socketSpec.mode !== 'face-eyes',
         receiveShadow: true,
       });
       if (expectedGen !== undefined && characterRoot.userData.__appearanceGen !== expectedGen) {
@@ -957,24 +1190,21 @@ async function mountAccessoriesAsync(
         return;
       }
       if (inst) {
-        inst.root.position.set(0, 0.145, 0.045);
-        headProp = inst.root;
+        rawHeadProp = inst.root;
       }
     }
-    if (!headProp) {
-      headProp = buildHeadAccessorySync(
+    if (!rawHeadProp) {
+      rawHeadProp = buildHeadAccessorySync(
         avatar.headAccessory,
         avatar.primaryColor,
         avatar.accentColor,
         unifier
       );
     }
-    if (headProp) {
+    if (rawHeadProp) {
+      const fittedProp = fitHeadAccessoryToSocket(rawHeadProp, socketSpec, headMetrics);
       const mount = createMetricBoneMount(characterRoot, headBone, ACCESSORY_GROUP_NAME);
-      if (avatar.hairId === 'trendy' && avatar.headAccessory !== 'glasses-cool') {
-        headProp.position.y += 0.035;
-      }
-      mount.add(headProp);
+      mount.add(fittedProp);
       headBone.add(mount);
       unifier.registerDynamicSubtree(mount);
     }
@@ -1067,6 +1297,10 @@ export function applyAvatarAppearance(
 
   const headBone = findAvatarBone(characterRoot, 'head');
   if (headBone && avatar.headAccessory !== 'none') {
+    const socketSpec: HeadAccessorySocketSpec = HEAD_ACCESSORY_SOCKETS[avatar.headAccessory] ?? {
+      mode: 'hat-crown',
+    };
+    const headMetrics = measureHeadFitMetrics(characterRoot, headBone);
     const prop = buildHeadAccessorySync(
       avatar.headAccessory,
       avatar.primaryColor,
@@ -1074,8 +1308,9 @@ export function applyAvatarAppearance(
       unifier
     );
     if (prop) {
+      const fitted = fitHeadAccessoryToSocket(prop, socketSpec, headMetrics);
       const mount = createMetricBoneMount(characterRoot, headBone, ACCESSORY_GROUP_NAME);
-      mount.add(prop);
+      mount.add(fitted);
       headBone.add(mount);
     }
   }
