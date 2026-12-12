@@ -63,6 +63,7 @@ import { setWorldWetShoreLines } from './visual/shader-hooks';
 import { WeatherFxLayer } from './visual/weather-fx';
 import type {
   GuanglvWorldRegistryEntry,
+  WorldActivityOverride,
   WorldInteractableConfig,
   WorldRuntimeContext,
 } from './world-context';
@@ -75,6 +76,7 @@ export interface EngineCallbacks {
   onPortalApproach?: (portal: NearestPortalHint | null) => void;
   onPointerLockChange?: (locked: boolean) => void;
   onInteractableTriggered?: (interactable: WorldInteractableConfig) => void;
+  onWorldEvent?: (eventType: string, payload?: Record<string, unknown>) => void;
   onLocalPoseSample?: (pose: LocalPosePacket) => void;
   onQualityChanged?: (profile: QualityProfileSpec) => void;
   onEnvironmentChange?: (snapshot: WorldEnvironmentSnapshot) => void;
@@ -139,6 +141,8 @@ export class GuanglvEngine {
   private activeVehiclePaint: VehiclePaintId = 'default';
   private modalOpen = false;
   private fallbackBeaconGroup: THREE.Group | null = null;
+  private worldActivityOverride: WorldActivityOverride | null = null;
+  private latestInputState: ReturnType<InputManager['sample']> | null = null;
 
   private controlMode: ControlMode = 'on-foot';
   private activeVehicle: VehicleActor | null = null;
@@ -421,10 +425,19 @@ export class GuanglvEngine {
     return (
       this.modalOpen ||
       this.fishing.isActive() ||
+      Boolean(this.worldActivityOverride?.active) ||
       this.photoCamera.isActive() ||
       this.avatarPreviewMode ||
       this.transitions.isBusy()
     );
+  }
+
+  public sendWorldCommand(command: string, payload?: Record<string, unknown>): void {
+    this.currentWorld?.onWorldCommand?.(command, payload);
+  }
+
+  public isWorldActivityActive(): boolean {
+    return Boolean(this.worldActivityOverride?.active);
   }
 
   public toggleSeatAction(): boolean {
@@ -496,9 +509,11 @@ export class GuanglvEngine {
   public enterPhotoMode(): void {
     if (this.transitions.isBusy() || this.photoCamera.isActive()) return;
     const anchorPos =
-      this.controlMode === 'driving' && this.activeVehicle
-        ? this.activeVehicle.getPosition()
-        : this.player.getPosition();
+      this.worldActivityOverride?.active && this.worldActivityOverride.actorPosition
+        ? this.worldActivityOverride.actorPosition
+        : this.controlMode === 'driving' && this.activeVehicle
+          ? this.activeVehicle.getPosition()
+          : this.player.getPosition();
 
     this.player.setMovementFrozen(true);
     if (this.controlMode === 'on-foot') {
@@ -1305,6 +1320,7 @@ export class GuanglvEngine {
 
   private async disposeActiveWorld(): Promise<void> {
     this.fishing.stop();
+    this.worldActivityOverride = null;
     this.seatSystem.clearForWorldChange();
     this.hornListeners.clear();
     this.worldQualityListeners.clear();
@@ -1372,15 +1388,62 @@ export class GuanglvEngine {
       physics,
       styleUnifier: this.styleUnifier,
       assetKit: this.assetKit,
+      audio: this.audio,
       player: this.player,
       get vehicle() {
         return engine.vehicle;
       },
       getActiveActorPosition: (): Vec3Tuple => {
+        if (engine.worldActivityOverride?.active && engine.worldActivityOverride.actorPosition) {
+          return engine.worldActivityOverride.actorPosition;
+        }
         if (engine.controlMode === 'driving' && engine.activeVehicle) {
           return engine.activeVehicle.getPosition();
         }
         return engine.player.getPosition();
+      },
+      getInputState: () => engine.latestInputState ?? engine.input.sample(),
+      getCameraState: () => engine.input.getCameraState(),
+      alignCameraTo: (yaw: number) => {
+        engine.input.alignCameraTo(yaw);
+      },
+      setWorldActivity: (override) => {
+        const wasActive = Boolean(engine.worldActivityOverride?.active);
+        const nowActive = Boolean(override?.active);
+        if (nowActive && !wasActive) {
+          if (engine.seatSystem.isSeated()) {
+            engine.seatSystem.standUp(true);
+          }
+          if (engine.controlMode === 'driving' && engine.activeVehicle) {
+            engine.exitCurrentVehicle();
+          }
+          if (override?.detachPlayerPhysics) {
+            engine.player.detachFromPhysics();
+          }
+          engine.player.setMovementFrozen(Boolean(override?.suppressDefaultMovement));
+        } else if (!nowActive && wasActive) {
+          const prevDetached = Boolean(engine.worldActivityOverride?.detachPlayerPhysics);
+          engine.worldActivityOverride = null;
+          if (prevDetached && engine.worldScene && engine.worldPhysics) {
+            if (engine.player.root.parent !== engine.worldScene) {
+              engine.player.root.parent?.remove(engine.player.root);
+              engine.worldScene.add(engine.player.root);
+            }
+            engine.player.root.visible = true;
+            engine.player.setSeatedOnVehicle(false);
+            const fallbackPos = engine.currentWorld?.meta.spawnPoint.position ?? [0, 0.5, 0];
+            engine.player.attachToPhysics(engine.worldPhysics, fallbackPos, 0);
+          }
+          engine.player.setMovementFrozen(engine.modalOpen || engine.avatarPreviewMode);
+          engine.player.snapCameraNextFrame();
+        }
+        engine.worldActivityOverride = nowActive ? override : null;
+      },
+      teleportPlayerOnFoot: (pos: Vec3Tuple, yaw = 0) => {
+        engine.teleportOnFoot(pos, yaw);
+      },
+      emitWorldEvent: (eventType: string, payload?: Record<string, unknown>) => {
+        engine.callbacks.onWorldEvent?.(eventType, payload);
       },
       allWorlds: this.registry.map((r) => r.meta),
       registerPortal: (portal) => {
@@ -1549,14 +1612,27 @@ export class GuanglvEngine {
     }
 
     const inputState = this.input.sample();
+    this.latestInputState = inputState;
     const inTunnel = this.transitions.isInTunnel();
 
-    if (inputState.cameraReset && !this.resetWasDown && !inTunnel) {
+    if (
+      inputState.cameraReset &&
+      !this.resetWasDown &&
+      !inTunnel &&
+      !this.worldActivityOverride?.active
+    ) {
       this.resetPlayerOrVehicle();
     }
     this.resetWasDown = inputState.cameraReset;
 
-    if (inputState.interact && !this.interactWasDown && !inTunnel && !this.modalOpen && !this.fishing.isActive()) {
+    if (
+      inputState.interact &&
+      !this.interactWasDown &&
+      !inTunnel &&
+      !this.modalOpen &&
+      !this.fishing.isActive() &&
+      !this.worldActivityOverride?.active
+    ) {
       this.toggleVehicleInteract();
     }
     this.interactWasDown = inputState.interact;
@@ -1692,20 +1768,26 @@ export class GuanglvEngine {
         });
       } else {
         this.prevDrivingSpeedMs = 0;
+        const customActivity = this.worldActivityOverride?.active ? this.worldActivityOverride : null;
         this.input.updateCamera(dt, { isDriving: false });
         const camState = this.input.getCameraState();
 
-        const motion = this.player.applyControls(dt, inputState, camState);
-        if (motion.justJumped) this.audio.playJump();
-        if (motion.justLanded) this.audio.playLand();
+        let motion = { horizSpeed: 0, grounded: true, sprinting: false, justJumped: false, justLanded: false };
+        if (!customActivity?.suppressDefaultMovement) {
+          motion = this.player.applyControls(dt, inputState, camState);
+          if (motion.justJumped) this.audio.playJump();
+          if (motion.justLanded) this.audio.playLand();
+        }
 
-        this.worldPhysics.step(
-          dt,
-          () => this.player.capturePrePhysicsStep(),
-          () => this.player.capturePostPhysicsStep()
-        );
-        const alpha = this.worldPhysics.getInterpolationAlpha();
-        this.player.syncVisual(dt, alpha);
+        if (!customActivity?.detachPlayerPhysics) {
+          this.worldPhysics.step(
+            dt,
+            () => this.player.capturePrePhysicsStep(),
+            () => this.player.capturePostPhysicsStep()
+          );
+          const alpha = this.worldPhysics.getInterpolationAlpha();
+          this.player.syncVisual(dt, alpha);
+        }
         this.seatSystem.update(dt, this.player, true, this.isUiOrActivityBlocking());
         this.currentWorld.update(dt, this.currentWorldCtx);
 
@@ -1721,7 +1803,7 @@ export class GuanglvEngine {
           );
         } else if (this.avatarPreviewMode) {
           this.player.updatePreviewCamera(this.camera, dt);
-        } else {
+        } else if (!customActivity?.takeCamera) {
           this.player.updateFollowCamera(this.camera, dt, camState, this.worldPhysics);
         }
         if (this.fallbackBeaconGroup) {
@@ -1732,9 +1814,12 @@ export class GuanglvEngine {
             child.position.y = by + Math.sin(t + child.position.x * 0.1) * 0.16;
           }
         }
-        actorPos = this.player.getPosition();
-        nearbyInteractable = this.findNearestInteractable(actorPos);
-        nearbyVehicle = this.findNearestVehicle(actorPos, 4.6);
+        actorPos =
+          this.worldActivityOverride?.active && this.worldActivityOverride.actorPosition
+            ? this.worldActivityOverride.actorPosition
+            : this.player.getPosition();
+        nearbyInteractable = customActivity ? null : this.findNearestInteractable(actorPos);
+        nearbyVehicle = customActivity ? null : this.findNearestVehicle(actorPos, 4.6);
 
         this.audio.update(dt, {
           position: actorPos,
@@ -1744,9 +1829,9 @@ export class GuanglvEngine {
           vehicleSpeedMs: 0,
           vehicleBoost: false,
           vehicleThrottle: 0,
-          onFootSpeedMs: motion.horizSpeed,
-          onFootGrounded: motion.grounded,
-          onFootSprinting: motion.sprinting,
+          onFootSpeedMs: customActivity ? 0 : motion.horizSpeed,
+          onFootGrounded: customActivity ? false : motion.grounded,
+          onFootSprinting: customActivity ? false : motion.sprinting,
           rainIntensity: envAtmosphere.rainIntensity,
           nightFactor: envAtmosphere.nightFactor,
           windStrength: envAtmosphere.windStrength,

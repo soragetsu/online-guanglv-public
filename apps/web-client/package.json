@@ -14,6 +14,7 @@
     "@guanglv/mini-games": "workspace:*",
     "@guanglv/shared-protocol": "workspace:*",
     "@guanglv/ui-hud": "workspace:*",
+    "@guanglv/world-gulongshan": "workspace:*",
     "@guanglv/world-hub-port": "workspace:*",
     "@guanglv/world-template": "workspace:*",
     "react": "^19.0.0",

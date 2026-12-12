@@ -29,7 +29,9 @@ import {
   PHOTO_FILTER_CSS,
   composePostcardPng,
   useHudStore,
+  type BotanyGuideCardState,
   type PhotoPoseId,
+  type RaftingHudState,
   type TimeOfDayId,
 } from '@guanglv/ui-hud';
 import {
@@ -77,6 +79,7 @@ export const App: React.FC = () => {
   const bridgeRef = useRef<HybridGuanglvBridge | null>(null);
   const mpRef = useRef<MultiplayerClient | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const raftingRewardedRunRef = useRef<boolean>(false);
 
   const showToast = useCallback((msg: string) => {
     useHudStore.getState().setToastMessage(msg);
@@ -334,7 +337,60 @@ export const App: React.FC = () => {
         onEnvironmentChange: (envSnap) => {
           useHudStore.getState().setEnvironment(envSnap);
         },
+        onWorldEvent: (eventType, payload) => {
+          if (eventType === 'rafting-hud' && payload) {
+            const snap = payload as Partial<RaftingHudState>;
+            useHudStore.getState().setRaftingState(snap);
+            if (!snap.active || !snap.finished) {
+              raftingRewardedRunRef.current = false;
+            } else if (snap.finished && !raftingRewardedRunRef.current) {
+              raftingRewardedRunRef.current = true;
+              const coins = typeof snap.rewardCoins === 'number' ? snap.rewardCoins : 120;
+              void bridge
+                .claimReward({
+                  actionKey: `rafting-run:${Date.now()}`,
+                  worldId: 'world-gulongshan',
+                  reason: `完成古龙山暗河漂流（徽章 ${snap.badgesCollected ?? 0}/${snap.badgesTotal ?? 10}）`,
+                  deltaCoins: coins,
+                  stampId: 'stamp_gulongshan',
+                })
+                .then((res) => {
+                  useHudStore.getState().setEconomy(res.economy);
+                  if (res.granted) {
+                    flashCoinPopup(res.deltaCoins, '古龙山暗河漂流奖励');
+                  }
+                });
+            }
+          }
+        },
         onInteractableTriggered: (interactable) => {
+          const gulongAction = interactable.payload?.gulongAction;
+          if (gulongAction === 'start-rafting') {
+            engine.audio.playUiConfirm();
+            engine.sendWorldCommand('rafting-start', { mode: 'fun' });
+            showToast('已穿上救生衣与头灯安全帽，开启古龙山暗河漂流！');
+            return;
+          }
+          if (gulongAction === 'shuttle-to-launch') {
+            engine.audio.playUiConfirm();
+            engine.sendWorldCommand('shuttle-to-launch');
+            showToast('广旅观光接驳车已送您返回起漂码头！');
+            return;
+          }
+          if (gulongAction === 'shuttle-to-tongling-gate') {
+            engine.audio.playUiConfirm();
+            engine.sendWorldCommand('shuttle-to-tongling-gate');
+            showToast('已返回通灵大峡谷门前停车场，可继续自由驾车环游！');
+            return;
+          }
+          if (gulongAction === 'open-botany' && interactable.payload?.botanyGuide) {
+            const guide = interactable.payload.botanyGuide as BotanyGuideCardState;
+            engine.audio.playUiConfirm();
+            engine.setModalOpen(true);
+            useHudStore.getState().markBotanyUnlocked(guide.id);
+            useHudStore.getState().setActiveBotanyGuide(guide);
+            // Fall through to claim the idempotent +50 botany coin reward!
+          }
           if (interactable.kind === 'exhibition-pillar') {
             engine.audio.playUiConfirm();
             engine.setModalOpen(true);
@@ -1099,6 +1155,22 @@ export const App: React.FC = () => {
         onFishingSetReelHeld={handleFishingSetReelHeld}
         onFishingContinue={handleFishingContinue}
         onFishingExit={handleFishingExit}
+        onRaftingSetMode={(mode) => {
+          engineRef.current?.sendWorldCommand('rafting-set-mode', { mode });
+          showToast(mode === 'relaxed' ? '已切换「松弛观光漂」，自动避障可自由拖拽赏景拍照！' : '已切换「趣味畅漂」，A/D控向 + Space激流冲刺！');
+        }}
+        onRaftingRestart={() => {
+          raftingRewardedRunRef.current = false;
+          engineRef.current?.sendWorldCommand('rafting-restart');
+        }}
+        onRaftingExit={(landing) => {
+          engineRef.current?.sendWorldCommand('rafting-exit', { landing });
+          showToast(landing === 'finish' ? '已登上彩虹瀑布观景码头！' : '已返回古劳峡起漂码头！');
+        }}
+        onCloseBotanyGuide={() => {
+          useHudStore.getState().setActiveBotanyGuide(null);
+          engineRef.current?.setModalOpen(false);
+        }}
       />
     </div>
   );

@@ -2,6 +2,7 @@ import type { WorldMeta } from '@guanglv/shared-protocol';
 import type { GuanglvWorldRegistryEntry } from '@guanglv/engine-core';
 import { HUB_PORT_META } from './world-hub-port/src/meta';
 import { TEMPLATE_WORLD_META } from './_template/src/meta';
+import { GULONGSHAN_WORLD_META } from './world-gulongshan/src/meta';
 
 /**
  * 《网上广旅》平等世界总注册表 (Peer World Graph Registry)
@@ -29,24 +30,10 @@ export const WORLD_REGISTRY: readonly GuanglvWorldRegistryEntry[] = [
   },
   // 以下为后续 Git Worktree 并行接入的广旅产业世界标准生态插槽（预留展示）
   {
-    meta: {
-      id: 'world-gulongshan',
-      name: '古龙山通灵大峡谷',
-      shortName: '古龙山',
-      subtitle: '三峡三洞 · 暗河漂流',
-      description: '百色靖西古龙山大峡谷，喀斯特暗河漂流与瀑布观景产业世界（Worktree 接入预留）。',
-      category: 'scenic',
-      themeColor: '#0284c7',
-      roadCode: 'S60 合那高速',
-      highwaySignTitle: '古龙山大峡谷',
-      highwaySignEn: 'GULONGSHAN CANYON',
-      distanceKm: 18.5,
-      highlights: ['三峡三洞', '暗河漂流', '瀑布打卡'],
-      defaultTransition: 'mountain-tunnel',
-      isPlaceholder: true,
-      colyseusRoomName: 'room_gulongshan',
-      passportStampId: 'stamp_gulongshan',
-      spawnPoint: { position: [0, 0.2, 40], yaw: 0, entrySpeed: 12 },
+    meta: GULONGSHAN_WORLD_META,
+    load: async () => {
+      const mod = await import('./world-gulongshan/src/index');
+      return mod.createGulongshanWorld();
     },
   },
   {

@@ -204,6 +204,8 @@ export interface IWorldModule<TContext = unknown> {
   getClimateProfile?(): WorldClimateProfile;
   /** Optional hook invoked when global time-of-day or weather state updates. */
   onEnvironmentUpdate?(snapshot: WorldEnvironmentSnapshot, dt: number): void;
+  /** Optional generic command channel from UI/App into the mounted world (e.g. rafting controls). */
+  onWorldCommand?(command: string, payload?: Record<string, unknown>): void;
 }
 
 export interface WorldRegistryEntry<TContext = unknown> {

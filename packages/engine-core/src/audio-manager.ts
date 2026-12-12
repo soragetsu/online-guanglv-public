@@ -110,13 +110,19 @@ export class AudioManager {
   private rainFilter: BiquadFilterNode | null = null;
   private riverLowGain: GainNode | null = null;
   private riverHighGain: GainNode | null = null;
+  private waterfallLowGain: GainNode | null = null;
+  private waterfallSprayGain: GainNode | null = null;
+  private caveAmbGain: GainNode | null = null;
   private qilouChatterGain: GainNode | null = null;
   private birdCooldownSec = 3.5;
   private cricketCooldownSec = 2.6;
   private wokCooldownSec = 4.2;
   private boatHornCooldownSec = 9.5;
+  private caveDripCooldownSec = 1.8;
   private lastQilouProx = 0;
   private lastRiverProx = 0;
+  private lastWaterfallProx = 0;
+  private lastCaveProx = 0;
   private worldAcousticZones: readonly AcousticZoneDef[] = [];
 
   public setWorldAcousticZones(zones: readonly AcousticZoneDef[]): void {
@@ -389,6 +395,50 @@ export class AudioManager {
     this.rainFilter.connect(this.rainGain);
     this.rainGain.connect(this.sfxBus);
     rainSrc.start();
+
+    // 1D. Canyon Waterfall Roar (deep plunging low-end + airy mist spray)
+    const wfLowSrc = ctx.createBufferSource();
+    wfLowSrc.buffer = this.noiseBuffer;
+    wfLowSrc.loop = true;
+    const wfLowFilter = ctx.createBiquadFilter();
+    wfLowFilter.type = 'lowpass';
+    wfLowFilter.frequency.value = 340;
+    wfLowFilter.Q.value = 0.85;
+    this.waterfallLowGain = ctx.createGain();
+    this.waterfallLowGain.gain.value = 0.0001;
+    wfLowSrc.connect(wfLowFilter);
+    wfLowFilter.connect(this.waterfallLowGain);
+    this.waterfallLowGain.connect(this.sfxBus);
+    wfLowSrc.start();
+
+    const wfSpraySrc = ctx.createBufferSource();
+    wfSpraySrc.buffer = this.noiseBuffer;
+    wfSpraySrc.loop = true;
+    const wfSprayFilter = ctx.createBiquadFilter();
+    wfSprayFilter.type = 'bandpass';
+    wfSprayFilter.frequency.value = 1850;
+    wfSprayFilter.Q.value = 0.55;
+    this.waterfallSprayGain = ctx.createGain();
+    this.waterfallSprayGain.gain.value = 0.0001;
+    wfSpraySrc.connect(wfSprayFilter);
+    wfSprayFilter.connect(this.waterfallSprayGain);
+    this.waterfallSprayGain.connect(this.sfxBus);
+    wfSpraySrc.start();
+
+    // 1E. Subterranean Karst Cave Resonance Bed
+    const caveSrc = ctx.createBufferSource();
+    caveSrc.buffer = this.noiseBuffer;
+    caveSrc.loop = true;
+    const caveFilter = ctx.createBiquadFilter();
+    caveFilter.type = 'bandpass';
+    caveFilter.frequency.value = 115;
+    caveFilter.Q.value = 2.6;
+    this.caveAmbGain = ctx.createGain();
+    this.caveAmbGain.gain.value = 0.0001;
+    caveSrc.connect(caveFilter);
+    caveFilter.connect(this.caveAmbGain);
+    this.caveAmbGain.connect(this.sfxBus);
+    caveSrc.start();
   }
 
   private setupBgmLayer(ctx: AudioContext): void {
@@ -575,28 +625,68 @@ export class AudioManager {
       this.rainFilter.frequency.setTargetAtTime(targetRainCutoff, now, 0.25);
     }
 
-    // World-declared water/river/waterfall acoustic zones (0 when world declares none!)
+    // World-declared water/river/waterfall/cave acoustic zones (0 when world declares none!)
     let riverProx = 0;
+    let waterfallProx = 0;
+    let caveProx = 0;
     let qilouProx = 0;
+    let hasCityRiverZone = false;
     if (!state.inTunnel) {
       for (const zone of this.worldAcousticZones) {
-        if (zone.kind === 'river' || zone.kind === 'waterfall') {
-          riverProx = Math.max(riverProx, evaluateAcousticZoneProximity(state.position, zone));
+        if (zone.kind === 'river') {
+          const p = evaluateAcousticZoneProximity(state.position, zone);
+          riverProx = Math.max(riverProx, p);
+          if (zone.id.includes('yongjiang')) hasCityRiverZone = true;
+        } else if (zone.kind === 'waterfall') {
+          waterfallProx = Math.max(
+            waterfallProx,
+            evaluateAcousticZoneProximity(state.position, zone)
+          );
+        } else if (zone.kind === 'cave') {
+          caveProx = Math.max(caveProx, evaluateAcousticZoneProximity(state.position, zone));
         } else if (zone.kind === 'market') {
           qilouProx = Math.max(qilouProx, evaluateAcousticZoneProximity(state.position, zone));
         }
       }
     }
     this.lastRiverProx = riverProx;
+    this.lastWaterfallProx = waterfallProx;
+    this.lastCaveProx = caveProx;
     if (this.riverLowGain && this.riverHighGain) {
       const atten = state.isDriving ? 0.65 : 1.0;
       const rSq = riverProx * riverProx * atten;
       this.riverLowGain.gain.setTargetAtTime(Math.max(0.0001, rSq * 0.2), now, 0.22);
       this.riverHighGain.gain.setTargetAtTime(Math.max(0.0001, rSq * 0.11), now, 0.22);
     }
+    if (this.waterfallLowGain && this.waterfallSprayGain) {
+      const atten = state.isDriving ? 0.58 : 1.0;
+      const wSq = waterfallProx * waterfallProx * atten;
+      this.waterfallLowGain.gain.setTargetAtTime(Math.max(0.0001, wSq * 0.26), now, 0.2);
+      this.waterfallSprayGain.gain.setTargetAtTime(Math.max(0.0001, wSq * 0.14), now, 0.2);
+    }
+    if (this.caveAmbGain) {
+      const cSq = caveProx * caveProx;
+      this.caveAmbGain.gain.setTargetAtTime(Math.max(0.0001, cSq * 0.22), now, 0.25);
+    }
 
-    // Distant ferry horn when near water zone & outdoors
-    if (!state.inTunnel && riverProx > 0.25 && Math.abs(state.vehicleSpeedMs) < 25) {
+    // Echoing stalactite water drips inside karst caves
+    if (!state.inTunnel && caveProx > 0.35) {
+      this.caveDripCooldownSec -= clampedDt;
+      if (this.caveDripCooldownSec <= 0) {
+        this.caveDripCooldownSec = 1.1 + Math.random() * 2.2;
+        this.playCaveWaterDrip(caveProx);
+      }
+    }
+
+    // Distant ferry horn only on urban riverfronts (never inside mountain canyons/caves)
+    if (
+      !state.inTunnel &&
+      hasCityRiverZone &&
+      riverProx > 0.25 &&
+      waterfallProx < 0.2 &&
+      caveProx < 0.2 &&
+      Math.abs(state.vehicleSpeedMs) < 25
+    ) {
       this.boatHornCooldownSec -= clampedDt;
       if (this.boatHornCooldownSec <= 0) {
         this.boatHornCooldownSec = 14 + Math.random() * 11;
@@ -980,6 +1070,123 @@ export class AudioManager {
       g.connect(this.sfxBus);
       src.start(now + offset, Math.random() * 1.0, 0.05);
     }
+  }
+
+  private playCaveWaterDrip(proximity: number): void {
+    if (!this.ctx || !this.sfxBus || this.muted || this.disposed) return;
+    const now = this.ctx.currentTime;
+    const baseFreq = 980 + Math.random() * 720;
+    const peak = 0.055 * Math.min(1, proximity);
+    // Primary drop + 2 cavernous echoes
+    for (const [delay, amp] of [
+      [0, 1.0],
+      [0.24, 0.42],
+      [0.52, 0.18],
+    ]) {
+      const t = now + delay;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(baseFreq * 0.72, t);
+      osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.48, t + 0.055);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(peak * amp, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+      osc.connect(g);
+      g.connect(this.sfxBus);
+      osc.start(t);
+      osc.stop(t + 0.12);
+    }
+  }
+
+  public playPaddleSplash(intensity = 0.75): void {
+    if (!this.ctx || !this.sfxBus || !this.noiseBuffer || this.muted || this.disposed) return;
+    const now = this.ctx.currentTime;
+    const amp = Math.max(0.2, Math.min(1.2, intensity));
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1100 + Math.random() * 350, now);
+    bp.frequency.exponentialRampToValueAtTime(420, now + 0.24);
+    bp.Q.value = 1.1;
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.11 * amp, now + 0.025);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.sfxBus);
+    src.start(now, Math.random() * 0.9, 0.28);
+  }
+
+  public playRapidWhoosh(intensity = 0.85): void {
+    if (!this.ctx || !this.sfxBus || !this.noiseBuffer || this.muted || this.disposed) return;
+    const now = this.ctx.currentTime;
+    const amp = Math.max(0.2, Math.min(1.2, intensity));
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(520, now);
+    bp.frequency.exponentialRampToValueAtTime(1650, now + 0.22);
+    bp.frequency.exponentialRampToValueAtTime(640, now + 0.56);
+    bp.Q.value = 0.75;
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.16 * amp, now + 0.09);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.58);
+
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.sfxBus);
+    src.start(now, Math.random() * 0.6, 0.62);
+  }
+
+  public playRockBump(intensity = 0.7): void {
+    if (!this.ctx || !this.sfxBus || this.muted || this.disposed) return;
+    const now = this.ctx.currentTime;
+    const amp = Math.max(0.2, Math.min(1.1, intensity));
+    const osc = this.ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(118, now);
+    osc.frequency.exponentialRampToValueAtTime(46, now + 0.14);
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.18 * amp, now + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.17);
+
+    osc.connect(g);
+    g.connect(this.sfxBus);
+    osc.start(now);
+    osc.stop(now + 0.19);
+  }
+
+  public playBadgeChime(): void {
+    this.unlock();
+    if (!this.ctx || !this.sfxBus || this.muted || this.disposed) return;
+    const now = this.ctx.currentTime;
+    [587.33, 880.0, 1174.66].forEach((f, i) => {
+      if (!this.ctx || !this.sfxBus) return;
+      const t = now + i * 0.055;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, t);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.08, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+      osc.connect(g);
+      g.connect(this.sfxBus);
+      osc.start(t);
+      osc.stop(t + 0.26);
+    });
   }
 
   public dispose(): void {

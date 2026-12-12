@@ -100,6 +100,38 @@ export interface CoinGainPopup {
   label: string;
 }
 
+export interface RaftingHudState {
+  active: boolean;
+  finished: boolean;
+  mode: 'fun' | 'relaxed';
+  progressPct: number;
+  speedKmh: number;
+  actIndex: number;
+  actTitle: string;
+  actSubtitle: string;
+  badgesCollected: number;
+  badgesTotal: number;
+  elapsedSec: number;
+  collisionCount: number;
+  boostReadyPct: number;
+  inCave: boolean;
+  inStarlightCave: boolean;
+  starsEarned?: number;
+  score?: number;
+  rewardCoins?: number;
+}
+
+export interface BotanyGuideCardState {
+  id: string;
+  title: string;
+  latinName: string;
+  eraTag: string;
+  protectionLevel: string;
+  summary: string;
+  highlights: string[];
+  accentColor: string;
+}
+
 export interface HudStoreState {
   currentWorld: WorldMeta | null;
   worlds: WorldMeta[];
@@ -140,6 +172,9 @@ export interface HudStoreState {
   miniGameHubTab: 'games' | 'dex' | 'garage';
   fishing: FishingHudState;
   lastFishCatchBanner: FishCatchBanner | null;
+  rafting: RaftingHudState;
+  activeBotanyGuide: BotanyGuideCardState | null;
+  unlockedBotanyIds: string[];
   hqStamped: boolean;
   stampedLandmarks: string[];
   audioMuted: boolean;
@@ -211,6 +246,9 @@ export interface HudStoreState {
   setMiniGameHubTab: (tab: 'games' | 'dex' | 'garage') => void;
   setFishingState: (state: FishingHudState) => void;
   setLastFishCatchBanner: (banner: FishCatchBanner | null) => void;
+  setRaftingState: (state: Partial<RaftingHudState>) => void;
+  setActiveBotanyGuide: (guide: BotanyGuideCardState | null) => void;
+  markBotanyUnlocked: (id: string) => void;
   setAudioMuted: (muted: boolean) => void;
   setBgmMuted: (muted: boolean) => void;
   setBgmTrackName: (name: string) => void;
@@ -476,6 +514,25 @@ export const useHudStore = create<HudStoreState>((set) => ({
   miniGameHubTab: 'games',
   fishing: DEFAULT_FISHING,
   lastFishCatchBanner: null,
+  rafting: {
+    active: false,
+    finished: false,
+    mode: 'fun',
+    progressPct: 0,
+    speedKmh: 0,
+    actIndex: 1,
+    actTitle: '',
+    actSubtitle: '',
+    badgesCollected: 0,
+    badgesTotal: 10,
+    elapsedSec: 0,
+    collisionCount: 0,
+    boostReadyPct: 100,
+    inCave: false,
+    inStarlightCave: false,
+  },
+  activeBotanyGuide: null,
+  unlockedBotanyIds: [],
   hqStamped: false,
   stampedLandmarks: [],
   audioMuted: false,
@@ -592,6 +649,17 @@ export const useHudStore = create<HudStoreState>((set) => ({
   setMiniGameHubTab: (miniGameHubTab) => set({ miniGameHubTab }),
   setFishingState: (fishing) => set({ fishing }),
   setLastFishCatchBanner: (lastFishCatchBanner) => set({ lastFishCatchBanner }),
+  setRaftingState: (patch) =>
+    set((s) => ({
+      rafting: { ...s.rafting, ...patch },
+    })),
+  setActiveBotanyGuide: (activeBotanyGuide) => set({ activeBotanyGuide }),
+  markBotanyUnlocked: (id) =>
+    set((s) => ({
+      unlockedBotanyIds: s.unlockedBotanyIds.includes(id)
+        ? s.unlockedBotanyIds
+        : [...s.unlockedBotanyIds, id],
+    })),
   setAudioMuted: (audioMuted) => set({ audioMuted }),
   setBgmMuted: (bgmMuted) => set({ bgmMuted }),
   setBgmTrackName: (bgmTrackName) => set({ bgmTrackName }),
