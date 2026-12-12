@@ -112,6 +112,83 @@ with sync_playwright() as pw:
             page.evaluate("p=>e.teleportOnFoot(p,0)",pos)
             page.wait_for_timeout(1500)
         print(page.evaluate("[checks.length,checks.filter(([a,b])=>a!==b).length,checks.at(-1)]"))
+    if mode=='feedback':
+        boot('gulongshan')
+        def place(pos,yaw,pitch=.16):
+            page.evaluate("([p,y,a])=>{e.teleportOnFoot(p,y);e.input.alignCameraTo(y,a)}",[pos,yaw,pitch])
+            page.wait_for_timeout(600)
+        def move(key,ms):
+            page.keyboard.down(key)
+            page.wait_for_timeout(ms)
+            page.keyboard.up(key)
+            page.wait_for_timeout(160)
+        page.evaluate("e.updateEnvironment({timeMode:'paused',timeHours:10,weatherMode:'manual',weather:'storm'})")
+        place([-19,.3,64],1.571,-.12)
+        shot('center')
+        for i,(x,z,yaw) in enumerate([(-22,56,1.57),(-22,68,1.57),(20,42,-1.57)]):
+            place([x+(.68 if x<0 else -.68),.32,z+.84],yaw)
+            page.keyboard.press('c')
+            page.wait_for_timeout(700)
+            page.evaluate('e.input.alignCameraTo(.46,.12)')
+            page.wait_for_timeout(500)
+            print('坐下',page.evaluate('[e.seatSystem.isSeated(),e.player.root.position.toArray(),e.player.root.rotation.y]'),flush=True)
+            assert page.evaluate("e.seatSystem.isSeated()")
+            shot('bench'+str(i))
+            page.keyboard.press('c')
+            page.wait_for_timeout(500)
+            assert not page.evaluate("e.seatSystem.isSeated()")
+            print('起身',page.evaluate('[e.seatSystem.isSeated(),e.player.getPosition()]'),flush=True)
+        place([-65,.3,64],-2.51,-.24)
+        shot('sign')
+        place([56,.3,-42],-1.57,-.12)
+        shot('bridge-sign')
+        place([-121,.3,-28],1.12,.1)
+        shot('parking')
+        place([-120,.3,-37],2.05,.1)
+        shot('parking2')
+        place([-124,.25,-45],2.44,-.08)
+        shot('cliff')
+        place([-125,.3,-45],.23,-.06)
+        shot('cliff-north')
+        bound=page.evaluate("""()=>{
+            const p=e.worldScene.getObjectByName('通灵·天坑层理与溪床').geometry.attributes.position
+            let edge=-Infinity
+            for(let i=0;i<p.count;i++){
+                if(p.getZ(i)<-15 && p.getZ(i)>-110 && p.getY(i)>.1 && p.getY(i)<4)
+                    edge=Math.max(edge,p.getX(i))
+            }
+            return edge
+        }""")
+        print('入口近地崖壁最东侧',bound,flush=True)
+        assert bound < -126
+        place([-124,.25,-23],.25,.08)
+        shot('north')
+        page.evaluate("e.updateEnvironment({timeMode:'paused',timeHours:10,weatherMode:'manual',weather:'clear'})")
+        def camera(name):
+            page.keyboard.press('p')
+            page.wait_for_timeout(400)
+            def pos():return page.evaluate('e.camera.position.toArray()')
+            path=[pos()]
+            for key,ms in [('d',160),('q',90),('e',100),('c',100),('w',160)]:
+                move(key,ms)
+                path.append(pos())
+            print(name,path,flush=True)
+            assert abs(path[1][1]-path[0][1])<.001 and abs(path[5][1]-path[4][1])<.001
+            assert path[2][1]<path[1][1] and path[3][1]>path[2][1] and path[4][1]<path[3][1]
+            shot(name)
+            page.keyboard.press('p')
+            page.wait_for_timeout(350)
+        place([-121,.3,-59],-.17)
+        camera('grass')
+        place([-184,-11.2,-108],.4)
+        camera('pool')
+        place([19.5,-5.25,12],1.57)
+        camera('pier')
+        page.keyboard.press('f')
+        page.wait_for_timeout(650)
+        page.evaluate("e.sendWorldCommand('rafting-jump-progress',{t:.56})")
+        page.wait_for_timeout(600)
+        camera('boat')
     if mode=='tti':
         for i in range(2):
             boot('gulongshan&profileStart=1')

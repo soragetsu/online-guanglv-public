@@ -82,6 +82,13 @@ export function carveValley(
           .add(new V(0, cascade ? -0.3 : rand() * 5, 0))
       );
       row.push(top.clone().addScaledVector(slope, -15).setY(-17));
+      // 入口东侧为停车坪，山脊背坡不能越过 x=-130 的护栏。
+      // 沿谷口压缩整个剖面，保留崖顶到坡脚的连续连接。
+      if (x > -160 && z > -112) {
+        for (const v of row) {
+          if (v.x > -134) v.x = -134 + 3.25 * Math.tanh((v.x + 134) / 3.25);
+        }
+      }
       if (prev.length) {
         for (let j = 1; j < row.length; j++) {
           const p = row[j],

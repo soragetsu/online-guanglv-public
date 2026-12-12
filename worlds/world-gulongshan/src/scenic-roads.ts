@@ -619,11 +619,23 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
     '#fbbf24'
   );
   disposableTextures.push(vcSignTex);
+  // 只在前后大面印字，窄边采样纯底色，避免牌面内容挤到侧边。
+  function signBoard(width: number, height: number, depth: number) {
+    const geometry = new THREE.BoxGeometry(width, height, depth);
+    const uv = geometry.attributes.uv;
+    for (const face of geometry.groups) {
+      if ((face.materialIndex ?? 0) >= 4) continue;
+      for (let i = face.start; i < face.start + face.count; i++) {
+        uv.setXY(geometry.index!.getX(i), 0.003, 0.5);
+      }
+    }
+    return geometry;
+  }
   const vcSign = new THREE.Mesh(
-    new THREE.BoxGeometry(11, 2.1, 0.25),
+    signBoard(11, 2.1, 0.25),
     new THREE.MeshBasicMaterial({ map: vcSignTex })
   );
-  vcSign.position.set(9.2, 4.4, 0);
+  vcSign.position.set(9.49, 4.4, 0);
   vcSign.rotation.y = Math.PI * 0.5;
   visitorCenter.add(vcSign);
   root.add(visitorCenter);
@@ -655,7 +667,8 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
       bench.add(leg);
     }
     root.add(bench);
-    ctx.registerBenchSeats(idPrefix, label, x, z, y + 0.52, yaw, 3.0, 2, true);
+    // 椅背在局部负 Z，角色面向也以负 Z 为前，坐下和起身均需朝向椅前。
+    ctx.registerBenchSeats(idPrefix, label, x, z, y + 0.52, yaw + Math.PI, 3.0, 2, true);
   };
 
   addWoodenBench(-22, 0.16, 56, Math.PI * 0.5, 'gl-hub-bench-1', '游客广场休憩长椅');
@@ -866,6 +879,12 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
   const palmsGroup = createNanningPalmTrees(styleUnifier, palms);
   const flowerGroup = createBougainvilleaBeds(styleUnifier, beds);
   flowerGroup.traverse((o) => (o.castShadow = false));
+  // 让桥头和观景支路标牌前方留出净空，连同对应的树干碰撞一起移除。
+  for (let i = treePositions.length - 1; i >= 0; i--) {
+    const [x, , z] = treePositions[i];
+    if (Math.hypot(x - 65, z + 42) < 5.5 || Math.hypot(x - 144, z - 15) < 5.5)
+      treePositions.splice(i, 1);
+  }
   const grove = createInstancedTrees(styleUnifier, treePositions, 707);
   root.add(grove, palmsGroup, flowerGroup);
   // 林冠保留投影，细树干由接触阴影补足。
@@ -1035,19 +1054,20 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
     const post = new THREE.Group();
     post.position.set(x, 0, z);
     post.rotation.y = yaw;
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 4.6, 8), roofDarkMat);
-    pole.position.y = 2.3;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 3.45, 8), roofDarkMat);
+    pole.position.y = 1.725;
     post.add(pole);
     const tex = makeCanvasSign(title, sub, '#065f46', '#facc15', '#ffffff', '#fde68a');
     disposableTextures.push(tex);
     const board = new THREE.Mesh(
-      new THREE.BoxGeometry(4.8, 1.35, 0.18),
+      signBoard(4.8, 1.35, 0.18),
       new THREE.MeshBasicMaterial({ map: tex })
     );
     board.position.set(0, 4.1, 0);
     post.add(board);
     root.add(post);
-    physics.addStaticCylinder([x, 2.3, z], 2.3, 0.16);
+    physics.addStaticCylinder([x, 1.725, z], 1.725, 0.16);
+    physics.addStaticBox([x, 4.1, z], [2.4, 0.675, 0.09], yaw);
   };
 
   addRoadSignPost(48, 36, -Math.PI * 0.15, '↑ 起漂码头 / 高空大桥', '东行 → 彩虹大瀑布观景台');
