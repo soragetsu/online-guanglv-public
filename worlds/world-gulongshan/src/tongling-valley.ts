@@ -165,17 +165,17 @@ export function buildTonglingGrandCanyon(ctx: WorldRuntimeContext): TonglingVall
       vec3 p=localSlope;
       vec3 base=diffuseColor.rgb;
       float shadow=band(p.xz*.46+p.y*vec2(.21,-.43));
-      float flecks=band(p.xz*2.7+p.y*.97);
+      float flecks=band(p.xz*1.32+p.y*.97);
       float spot=smoothstep(.51,.74,shadow*.69+flecks*.31);
-      diffuseColor.rgb*=.75+.28*shadow+.39*spot;
+      diffuseColor.rgb*=.87+.18*shadow+.13*spot;
       if(base.g>base.r*1.09){
         if(base.b>base.g*.8){
-          float grainLine=band(vec2((p.x+p.z)*3.8,p.y*.32)+flecks*.3);
+          float grainLine=band(vec2((p.x+p.z)*3.8,p.y*.15)+flecks*.12);
           float strata=band(vec2((p.x-p.z)*.4,p.y*2.1+shadow));
           float cling=smoothstep(.67,.84,grainLine*.6+strata*.4);
-          diffuseColor.rgb=mix(diffuseColor.rgb*(.63+.43*strata+.41*grainLine),vec3(.048,.12,.039)*diffuseColor.g*12.,cling);
+          diffuseColor.rgb=mix(diffuseColor.rgb*(.76+.26*strata+.25*grainLine),vec3(.048,.12,.039)*diffuseColor.g*12.,cling);
         }else{
-          diffuseColor.rgb*=.72+.39*flecks+.34*smoothstep(.57,.66,flecks);
+          diffuseColor.rgb*=.88+.16*flecks+.09*smoothstep(.57,.66,flecks);
         }
       }
     `
@@ -183,6 +183,31 @@ export function buildTonglingGrandCanyon(ctx: WorldRuntimeContext): TonglingVall
   };
   const wall = carveValley(root, mat, rand, ground);
   const forest = growForest(root, mat, rand, ground);
+  // 天气层在世界更新后重设实例数，只在绘制期间按实际冠幅减少雨线。
+  let cover = 0;
+  let restoreRain: (() => void) | undefined;
+  function bindRain() {
+    const drops = ctx.scene
+      .getObjectByName('guanglv-weather-fx')
+      ?.children.find((o) => o instanceof THREE.InstancedMesh && o.material.uniforms?.uSpeed);
+    if (!(drops instanceof THREE.InstancedMesh)) return;
+    const before = drops.onBeforeRender,
+      after = drops.onAfterRender;
+    let count = 0;
+    drops.onBeforeRender = function (...args) {
+      before.apply(this, args);
+      count = drops.count;
+      drops.count = Math.round(count * (1 - cover * 0.74));
+    };
+    drops.onAfterRender = function (...args) {
+      drops.count = count;
+      after.apply(this, args);
+    };
+    restoreRain = () => {
+      drops.onBeforeRender = before;
+      drops.onAfterRender = after;
+    };
+  }
   const falls = makeFall(root, rand);
   const timber = new ValleyBatch();
   const boards: THREE.Mesh[] = [];
@@ -591,6 +616,13 @@ export function buildTonglingGrandCanyon(ctx: WorldRuntimeContext): TonglingVall
       falls.mist.visible = waterfallRange < 104;
       falls.mist.geometry.setDrawRange(0, ctx.quality.dprMax <= 1 ? 64 : 128);
       const env = ctx.getEnvironmentSnapshot();
+      if (!restoreRain && close && env.rainIntensity > 0) bindRain();
+      let shade = 0;
+      if (close && env.rainIntensity > 0)
+        for (const c of forest.crowns) {
+          if (c.y > y + 1) shade += max(0, 1 - ((c.x - x) ** 2 + (c.z - z) ** 2) / 49);
+        }
+      cover = THREE.MathUtils.damp(cover, min(1, shade * 0.53), 6, dt);
       const daylight = 1 - env.nightFactor * 0.69 - env.rainIntensity * 0.14;
       mat.color.setRGB(daylight, daylight, daylight + env.nightFactor * 0.11);
       falls.uniforms.clock.value = elapsed;
@@ -616,6 +648,7 @@ export function buildTonglingGrandCanyon(ctx: WorldRuntimeContext): TonglingVall
       }
     },
     dispose() {
+      restoreRain?.();
       window.removeEventListener('tongling-photo', onPhoto);
       updateDamp(0);
       for (const board of boards) (board.material as THREE.MeshBasicMaterial).map?.dispose();

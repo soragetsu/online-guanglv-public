@@ -1,0 +1,87 @@
+[
+  {
+    "gulongshan&stop=launch": [
+      3.9839999999985594,
+      [
+        "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        1920,
+        1080,
+        "ultra"
+      ],
+      "158.0.8127.108"
+    ],
+    "gulongshan&stop=launch&quality=mobile-60": [
+      2.4840000000003783,
+      [
+        "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        1920,
+        1080,
+        "mobile-60"
+      ],
+      "158.0.8127.108"
+    ],
+    "fleet": {
+      "fps": 149.21,
+      "low": 59.52,
+      "maximum": [
+        111,
+        74,
+        12,
+        25,
+        1
+      ],
+      "mean": [
+        111.0,
+        74.0,
+        12.0,
+        25.0,
+        1.0
+      ],
+      "pose": {
+        "mode": "on-foot",
+        "vehicleKind": null,
+        "position": [
+          9.265127337890428,
+          -7.777942061598089,
+          -44.36093533653267
+        ],
+        "yaw": 0.082934349229073,
+        "anim": "sit",
+        "speedKmh": 7.96243507512567,
+        "raft": {
+          "stroke": 1,
+          "phase": 21.107963000000076,
+          "moored": false
+        }
+      },
+      "memory": {
+        "geometries": 101,
+        "textures": 94
+      },
+      "distribution": {
+        "gulongshan-scenic-roads-hub": 23,
+        "guanglv-player-avatar": 16,
+        "古龙山河谷": 19,
+        "gulongshan-rafting-system": 3,
+        "tongling-grand-canyon": 2,
+        "双峡山脊": 1,
+        "remote-player-s_35bcccc42632": 7,
+        "remote-player-s_e9c799ebbd06": 7,
+        "remote-player-s_e41bfa7e6c41": 7,
+        "guanglv-sky-dome": 1,
+        "Mesh_1488": 1,
+        "Mesh_1480": 1,
+        "Mesh_1482": 1,
+        "Mesh_1483": 1,
+        "Mesh_1481": 1,
+        "Mesh_1486": 1,
+        "Scene_1505": 1,
+        "Scene_1508": 1,
+        "Scene_1491": 1,
+        "Scene_1494": 15,
+        "Scene_1511": 1
+      }
+    }
+  },
+  []
+]

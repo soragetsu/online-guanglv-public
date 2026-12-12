@@ -1,3 +1,4 @@
+import { westAsphalt } from './west-drive';
 import * as THREE from 'three';
 import { buildRelief } from './landscape';
 import { createRaftModel } from './raft-model';
@@ -168,7 +169,7 @@ class GulongshanWorld implements IWorldModule<WorldRuntimeContext> {
       const t = 0.164 + ((this.elapsed * 0.009 + 0.154 + i * 0.11) % 0.314);
       const r = this.canyon.sampleAt(t);
       boat.visible = Math.hypot(x - 5, z + 56) < 42 && !this.rafting?.isActive();
-      boat.position.copy(r.point).addScaledVector(r.right, 0.6);
+      boat.position.copy(r.point).addScaledVector(r.right, 0.6 + 3 * r.split);
       boat.rotation.y = Math.atan2(-r.tangent.x, -r.tangent.z);
       const paddle = boat.getObjectByName('paddle');
       if (paddle) paddle.rotation.z = 0.58 * Math.sin(this.elapsed * 4);
@@ -271,12 +272,10 @@ class GulongshanWorld implements IWorldModule<WorldRuntimeContext> {
     if (Math.abs(x) <= 54 && z >= 26 && z <= 96) return 'granite'; // Hub Plaza
     if (Math.abs(x) <= 10 && z >= 90 && z <= 172) return 'asphalt'; // S60 Entry Avenue
     if (Math.abs(x - 56) <= 10 && z >= -58 && z <= 64) return 'asphalt'; // East Scenic Drive
-    if (Math.abs(x + 104) <= 12 && z >= -58 && z <= 64) return 'asphalt'; // West Scenic Drive
-    if (Math.abs(z - 58) <= 9 && x >= -114 && x <= -48) return 'asphalt'; // South-West Connector
-    if (Math.abs(z + 52) <= 9 && x >= -112 && x <= 62) return 'asphalt'; // Sky Bridge Axis
+    if (westAsphalt(x, z)) return 'asphalt';
+    if (Math.abs(z + 52) <= 9 && x >= -64 && x <= 62) return 'asphalt'; // Sky Bridge Axis
     if (Math.abs(z - 8) <= 9 && x >= 44 && x <= 164) return 'asphalt'; // Overlook East Spur
     if (Math.abs(x - 156) <= 12 && z >= -166 && z <= 14) return 'asphalt'; // Overlook North Spur
-    if (Math.abs(x + 84) <= 10 && z >= 54 && z <= 136) return 'asphalt'; // Return Highway Spur
     return 'grass';
   }
 

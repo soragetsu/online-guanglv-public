@@ -14,6 +14,10 @@ export function buildRelief(canyon: GulongCanyonHandle) {
     [34, -22, 15, 21, 24],
     [37, -84, 21, 18, 31],
     [-58, 3, 28, 32, 46],
+    [-106, -93, 28, 33, 29],
+    [-122, 38, 15, 17, 5],
+    [-120, 4, 8, 18, 1.8],
+    [-83, -22, 11, 14, 2.6],
     [-71, -86, 30, 24, 49],
     [-31, -135, 37, 42, 87],
     [26, -165, 35, 41, 76],
@@ -66,6 +70,7 @@ export function buildRelief(canyon: GulongCanyonHandle) {
       if (z > 50 && Math.abs(x + 84) < 15) h *= smooth(Math.abs(x + 84), 10, 15);
       if (z > 100 && z < 180) h *= smooth(Math.abs(x), 10, 19);
       if (z > -15 && z < 26) h *= smooth(Math.abs(z - 8), 8, 15);
+      if (x < -60 && x > -115 && z > -64 && z < -40) h *= smooth(Math.abs(z + 52), 9, 12);
       if (x < -128 && z < 24) h = 0;
       const floor = x < -130 && z < 24 ? -26 : -0.16;
       const y = floor + h + (0.6 + ridge) * smooth(h, 0, 4);

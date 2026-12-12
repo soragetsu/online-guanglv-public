@@ -196,6 +196,7 @@ export function growForest(
     for (let j = 0; j < 3; j++)
       fern(x + rand() * 2 - 1, z + rand() * 2 - 1, 0.8, 0.9 + rand() * 0.74);
   }
+  const crowns: THREE.Vector3[] = [];
   for (const [x, z] of [
     [-138, -24],
     [-137, -45],
@@ -217,26 +218,27 @@ export function growForest(
     [-231, -147],
   ]) {
     const start = new V(x, ground(x, z) - 0.66, z);
-    const knot = start.clone().add(new V(rand() * 2 - 1, 6 + rand() * 3, rand() * 2 - 1));
+    const knot = start.clone().add(new V(rand() * 2 - 1, 9.5 + rand() * 2.5, rand() * 2 - 1));
     forest.stem(start, knot, 0.85, 0x554633, 0.37, 8);
     for (let i = 0; i < 8; i++) {
       const a = i * 2.4;
       const dir = new V(cos(a), 0, sin(a));
       const end = knot.clone().addScaledVector(dir, 3 + rand() * 4);
-      end.y += rand() * 6;
+      end.y += rand() * 5;
+      crowns.push(end);
       forest.stem(knot, end, 0.34, 0x473627, 0.13);
       for (let j = 0; j < 6; j++) {
         const cluster = end.clone().add(new V(rand() * 5 - 2.5, rand() * 2, rand() * 5 - 2.5));
         forest.solid(
           cluster,
           new V(3.5, 1.72, 3.55),
-          i % 2 ? 0x30684c : 0x58893d,
-          0.5 + rand() * 0.8,
+          i % 2 ? 0x2e6255 : 0x54765a,
+          0.79 + rand() * 0.32,
           true
         );
       }
       // 小枝从大冠团边缘探出，枝梢叶簇切开整块暗面。
-      for (let n = 0; n < 9; n++) {
+      for (let n = 0; n < 5; n++) {
         const a = n * 2.4 + i,
           dir = new V(cos(a), 0, sin(a));
         const base = end
@@ -260,7 +262,7 @@ export function growForest(
             .clone()
             .lerp(endLeaf, 0.42)
             .add(new V(0, 0.08, 0));
-          const tint = n % 2 ? 0x42793c : 0x6e983f;
+          const tint = n % 2 ? 0x457057 : 0x638357;
           forest.tri(
             p,
             mid.clone().addScaledVector(dir, 0.43),
@@ -277,10 +279,10 @@ export function growForest(
           );
         }
       }
-      if (i % 2 === 0) continue;
+      if (i % 4 !== 1) continue;
       let v = end;
       for (let j = 1; j <= 8; j++) {
-        const p = end.clone().add(new V(0.35 * sin(j * 0.6), -j * 0.73, 0.3 * cos(j * 0.8)));
+        const p = end.clone().add(new V(0.35 * sin(j * 0.6), -j * 0.55, 0.3 * cos(j * 0.8)));
         forest.stem(v, p, 0.044, 0x47502d, 0.045, 3);
         for (const s of [-1, 1]) {
           const mid = p.clone().add(new V(s * 0.24, 0.24, 0.12));
@@ -289,7 +291,7 @@ export function growForest(
             mid,
             p.clone().add(new V(s * 0.35, -0.23, 0.07)),
             p.clone().add(new V(0.03, -0.24, 0)),
-            0x679f41,
+            0x557954,
             0.7 + rand() * 0.42
           );
         }
@@ -347,6 +349,7 @@ export function growForest(
     }
   }
   return {
+    crowns,
     trees: forest.mesh(root, '通灵·林冠与藤瀑', material),
     leaves: ferns.mesh(root, '通灵·羽状桫椤林', material),
     specimens,

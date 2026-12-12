@@ -1,3 +1,4 @@
+import { westDrive } from './west-drive';
 import { batchStructures, eaves } from './landscape';
 import * as THREE from 'three';
 import type { Vec3Tuple, WorldPortalConfig } from '@guanglv/shared-protocol';
@@ -347,13 +348,47 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
   addFlatRoad(156, -152, 26, 26, 'none'); // Overlook Parking Pad
 
   // West Scenic Road: West Bridge Landing (-64, -52) -> Tongling Gate Parking (-106, -34) -> South to Plaza
-  addFlatRoad(-86, -52, 46, 12.5, 'x');
-  addFlatRoad(-104, 3, 12.5, 118, 'z');
-  addFlatRoad(-78, 58, 60, 12.5, 'x');
-  addFlatRoad(-114, -34, 24, 32, 'none'); // Tongling Gate Parking Lot
+  westDrive(root, ctx, asphaltMat, laneWhiteMat, laneGoldMat, concreteMat);
+  const block = (
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    mat: THREE.Material,
+    solid = false
+  ) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    root.add(m);
+    if (solid) physics.addStaticBox([x, y, z], [w / 2, h / 2, d / 2]);
+  };
+  // 车位面向车道，中央横道直达红门，候车亭避开接驳触发点。
+  block(-114, 0.065, -34, 24, 0.13, 32, asphaltMat, true);
+  block(-128, 0.07, -34, 4, 0.14, 5, graniteMat, true);
+  block(-124, 0.147, -34, 8, 0.024, 4.8, graniteMat);
+  for (let i = 0; i < 10; i++) block(-119 + i * 1.05, 0.156, -34, 0.54, 0.024, 3.6, laneWhiteMat);
+  for (let i = 0; i <= 4; i++) block(-114, 0.154, -28 + i, 3, 0.02, 0.09, tealAccentMat);
+  for (let i = 0; i <= 3; i++) block(-120 + i * 3.45, 0.154, -46, 0.12, 0.02, 5.8, laneWhiteMat);
+  for (const z of [-48, -44])
+    for (const x of [-127, -123]) block(x, 1.44, z, 0.2, 2.7, 0.2, woodMat, true);
+  const canopy = eaves(6, 6, 1.15, roofDarkMat);
+  canopy.position.set(-125, 2.78, -46);
+  root.add(canopy);
+  block(-126.6, 0.47, -46, 0.7, 0.68, 3.4, woodMat, true);
+  for (const [x, z, d] of [
+    [-113, 9, 29],
+    [-95, 10, 36],
+    [-95, -25, 12],
+  ]) {
+    block(x, 0.28, z, 0.64, 0.56, d, rockMat, true);
+    block(x, 0.59, z, 0.78, 0.1, d, concreteMat);
+  }
 
   // Return Highway Spur (South-West from Plaza to Return Gantry at x = -84, z = +126)
-  addFlatRoad(-84, 96, 14, 72, 'z');
+  block(-84, 0.065, 95, 14, 0.13, 74, asphaltMat, true);
+  for (let z = 70; z < 132; z += 8) dashTransforms.push({ x: -84, y: 0.155, z, rotY: 0 });
 
   // Parking bay markings at Hub East Parking (+34, +68)
   for (let i = 0; i < 5; i++) {
@@ -850,7 +885,12 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
     for (let i = 0; i < 11; i++) treePositions.push([side * (10 + i * 2.5), 0, 25.5 + Math.sin(i)]);
     for (let i = 0; i < 16; i++) treePositions.push([56 + side * 10, 0, -41 + i * 2.8]);
     for (let i = 0; i < 17; i++) {
-      treePositions.push([-104 + side * 11, 0, -10 + i * 3.55]);
+      if (i % 3 !== 1 && (side > 0 || i > 5))
+        treePositions.push([
+          -104 + side * (12.5 + 1.6 * Math.sin(i * 5)),
+          0,
+          -11 + i * 3.15 + Math.cos(i),
+        ]);
       treePositions.push([156 + side * 10, 0, -123 + i * 6.45]);
       treePositions.push([68 + i * 4, 0, 8 + side * 10]);
     }
@@ -882,7 +922,11 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
   // 让桥头和观景支路标牌前方留出净空，连同对应的树干碰撞一起移除。
   for (let i = treePositions.length - 1; i >= 0; i--) {
     const [x, , z] = treePositions[i];
-    if (Math.hypot(x - 65, z + 42) < 5.5 || Math.hypot(x - 144, z - 15) < 5.5)
+    if (
+      (x < -88 && x > -131 && z < -14 && z > -61) ||
+      Math.hypot(x - 65, z + 42) < 5.5 ||
+      Math.hypot(x - 144, z - 15) < 5.5
+    )
       treePositions.splice(i, 1);
   }
   const grove = createInstancedTrees(styleUnifier, treePositions, 707);
@@ -896,7 +940,8 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
       v = (i * 0.397823) % 1;
     const z = -62 - 24 * u;
     const x = i % 2 === 0 ? -9 - 21 * v : 17 + 6 * v;
-    if ((z < -75 && x > 0) || (x < -7 && z < -78)) continue;
+    // 加宽河口后将坡林退到山脊，避开水道上方的悬空位置。
+    if ((z < -75 && x > 0) || (x < -7 && z < -78) || (x < 0 ? x > -17 : x < 21)) continue;
     slopeTrees.push([x, -0.5, z]);
   }
   const fringe = createInstancedTrees(styleUnifier, slopeTrees, 731);
@@ -929,6 +974,8 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
   fence(38, 24, 38, 14.6);
   fence(38, 9.4, 38, -45);
   fence(-36, 24, -36, -45);
+  block(-36, 0.17, -10.5, 0.48, 0.34, 69, rockMat);
+  block(-36, 0.17, -86, 0.48, 0.34, 52, rockMat);
   fence(-36, -60, -36, -112);
   fence(38, -60, 38, -64);
   fence(38, -64, 140, -64);
@@ -1072,9 +1119,11 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
 
   addRoadSignPost(48, 36, -Math.PI * 0.15, '↑ 起漂码头 / 高空大桥', '东行 → 彩虹大瀑布观景台');
   addRoadSignPost(65, -42, -Math.PI * 0.5, '← 古龙高空峡谷大桥', '直通通灵大峡谷（车程3分钟）');
-  addRoadSignPost(-95, -46, Math.PI * 0.25, '← 通灵大峡谷景区', '侏罗纪植物研学 · 188.6m 巨瀑');
+  addRoadSignPost(-95, -14, -0.3, '← 通灵入口 · 停车', '沿主路右转上大桥');
+  addRoadSignPost(-123, -43, 1.2, '接驳候车', '前往起漂码头');
+  addRoadSignPost(-119, -21, 0.92, '电驴停放 · 取车', '沿斑马线步行入谷');
   addRoadSignPost(144, 15, Math.PI, '↑ 128m 古龙彩虹瀑布', '悬崖观景台 & 生态停车场');
-  addRoadSignPost(-62, 68, Math.PI * 0.2, '← S60 合那高速返程', '前往广旅环桂出发港');
+  addRoadSignPost(-73, 49, 1.35, '通灵入口 ↗', '左转 · S60 返程');
 
   addRoadSignPost(-9.4, 99, 0.22, '← 通灵大峡谷', '雨林栈道  ·  水帘洞');
   addRoadSignPost(9.4, 99, -0.22, '古龙山漂流 →', '起漂码头  ·  跨谷桥');

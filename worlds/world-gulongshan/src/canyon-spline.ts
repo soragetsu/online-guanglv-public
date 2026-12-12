@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { AcousticZoneDef } from '@guanglv/shared-protocol';
 import type { WorldRuntimeContext } from '@guanglv/engine-core';
-import { bay, flowAt } from './river-flow';
+import { bay, flowAt, fork, splitAt, widening } from './river-flow';
 import { growBanks } from './riparian';
 
 const { sin, cos, PI } = Math;
@@ -40,6 +40,7 @@ export function buildGulongCanyonRiver(ctx: WorldRuntimeContext) {
     const covered = (t >= 0.135 && t <= 0.214) || (t >= 0.444 && t <= 0.729);
     const halfWidth =
       4.8 +
+      3.6 * widening(t * totalLengthM) +
       sin(t * 32) * 0.67 +
       1.7 * (1 - smooth(t, 0.055, 0.12)) +
       5 * smooth(t, 0.8, 0.9) +
@@ -50,6 +51,7 @@ export function buildGulongCanyonRiver(ctx: WorldRuntimeContext) {
       tangent,
       right,
       halfWidth,
+      split: widening(t * totalLengthM),
       caveFactor,
       rapidFactor,
       actIndex,
@@ -164,11 +166,13 @@ export function buildGulongCanyonRiver(ctx: WorldRuntimeContext) {
         return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
       }
       void main(){
-        float x=(coord.x-.5)*data.z*2., s=coord.y*277.254;
+        float x=(coord.x-.5)*data.z*2., s=coord.y*${totalLengthM.toFixed(4)};
         float bank=abs(coord.x*2.-1.);
         float channel=.35*sin(coord.y*31.)-.39*exp(-pow(abs((coord.y-.341)*32.),2.));
         float drift=1.3+.92*data.y-.29*data.x-.56*smoothstep(.81,.89,coord.y);
         drift*=1.-.74*min(1.,pow(abs(x/data.z-channel),2.)*1.38);
+        float forkMask=smoothstep(62.,74.,s)*(1.-smoothstep(101.,113.,s));
+        drift=mix(drift,x<0.?2.85:1.04,forkMask);
         float flow=s-clock*1.3;
         float phase=fract(clock/4.);
         float other=fract(phase+.5);
@@ -189,6 +193,8 @@ export function buildGulongCanyonRiver(ctx: WorldRuntimeContext) {
         vec3 col=mix(green,sky,.21+f*.59)+glint*.46;
         float light=.5+.5*sin(s*.32+x*.4+a);
         col=mix(col*sun,vec3(.004,.024,.058)+vec3(.01,.21,.32)*light*b*b,data.x);
+        float seams=1.-smoothstep(.15,.68,abs(abs(x)-4.+.19*sin(s*1.3)));
+        col+=vec3(.45,.67,.61)*forkMask*seams*smoothstep(.47,.82,filament)*(x<0.?1.:.34);
         float age=clock-splash.w;
         float ring=length(pos.xz-splash.xz)-age*.84;
         float echo=(1.-smoothstep(.014,.065,abs(ring)))*(1.-smoothstep(.05,1.17,age));
@@ -353,12 +359,26 @@ export function buildGulongCanyonRiver(ctx: WorldRuntimeContext) {
       return [p, new THREE.Color()];
     });
   }
+  // 分水岩由同一里程包络生成，两侧从水下抬起，在中脊合拢。
+  grid(16, 64, stone, (i, j) => {
+    const m = fork.start + ((fork.end - fork.start) * i) / 64;
+    const row = sampleAt(m / totalLengthM);
+    const u = j / 8 - 1,
+      k = splitAt(m);
+    const p = row.point.clone().addScaledVector(row.right, (u * 1.55 - 0.32) * k);
+    const rough = 0.12 * sin(i * 1.4 + j * 0.8) + 0.07 * cos(i * 2.3 - j);
+    p.y += -0.38 + k * (1.72 + rough + 0.31 * sin(m * 0.9)) * (1 - u ** 4);
+    return [
+      p,
+      new THREE.Color(p.y > row.point.y + 0.7 ? 0x668243 : 0x666c5e).multiplyScalar(0.76 + rough),
+    ];
+  });
   const marker = sampleAt(bay);
   const buoy = new THREE.Mesh(
     new THREE.SphereGeometry(0.32, 10, 7),
     new THREE.MeshStandardMaterial({ color: 0xff6739 })
   );
-  buoy.position.copy(marker.point).addScaledVector(marker.right, 4);
+  buoy.position.copy(marker.point).addScaledVector(marker.right, 6.4);
   root.add(buoy);
   // 落水后向外飞溅的雾团共用一个点池。
   const sprayGeo = new THREE.BufferGeometry();

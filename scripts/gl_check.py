@@ -112,6 +112,69 @@ with sync_playwright() as pw:
             page.evaluate("p=>e.teleportOnFoot(p,0)",pos)
             page.wait_for_timeout(1500)
         print(page.evaluate("[checks.length,checks.filter(([a,b])=>a!==b).length,checks.at(-1)]"))
+    if mode=='revision':
+        boot('gulongshan')
+        for weather in ['clear','storm']:
+            page.evaluate("w=>e.updateEnvironment({weatherMode:'manual',weather:w})",weather)
+            for name,pos,yaw,pitch in [
+                ('West',[-57,.4,58],1.57,.22),('Turn',[-104,.4,16],.2,.14),
+                ('Park',[-103,.4,-24],1.21,.22),('Exit',[-120,.4,-39],-1.91,.2),
+                ('Gate',[-137,.2,-34],1.57,.12),('Forest',[-166,-2,-34],0,.13),
+                ('Bend',[-171,-11,-110],1.57,.08)]:
+                if weather=='storm' and name in ['West','Turn','Park','Exit']:continue
+                page.evaluate("([p,y,a])=>{e.teleportOnFoot(p,y);e.input.alignCameraTo(y,a)}",[pos,yaw,pitch])
+                sample(weather+name)
+    if mode=='landing':
+        boot('gulongshan')
+        page.wait_for_timeout(950)
+        checks=page.evaluate('''()=>{
+          const points=[]
+          for(const d of [-4,0,4]){
+            function probe(x,z){
+              const y=1-e.worldPhysics.castGroundRay([x,1,z],2)
+              points.push([x,z,y,e.currentWorld.querySurface([x,y,z])])
+            }
+            for(let x=-55;x>=-88;x--)probe(x,58+d)
+            for(let i=0;i<=32;i++){
+              const a=i*Math.PI/64
+              probe(-88-(16+d)*Math.sin(a),42+(16+d)*Math.cos(a))
+              probe(-88-(16+d)*Math.cos(a),-36-(16+d)*Math.sin(a))
+            }
+            for(let z=42;z>=-36;z--)probe(-104-d,z)
+            for(let x=-88;x<=-64;x++)probe(x,-52-d)
+          }
+          return points
+        }''')
+        (out/'ground.json').write_text(json.dumps(checks))
+        bad=[r for r in checks if abs(r[2]-.14)>.01 or r[3]!='asphalt']
+        print('路面采样',len(checks),bad[:6],flush=True)
+        assert not bad
+        page.evaluate("()=>{if(e.activeVehicle)e.exitCurrentVehicle();e.enterVehicle(e.worldVehicles.find(v=>v.kind==='suv'))}")
+        for x,yaw,goal in [(-89,-1.570796,-39),(-39,1.570796,-88)]:
+            page.evaluate('([x,a])=>{e.vehicle.teleport([x,x<-64?.32:4.8,-52],a);e.input.alignCameraTo(a)}',[x,yaw])
+            page.wait_for_timeout(800)
+            shot('bridge'+str(x))
+            page.keyboard.down('w')
+            page.wait_for_function("g=>g<-64?e.vehicle.getPosition()[0]<g:e.vehicle.getPosition()[0]>g",arg=goal,timeout=13000)
+            page.keyboard.up('w')
+            print('桥头',page.evaluate("e.vehicle.getPosition()"))
+    if mode=='overview':
+        boot('gulongshan')
+        page.evaluate('''()=>{
+          e.teleportOnFoot([-104,.4,8],0)
+          const pipe=e.renderPipeline,draw=pipe.render
+          window.view=[-90,117,5]
+          pipe.render=function(...args){
+            e.camera.position.set(...view)
+            e.camera.rotation.set(-Math.PI/2,0,0,'YXZ')
+            e.camera.updateMatrixWorld()
+            return draw.apply(this,args)
+          }
+        }''')
+        for name,view in [('overview',[-90,117,5]),('landing',[-87,58,-40]),('junction',[-87,58,49])]:
+            page.evaluate("v=>window.view=v",view)
+            page.wait_for_timeout(1100)
+            shot(name)
     if mode=='feedback':
         boot('gulongshan')
         def place(pos,yaw,pitch=.16):
@@ -442,6 +505,95 @@ with sync_playwright() as pw:
                 break
             page.keyboard.press('p')
             page.wait_for_timeout(250)
+    if mode=='moving':
+        boot('gulongshan')
+        page.wait_for_timeout(900)
+        page.evaluate('''()=>{
+          if(e.activeVehicle)e.exitCurrentVehicle()
+          e.enterVehicle(e.worldVehicles.find(v=>v.kind==='bus'))
+          e.vehicle.teleport([-104,.32,40],0)
+          e.input.alignCameraTo(0)
+        }''')
+        page.wait_for_timeout(900)
+        page.keyboard.down('w')
+        sample('bus')
+        page.keyboard.up('w')
+        print('行车终点',page.evaluate('e.vehicle.getPosition()'))
+        page.evaluate("e.exitCurrentVehicle();e.sendWorldCommand('shuttle-to-launch')")
+        page.wait_for_timeout(900)
+        page.evaluate("e.sendWorldCommand('rafting-start');e.sendWorldCommand('rafting-jump-progress',{t:.205})")
+        page.keyboard.down('w')
+        seconds=27
+        sample('passage')
+        page.keyboard.up('w')
+        m=page.evaluate("e.currentWorld.canyon.wake.y*e.currentWorld.canyon.totalLengthM")
+        print('航行里程',m)
+        assert m>102
+    if mode=='west':
+        boot('gulongshan')
+        page.wait_for_timeout(900)
+        for i,kind in enumerate(['suv','bus','escooter']):
+            page.evaluate('k=>{if(e.activeVehicle)e.exitCurrentVehicle();e.enterVehicle(e.worldVehicles.find(v=>v.kind===k))}',kind)
+            for z,yaw,goal in [(36,0,-20),(-25,3.141593,29)]:
+                page.evaluate('([z,a])=>{e.vehicle.teleport([-104,.32,z],a);e.input.alignCameraTo(a)}',[z,yaw])
+                page.wait_for_timeout(750)
+                shot(kind+str(z))
+                page.keyboard.down('w')
+                page.wait_for_function('g=>{let [x,y,z]=e.vehicle.getPosition();return Math.abs(x+104)<5 && y>-.1 && (g<0?z<=g:z>=g)}',arg=goal,timeout=16000)
+                page.keyboard.up('w')
+                print(kind,page.evaluate("e.vehicle.getPosition()"),flush=True)
+                page.keyboard.down('Space')
+                page.wait_for_timeout(900)
+                page.keyboard.up('Space')
+            page.evaluate('i=>e.vehicle.teleport([-118.27+3.45*i,.32,-40],Math.PI)',i)
+            page.wait_for_timeout(650)
+            page.keyboard.down('s')
+            page.wait_for_function('e.vehicle.getPosition()[2]<-42.5',timeout=6000)
+            page.keyboard.up('s')
+            page.evaluate('()=>e.exitCurrentVehicle()')
+            page.wait_for_timeout(600)
+            assert page.evaluate("!e.activeVehicle && e.player.getPosition()[1]>-1")
+            page.evaluate("e.teleportOnFoot([-119,.3,-24],0)")
+            page.wait_for_timeout(450)
+            page.evaluate("e.sendWorldCommand('shuttle-to-car')")
+            page.wait_for_timeout(600)
+            assert page.evaluate("e.player.getPosition()[2]<-39")
+            print('倒车、下车和取车通过',kind,flush=True)
+    if mode=='fork':
+        boot('gulongshan&stop=launch')
+        page.keyboard.press('f')
+        page.wait_for_timeout(600)
+        paths=page.evaluate('''()=> {
+          const {rafting:boat,canyon:c}=e.currentWorld, input=e.latestInputState
+          const result=[]
+          for(const k of ['free','fast','stop','auto']){
+            boat.jumpProgress((20/c.totalLengthM-.04)/.85)
+            boat.setMode(k==='auto'?'relaxed':'fun')
+            let m=20,hold=0,path=[]
+            for(let i=0;i<11000&&m<150;i++){
+              let steer=k==='fast'&&m>=62&&m<71?-1:0
+              let throttle=k==='stop'&&m>91&&hold<120?-1:hold>=120?1:0
+              e.latestInputState={...input,steer,throttle}
+              boat.update(1/60)
+              m=c.wake.y*c.totalLengthM
+              const parked=e.getLocalPosePacket().raft.moored
+              if(parked)hold++
+              if(i%12===0)path.push([i/60,+m.toFixed(3),+c.wake.x.toFixed(3),parked])
+            }
+            result.push(path)
+          }
+          e.latestInputState=input
+          return result
+        }''')
+        (out/'tracks.json').write_text(json.dumps(paths))
+        for path in paths:
+            print(next(row for row in path if row[1]>85),sum(r[-1] for r in path),path[-1])
+            assert path[-1][1]>149 and all(abs(row[2])>2.8 for row in path if 82<row[1]<95)
+        assert any(r[-1] for r in paths[2])
+        assert [next(row[2]>0 for row in path if row[1]>85) for path in paths]==[True,False,True,True]
+        for m in [68,87,106]:
+            page.evaluate('m=>e.currentWorld.rafting.jumpProgress((m/e.currentWorld.canyon.totalLengthM-.04)/.85)',m)
+            sample('fork'+str(m))
     if mode=='bend':
         boot('gulongshan&stop=launch')
         page.keyboard.press('f')

@@ -1,0 +1,188 @@
+[
+  {
+    "gulongshan&stop=launch": [
+      3.9060000000008586,
+      [
+        "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        1920,
+        1080,
+        "ultra"
+      ],
+      "158.0.8127.108"
+    ],
+    "fork68": {
+      "fps": 163.29,
+      "low": 58.14,
+      "maximum": [
+        71,
+        40,
+        6,
+        25,
+        1
+      ],
+      "mean": [
+        71.0,
+        40.0,
+        6.0,
+        25.0,
+        1.0
+      ],
+      "pose": {
+        "mode": "on-foot",
+        "vehicleKind": null,
+        "position": [
+          11.163454006337524,
+          -7.884389738834756,
+          -50.7647487100152
+        ],
+        "yaw": 0.18949788803260992,
+        "anim": "sit",
+        "speedKmh": 3.846902985932454,
+        "raft": {
+          "stroke": 0.4,
+          "phase": 9.326939999999954,
+          "moored": false
+        }
+      },
+      "memory": {
+        "geometries": 84,
+        "textures": 61
+      },
+      "distribution": {
+        "gulongshan-scenic-roads-hub": 22,
+        "古龙山河谷": 18,
+        "gulongshan-rafting-system": 2,
+        "tongling-grand-canyon": 2,
+        "双峡山脊": 1,
+        "guanglv-sky-dome": 1,
+        "Mesh_1488": 1,
+        "Mesh_1480": 1,
+        "Mesh_1482": 1,
+        "Mesh_1483": 1,
+        "Mesh_1481": 1,
+        "Mesh_1486": 1,
+        "Scene_1505": 1,
+        "Scene_1508": 1,
+        "Scene_1491": 1,
+        "Scene_1494": 15,
+        "Scene_1511": 1
+      }
+    },
+    "fork87": {
+      "fps": 164.96,
+      "low": 152.67,
+      "maximum": [
+        61,
+        30,
+        6,
+        25,
+        1
+      ],
+      "mean": [
+        61.0,
+        30.0,
+        6.0,
+        25.0,
+        1.0
+      ],
+      "pose": {
+        "mode": "on-foot",
+        "vehicleKind": null,
+        "position": [
+          4.804536338593315,
+          -8.498890186369529,
+          -68.88235870732952
+        ],
+        "yaw": 0.4296982365744549,
+        "anim": "sit",
+        "speedKmh": 3.7419917912191822,
+        "raft": {
+          "stroke": 0.4,
+          "phase": 9.875662399999996,
+          "moored": false
+        }
+      },
+      "memory": {
+        "geometries": 84,
+        "textures": 61
+      },
+      "distribution": {
+        "gulongshan-scenic-roads-hub": 21,
+        "古龙山河谷": 9,
+        "gulongshan-rafting-system": 2,
+        "tongling-grand-canyon": 2,
+        "双峡山脊": 1,
+        "guanglv-sky-dome": 1,
+        "Mesh_1488": 1,
+        "Mesh_1480": 1,
+        "Mesh_1482": 1,
+        "Mesh_1483": 1,
+        "Mesh_1481": 1,
+        "Mesh_1486": 1,
+        "Scene_1505": 1,
+        "Scene_1508": 1,
+        "Scene_1491": 1,
+        "Scene_1494": 15,
+        "Scene_1511": 1
+      }
+    },
+    "fork106": {
+      "fps": 164.95,
+      "low": 150.94,
+      "maximum": [
+        68,
+        37,
+        6,
+        25,
+        1
+      ],
+      "mean": [
+        66.7,
+        35.7,
+        6.0,
+        25.0,
+        1.0
+      ],
+      "pose": {
+        "mode": "on-foot",
+        "vehicleKind": null,
+        "position": [
+          0.7555607306770193,
+          -9.329452961639513,
+          -84.61812244435953
+        ],
+        "yaw": -0.27644348079538,
+        "anim": "sit",
+        "speedKmh": 4.169673533034527,
+        "raft": {
+          "stroke": 0.4,
+          "phase": 10.078961200000023,
+          "moored": false
+        }
+      },
+      "memory": {
+        "geometries": 84,
+        "textures": 61
+      },
+      "distribution": {
+        "gulongshan-scenic-roads-hub": 22,
+        "古龙山河谷": 16,
+        "gulongshan-rafting-system": 2,
+        "双峡山脊": 1,
+        "guanglv-sky-dome": 1,
+        "Mesh_1488": 1,
+        "Mesh_1480": 1,
+        "Mesh_1482": 1,
+        "Mesh_1483": 1,
+        "Mesh_1481": 1,
+        "Mesh_1486": 1,
+        "Scene_1505": 1,
+        "Scene_1508": 1,
+        "Scene_1491": 1,
+        "Scene_1494": 15,
+        "Scene_1511": 1
+      }
+    }
+  },
+  []
+]

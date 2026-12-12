@@ -97,6 +97,8 @@ export function createRaftingController(
   function locate(progress: number) {
     ride = new RiverMotion();
     ride.t = launch + (finish - launch) * M.clamp(progress, 0, 1);
+    // 从分水岩中段恢复时直接放到宽水道，不从岩内弹出。
+    ride.offset = canyon.sampleAt(ride.t).split * 4.25;
     elapsed = phase = hudTimer = accumulator = hintUntil = 0;
     discovered = false;
     touchX = touchY = 0;
@@ -289,16 +291,23 @@ export function createRaftingController(
         hintUntil = elapsed + 4;
         audio.playBadgeChime();
       }
+      const metres = t * canyon.totalLengthM;
       const title =
         reminder && elapsed < hintUntil
           ? '石幔 · 水滴携带矿物，层层沉积成帘'
           : reminder && t > 0.096 && t < 0.133
             ? '前方入洞，抬头看看钟乳石'
-            : ride.inBay
-              ? moored
-                ? '已停泊 · 可环顾合影'
-                : '右岸浮标 · 反桨靠泊'
-              : '';
+            : metres >= 58 && !ride.side && metres < 72
+              ? '桥下分流 · 提前向左划进急流，靠右可停泊'
+              : ride.side < 0
+                ? '左汊急流 · 顺流出弯'
+                : ride.inBay
+                  ? moored
+                    ? '已停泊 · 可环顾合影'
+                    : '右岸浮标 · 反桨靠泊'
+                  : ride.side > 0
+                    ? '右汊缓流 · 前方可停泊'
+                    : '';
       hudTimer -= dt;
       if (hudTimer <= 0) {
         hudTimer = 0.1;

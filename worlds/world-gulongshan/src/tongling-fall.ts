@@ -99,14 +99,14 @@ export function carveValley(
               y > 2 &&
               sin(x * 0.23 + z * 0.75 + y * 0.09) + cos(z * 0.45 + x * 0.72) > -0.1);
           const tone =
-            (0.52 + 0.12 * cos(x * 0.3 + z * 0.42) + 0.29 * rand() + 0.11 * sin(j * 2.9)) *
+            (0.61 + 0.09 * cos(x * 0.19 + z * 0.22) + 0.12 * rand() + 0.05 * sin(j * 2.9)) *
             (0.77 + (0.7 * j) / row.length);
           geology.quad(
             prev[j - 1],
             row[j - 1],
             p,
             prev[j],
-            green ? 0x427337 : y < -4 || cascade ? 0x384d50 : 0x637577,
+            green ? 0x476958 : y < -4 || cascade ? 0x384d50 : 0x637577,
             tone
           );
           if (green && j < row.length - 1 && rand() < 0.89) {
@@ -115,7 +115,7 @@ export function carveValley(
             geology.solid(
               shrub,
               new V(s, s * 0.67, s),
-              j % 2 ? 0x376247 : 0x659434,
+              j % 2 ? 0x385f52 : 0x587961,
               0.65 + rand() * 0.69,
               true
             );
