@@ -393,7 +393,7 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
 
   // Towering Karst Canyon Bridge Piers & Arch Pylons (video 01:04 hero silhouette!) + Instanced Cables (1 DC!)
   const cableInstances: Array<{ x: number; y: number; z: number; rotZ: number; len: number }> = [];
-  for (const px of [-24, 12]) {
+  for (const px of [-24, 15]) {
     for (const pz of [-56.4, -47.6]) {
       const pier = new THREE.Mesh(new THREE.BoxGeometry(2.2, 26, 2.2), concreteMat);
       pier.position.set(px, bridgeY - 13.5, pz);
@@ -590,7 +590,7 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
 
   const pierSignTex = makeCanvasSign(
     '古劳峡 · 暗河漂流起漂码头',
-    '按 [F] 穿救生衣登艇 · 趣味畅漂 / 松弛观光漂',
+    '按 [F] 穿救生衣登艇 · 自己掌舵 / 随水漂流',
     '#0369a1',
     '#facc15'
   );
@@ -758,7 +758,7 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
   ]);
   spawnNpc([-25, 0.16, 60], Math.PI * 0.45, 0x0284c7, 0xffffff, [
     '两座峡谷车程仅3分钟，一漂一走最地道！',
-    '东边起漂码头可体验现实版永夜星河溶洞！',
+    '东边起漂码头可体验穿山暗河！',
   ]);
   spawnNpc([23.5, -5.5, 15], -Math.PI * 0.6, 0xf97316, 0xfacc15, [
     '走近皮划艇按 [F] 穿救生衣开漂啦！',
@@ -766,7 +766,7 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
   ]);
   spawnNpc([139, 0.34, -146], -Math.PI * 0.5, 0xec4899, 0xfde047, [
     '哇！古龙山大瀑布阳光下真的有彩虹！',
-    '快看下面，漂流艇刚从星河溶洞穿出来！',
+    '快看下面，漂流艇刚从穿山溶洞穿出来！',
   ]);
   spawnNpc([-120, 0.16, -30], Math.PI * 0.5, 0x10b981, 0x065f46, [
     '欢迎走进通灵大峡谷“侏罗纪植物走廊”！',

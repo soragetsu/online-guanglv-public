@@ -350,7 +350,7 @@ export const App: React.FC = () => {
                 .claimReward({
                   actionKey: `rafting-run:${Date.now()}`,
                   worldId: 'world-gulongshan',
-                  reason: `完成古龙山暗河漂流（徽章 ${snap.badgesCollected ?? 0}/${snap.badgesTotal ?? 10}）`,
+                  reason: `完成古龙山暗河漂流`,
                   deltaCoins: coins,
                   stampId: 'stamp_gulongshan',
                 })

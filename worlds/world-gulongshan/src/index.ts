@@ -39,6 +39,7 @@ class GulongshanWorld implements IWorldModule<WorldRuntimeContext> {
   public async mount(ctx: WorldRuntimeContext): Promise<void> {
     this.elapsed = 0;
     this.activeCtx = ctx;
+    ctx.physics.characterFloorY = -22;
 
     ctx.styleUnifier.applyAtmosphere(ctx.scene, {
       skyColor: 0xc2ecff,
@@ -52,10 +53,10 @@ class GulongshanWorld implements IWorldModule<WorldRuntimeContext> {
     // 1. Drivable Scenic Ring Road, S60 Tunnel, Hub Plaza, Sky Bridge, Overlooks & NPCs
     this.roads = buildScenicRoadsAndHub(ctx);
 
-    // 2. Five-Act Gulongshan Karst River, Welcome Cave, Rapids, Starlight Cave & 128m Rainbow Waterfall
+    // 林荫峡谷、暗河与飞瀑潭共用连续河道。
     this.canyon = buildGulongCanyonRiver(ctx);
 
-    // 3. Rafting Controller (moored inflatable rafts + interactive fun/relaxed 3D rafting!)
+    // 船上视角与漂流操控。
     this.rafting = createRaftingController(ctx, this.canyon);
 
     // 4. Complementary Walking Zone: Tongling Grand Canyon (Red Gate, Jurassic Ferns, Water Curtain Cave, 188.6m Waterfall)

@@ -21,6 +21,8 @@ let rapierInitPromise: Promise<void> | null = null;
  * Every World gets its own PhysicsWorld so switching worlds guarantees 100% clean memory teardown.
  */
 export class PhysicsWorld {
+  // 峡谷码头、地下步道允许角色进入零标高以下。
+  public characterFloorY = 0;
   private world: RAPIER.World | null = null;
   private readonly triggers = new Map<string, TriggerZone>();
   private accumulator = 0;
