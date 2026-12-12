@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 type Section = {
+  m: number;
   point: THREE.Vector3;
   right: THREE.Vector3;
   halfWidth: number;
@@ -101,7 +102,8 @@ export function growBanks(root: THREE.Group, rows: Section[], stone: THREE.Mater
     const r = rows[i],
       t = i / (rows.length - 1);
     for (const side of [-1, 1]) {
-      if (side === 1 && (t < 0.085 || (t > 0.81 && t < 0.986))) continue;
+      if (side === -1 && r.m < 19) continue;
+      if (side === 1 && (r.m < 24 || (r.m > 648 && r.m < 704))) continue;
       const bank = r.point.clone().addScaledVector(r.right, side * (r.halfWidth + 0.55));
       const cave = r.covered;
       const width = 0.7 + random() * 0.92;

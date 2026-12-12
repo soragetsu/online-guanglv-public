@@ -112,6 +112,100 @@ with sync_playwright() as pw:
             page.evaluate("p=>e.teleportOnFoot(p,0)",pos)
             page.wait_for_timeout(1500)
         print(page.evaluate("[checks.length,checks.filter(([a,b])=>a!==b).length,checks.at(-1)]"))
+    if mode in ('stage','light','ride','physics'):
+        boot('gulongshan&stop=launch')
+        page.wait_for_timeout(850)
+        if mode=='stage':
+            shot('pier')
+        page.keyboard.press('f')
+        page.wait_for_timeout(550)
+        page.evaluate('''()=>{
+          window.boat=e.currentWorld.rafting
+          window.canyon=e.currentWorld.canyon
+          window.len=canyon.totalLengthM
+          window.jump=m=>boat.jumpProgress((m-11)/(len-43))
+          window.ctrl=boat.update.bind(boat)
+        }''')
+        assert page.evaluate('boat.isActive()')
+        if mode=='stage':
+            for m in [11,46,70,110,150,224,288,306,322,340,370,422,490,553,610,651,676]:
+                page.evaluate("m=>jump(m)",m)
+                page.wait_for_timeout(510)
+                shot('m'+str(m))
+                print(m,flush=True)
+        if mode=='light':
+            for name,h,w in [('dawn',7,'clear'),('sunset',17.7,'clear'),('night',22,'clear'),('storm',12,'storm')]:
+                page.evaluate("([timeHours,weather])=>{e.updateEnvironment({timeMode:'paused',timeHours,weatherMode:'manual',weather});jump(16)}",[h,w])
+                page.wait_for_timeout(1200)
+                shot(name)
+                page.evaluate('jump(312)')
+                page.wait_for_timeout(700)
+                shot(name+'Lake')
+        if mode=='ride':
+            page.evaluate('''()=>{
+              jump(11)
+              window.track=[]
+              const original=e.input.sample.bind(e.input)
+              const gates=[[35,-1.6],[128,2.5],[159,-2.6],[189,2.4],[432,2.6],[458,-2.5],[486,2.7],[511,-2.2],[554,2.5],[581,-2.6],[609,2.2]]
+              let prev=0
+              e.input.sample=function(...args){
+                const input=original(...args), m=canyon.wake.y*len, x=canyon.wake.x
+                const gate=gates.find(([s])=>s>m)
+                let goal=gate&&gate[0]-m<16?gate[1]:0
+                if(m>=58 && m<124)goal=-4.8
+                const steer=Math.max(-1,Math.min(1,(goal-x)*.42-(x-prev)*28))
+                prev=x
+                return {...input,steer,throttle:1,boost:m>380&&m<403,handbrake:m>566&&m<574}
+              }
+              window.store=__guanglvM5.getStoreSnapshot
+              framesGL.length=0
+              window.timer=setInterval(()=>{const r=store().rafting;track.push([performance.now(),r.metres,r.speedKmh,r.score,r.collisionCount,r.boostReadyPct])},200)
+            }''')
+            page.wait_for_function('store().rafting.finished',timeout=150000)
+            frames,track,hud=page.evaluate('()=>{clearInterval(timer);return [framesGL,track,store().rafting]}')
+            dt=sorted([b[0]-a[0] for a,b in zip(frames,frames[1:])],reverse=True)
+            perf=dict(fps=round(len(dt)*1000/sum(dt),2),low=round(1000*max(1,len(dt)//100)/sum(dt[:max(1,len(dt)//100)]),2),maxMs=round(dt[0],2),calls=max(f[1] for f in frames))
+            print(perf,hud,flush=True)
+            (out/'trip.json').write_text(json.dumps([perf,hud,track,errors],ensure_ascii=False),encoding='utf8')
+            assert hud['score']>=4 and max(r[2] for r in track)>40
+            shot('finish')
+            page.get_by_text('上岸',exact=True).first.click()
+            page.wait_for_timeout(1200)
+            assert not page.evaluate('boat.isActive()')
+            shot('walk')
+
+        if mode=='physics':
+            result=page.evaluate('''()=>{
+              const input=e.latestInputState
+              const runs=[]
+              for(const k of ['free','left','auto','sprint','stop']){
+                jump(11)
+                boat.setMode(k==='auto'?'relaxed':'fun')
+                let m=11,hold=0,track=[],top=0
+                for(let i=0;i<18000&&m<len-32.01;i++){
+                  let steer=k==='left'&&m>59&&m<74?-1:0
+                  let throttle=k==='stop'&&m>99&&hold<100?-1:hold>=100||k==='sprint'||k==='left'?1:0
+                  e.latestInputState={...input,steer,throttle,boost:k==='sprint'&&i%900<170,handbrake:false}
+                  ctrl(1/60)
+                  let next=canyon.wake.y*len
+                  top=Math.max(top,(next-m)*60)
+                  m=next
+                  if(e.getLocalPosePacket().raft.moored)hold++
+                  if(i%15===0)track.push([i/60,+m.toFixed(2),+canyon.wake.x.toFixed(2)])
+                }
+                runs.push({k,m,hold,top,track})
+              }
+              e.latestInputState=input
+              return runs
+            }''')
+            (out/'physics.json').write_text(json.dumps(result))
+            for row in result:
+                print(row['k'],row['m'],row['hold'],row['top'],row['track'][-1],next((v for v in row['track'] if v[1]>=96),None))
+            assert all(row['m']>679 for row in result)
+            assert result[-1]['hold']>=100
+            lanes=[next(v[2] for v in r['track'] if v[1]>=96) for r in result]
+            assert lanes[1]<-3 and lanes[0]>3 and lanes[2]>3
+            assert result[3]['track'][-1][0]<result[0]['track'][-1][0]
     if mode=='revision':
         boot('gulongshan')
         for weather in ['clear','storm']:
@@ -124,6 +218,23 @@ with sync_playwright() as pw:
                 if weather=='storm' and name in ['West','Turn','Park','Exit']:continue
                 page.evaluate("([p,y,a])=>{e.teleportOnFoot(p,y);e.input.alignCameraTo(y,a)}",[pos,yaw,pitch])
                 sample(weather+name)
+    if mode=='shore':
+        boot('gulongshan')
+        page.wait_for_timeout(1000)
+        samples=page.evaluate('''()=>{
+          let bad=[]
+          for(let z=-43;z<=23;z++)for(const d of [-4,0,4]){
+            const x=56-9*Math.sin(Math.PI*Math.min(1,(z+52)/52))**2+d
+            const y=1-e.worldPhysics.castGroundRay([x,1,z],2)
+            if(Math.abs(y-.14)>.015||e.currentWorld.querySurface([x,y,z])==='grass')bad.push([x,y,z])
+          }
+          return bad
+        }''')
+        print('异常路面',samples,flush=True)
+        for name,pos,yaw in [('road',[55,.34,17],.17),('rim',[47,.34,-22],-.15),('cross',[6,6.8,-61],0),('deck',[22,-5.25,12],.93),('arrival',[95,-13.6,-159],2.4)]:
+            page.evaluate("([p,y])=>{e.teleportOnFoot(p,y);e.input.alignCameraTo(y,.18)}",[pos,yaw])
+            sample(name)
+        assert not samples
     if mode=='landing':
         boot('gulongshan')
         page.wait_for_timeout(950)
@@ -249,7 +360,7 @@ with sync_playwright() as pw:
         camera('pier')
         page.keyboard.press('f')
         page.wait_for_timeout(650)
-        page.evaluate("e.sendWorldCommand('rafting-jump-progress',{t:.56})")
+        page.evaluate("e.sendWorldCommand('rafting-jump-progress',{t:.52})")
         page.wait_for_timeout(600)
         camera('boat')
     if mode=='tti':
@@ -286,7 +397,7 @@ with sync_playwright() as pw:
         page.evaluate("e.teleportOnFoot([19.5,-5.25,12],1.57)")
         page.wait_for_timeout(700)
         page.keyboard.press('f')
-        for name,t in [('River',.016),('Cave',.13),('Cross',.191),('Dark',.61),('Fall',.92)]:
+        for name,t in [('River',.016),('Cave',.33),('Cross',.081),('Dark',.53),('Fall',.955)]:
             page.evaluate("t=>e.sendWorldCommand('rafting-jump-progress',{t})",t)
             if mode=='final':
                 page.wait_for_timeout(600)
@@ -316,7 +427,7 @@ with sync_playwright() as pw:
         page.keyboard.press('f')
         page.wait_for_timeout(750)
         page.evaluate("window.paddles=[];window.addEventListener('gulong-paddle',ev=>paddles.push(ev.detail))")
-        for key in ['左','右','划桨','反桨','跟拍','坐姿','观光漂流','自己掌舵']:
+        for key in ['左','右','划桨','反桨','稳','冲','坐姿','跟拍','观光漂流','自己掌舵']:
             page.get_by_text(key,exact=True).first.tap(timeout=3500)
             page.wait_for_timeout(180)
         print('触屏',page.evaluate("paddles"),flush=True)
@@ -412,16 +523,16 @@ with sync_playwright() as pw:
             hold('w',3800)
             hold('a',700)
             hold('d',730)
-            p.get_by_text('跟拍',exact=True).first.click()
+            p.get_by_text('坐姿',exact=True).first.click()
             wait(2800)
             p.get_by_text('观光漂流',exact=True).first.click()
             wait(5200)
-            p.get_by_text('坐姿',exact=True).first.click()
-            p.wait_for_function('store().rafting.progressPct>16',timeout=80000)
+            p.get_by_text('跟拍',exact=True).first.click()
+            p.wait_for_function('store().rafting.progressPct>7',timeout=80000)
             p.evaluate('e.input.alignCameraTo(0,.03)')
             wait(3200)
             shot('riverBridge')
-            p.wait_for_function('store().rafting.progressPct>34',timeout=65000)
+            p.wait_for_function('store().rafting.progressPct>43',timeout=65000)
             if p.get_by_text('停泊',exact=True).count():
                 p.get_by_text('停泊',exact=True).first.click()
                 wait(900)
@@ -521,7 +632,7 @@ with sync_playwright() as pw:
         print('行车终点',page.evaluate('e.vehicle.getPosition()'))
         page.evaluate("e.exitCurrentVehicle();e.sendWorldCommand('shuttle-to-launch')")
         page.wait_for_timeout(900)
-        page.evaluate("e.sendWorldCommand('rafting-start');e.sendWorldCommand('rafting-jump-progress',{t:.205})")
+        page.evaluate("e.sendWorldCommand('rafting-start');e.sendWorldCommand('rafting-jump-progress',{t:.058})")
         page.keyboard.down('w')
         seconds=27
         sample('passage')
@@ -567,12 +678,12 @@ with sync_playwright() as pw:
           const {rafting:boat,canyon:c}=e.currentWorld, input=e.latestInputState
           const result=[]
           for(const k of ['free','fast','stop','auto']){
-            boat.jumpProgress((20/c.totalLengthM-.04)/.85)
+            boat.jumpProgress((20-11)/(c.totalLengthM-43))
             boat.setMode(k==='auto'?'relaxed':'fun')
             let m=20,hold=0,path=[]
             for(let i=0;i<11000&&m<150;i++){
               let steer=k==='fast'&&m>=62&&m<71?-1:0
-              let throttle=k==='stop'&&m>91&&hold<120?-1:hold>=120?1:0
+              let throttle=k==='stop'&&m>99&&hold<120?-1:hold>=120?1:0
               e.latestInputState={...input,steer,throttle}
               boat.update(1/60)
               m=c.wake.y*c.totalLengthM
@@ -588,11 +699,11 @@ with sync_playwright() as pw:
         (out/'tracks.json').write_text(json.dumps(paths))
         for path in paths:
             print(next(row for row in path if row[1]>85),sum(r[-1] for r in path),path[-1])
-            assert path[-1][1]>149 and all(abs(row[2])>2.8 for row in path if 82<row[1]<95)
+            assert path[-1][1]>149 and all(abs(row[2])>2.8 for row in path if 87<row[1]<115)
         assert any(r[-1] for r in paths[2])
         assert [next(row[2]>0 for row in path if row[1]>85) for path in paths]==[True,False,True,True]
         for m in [68,87,106]:
-            page.evaluate('m=>e.currentWorld.rafting.jumpProgress((m/e.currentWorld.canyon.totalLengthM-.04)/.85)',m)
+            page.evaluate('m=>e.currentWorld.rafting.jumpProgress((m-11)/(e.currentWorld.canyon.totalLengthM-43))',m)
             sample('fork'+str(m))
     if mode=='bend':
         boot('gulongshan&stop=launch')
@@ -600,7 +711,7 @@ with sync_playwright() as pw:
         page.wait_for_timeout(500)
         data=page.evaluate("""()=>[0,1,2].map(k=>{
             const boat=e.currentWorld.rafting, start=e.latestInputState
-            boat.jumpProgress(.335);boat.setMode('fun')
+            boat.jumpProgress(.123);boat.setMode('fun')
             let path=[],stopped=false,hold=0
             for(let i=0;i<2400;i++){
                 let steer=k===1&&i<78?-1:k===2&&i<85?1:0

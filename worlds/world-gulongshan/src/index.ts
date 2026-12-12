@@ -1,3 +1,4 @@
+import { shoreX } from './river-camp';
 import { westAsphalt } from './west-drive';
 import * as THREE from 'three';
 import { buildRelief } from './landscape';
@@ -166,10 +167,10 @@ class GulongshanWorld implements IWorldModule<WorldRuntimeContext> {
     // 在两段洞内完成循环，保证观景台上不会看到船突然出现。
     for (const [i, boat] of this.ferries.entries()) {
       if (!this.canyon) break;
-      const t = 0.164 + ((this.elapsed * 0.009 + 0.154 + i * 0.11) % 0.314);
+      const t = (32 + ((this.elapsed * 4.1 + 36 + i * 47) % 107)) / this.canyon.totalLengthM;
       const r = this.canyon.sampleAt(t);
       boat.visible = Math.hypot(x - 5, z + 56) < 42 && !this.rafting?.isActive();
-      boat.position.copy(r.point).addScaledVector(r.right, 0.6 + 3 * r.split);
+      boat.position.copy(r.point).addScaledVector(r.right, 0.6 + 4.3 * r.split);
       boat.rotation.y = Math.atan2(-r.tangent.x, -r.tangent.z);
       const paddle = boat.getObjectByName('paddle');
       if (paddle) paddle.rotation.z = 0.58 * Math.sin(this.elapsed * 4);
@@ -271,7 +272,11 @@ class GulongshanWorld implements IWorldModule<WorldRuntimeContext> {
     if (y > 1.2 || Math.abs(slopeRad) > 0.08) return 'asphalt'; // Sky Bridge & smooth ramps
     if (Math.abs(x) <= 54 && z >= 26 && z <= 96) return 'granite'; // Hub Plaza
     if (Math.abs(x) <= 10 && z >= 90 && z <= 172) return 'asphalt'; // S60 Entry Avenue
-    if (Math.abs(x - 56) <= 10 && z >= -58 && z <= 64) return 'asphalt'; // East Scenic Drive
+    if (
+      (Math.abs(x - shoreX(z)) <= 6.25 && z >= -58 && z <= 66) ||
+      (x >= 38 && x <= 52 && z >= -8 && z <= 20)
+    )
+      return 'asphalt'; // East Scenic Drive
     if (westAsphalt(x, z)) return 'asphalt';
     if (Math.abs(z + 52) <= 9 && x >= -64 && x <= 62) return 'asphalt'; // Sky Bridge Axis
     if (Math.abs(z - 8) <= 9 && x >= 44 && x <= 164) return 'asphalt'; // Overlook East Spur

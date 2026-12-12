@@ -1,31 +1,25 @@
 import { MathUtils as M } from 'three';
 import type { GulongCanyonHandle } from './canyon-spline';
-
-export const launch = 0.04,
-  finish = 0.89,
-  bay = 0.341;
+import { lengthM, launch, finish, caves, gates, rocks } from './river-route';
+export { launch, finish };
+export const fork = { start: 78, end: 125 };
+export const bay = 107 / lengthM;
+const smooth = M.smoothstep;
+export const band = (m: number, a: number, b: number, r: number) =>
+  smooth(m, a - r, a) * (1 - smooth(m, b, b + r));
+export const splitAt = (m: number) => band(m, 86, 117, 8);
+export const widening = (m: number) => band(m, 75, 127, 16);
 export function flowAt(t: number) {
-  const cave =
-    M.smoothstep(t, 0.119, 0.155) * (1 - M.smoothstep(t, 0.192, 0.226)) +
-    M.smoothstep(t, 0.421, 0.495) * (1 - M.smoothstep(t, 0.674, 0.75));
-  const rapid = Math.exp(-(((t - 0.102) * 47) ** 2)) + Math.exp(-(((t - 0.263) * 43) ** 2));
-  const main = 1.3 + 0.92 * rapid - 0.29 * cave - 0.56 * M.smoothstep(t, 0.81, 0.89);
-  const channel = 0.35 * Math.sin(t * 31) - 0.39 * Math.exp(-(((t - bay) * 32) ** 2));
-  return { main, channel, rapid, cave };
+  const m = t * lengthM;
+  const cave = caves.reduce((v, [a, b]) => v + band(m, a + 7, b - 7, 13), 0);
+  const rapid = band(m, 158, 193, 19) * 0.86 + band(m, 436, 526, 26) * 0.68 + band(m, 547, 594, 16);
+  const lake = band(m, 314, 331, 15);
+  const channel = 0.32 * Math.sin(m * 0.065) + 0.12 * Math.sin(m * 0.16);
+  const main = 4.3 + rapid * 7.1 - cave * 0.8 - lake * 1.7;
+  return { main, channel, rapid, cave, lake };
 }
 
-// 里程以曲线起点为零。岛头、岛尾各留六米渐变，分流前先拓宽河床。
-export const fork = { start: 76, end: 101 };
-export function splitAt(m: number) {
-  return (
-    M.smoothstep(m, fork.start, fork.start + 6) * (1 - M.smoothstep(m, fork.end - 6, fork.end))
-  );
-}
-export function widening(m: number) {
-  return M.smoothstep(m, 61, 74) * (1 - M.smoothstep(m, 103, 116));
-}
-
-// 纵向距离沿中心线累计，横向与航向按米、弧度积分。船头和尾端分别感知弯岸。
+// 在河道切向、法向坐标内积分速度。弯道内外半径不同，使用曲率修正实际路程。
 export class RiverMotion {
   t = launch;
   offset = 0;
@@ -36,85 +30,139 @@ export class RiverMotion {
   collisions = 0;
   moored = false;
   side = 0;
+  energy = 1;
+  combo = 0;
+  cleared = 0;
+  pulse = 0;
+  stable = false;
+  boosting = false;
   private cooldown = 0;
+  private readonly passed = new Set<number>();
   get progress() {
     return (this.t - launch) / (finish - launch);
   }
-  get inBay() {
-    return this.side >= 0 && Math.abs(this.t - bay) < 0.027;
+  get metres() {
+    return this.t * lengthM;
   }
-  step(dt: number, canyon: GulongCanyonHandle, steer: number, throttle: number, tour: boolean) {
-    if (this.t >= finish || this.moored) return;
-    const { t, offset } = this;
-    const row = canyon.sampleAt(t),
-      width = row.halfWidth;
-    const bank = offset / width;
-    const { channel, main, rapid } = flowAt(t);
-    const approach = M.smoothstep(t, 0.815, finish);
-    const m = t * canyon.totalLengthM;
-    const entry = M.smoothstep(m, 62, 74) * (1 - M.smoothstep(m, 101, 113));
-    // 入岛时只判定一次，避免在岛上换道。迟到或松手默认走宽水道。
-    if (!this.side && m >= fork.start - 4 && m <= fork.end + 2) this.side = offset < -1.2 ? -1 : 1;
-    if (m > fork.end + 2) this.side = 0;
-    const side = this.side || (offset < -1.2 && !tour ? -1 : 1);
-    const lane = side < 0 ? -4 : 4.25;
-    const goal = M.lerp(channel * width * 0.6, lane, entry);
-    const helm = tour ? M.clamp((goal - offset) * 0.59 - this.lateral * 0.55, -1, 1) : steer;
-    const thrust = tour ? 0 : throttle;
+  get inBay() {
+    return (
+      (this.side === 1 && Math.abs(this.metres - 107) < 13) || Math.abs(this.metres - 322) < 15
+    );
+  }
+  private bump(sign: number) {
+    if (this.cooldown <= 0) {
+      this.collisions++;
+      this.combo = 0;
+      this.cooldown = 0.88;
+      this.speed *= this.stable ? 0.84 : 0.58;
+      this.spin += sign * (this.stable ? 0.45 : 1.7);
+    }
+    this.lateral = sign * Math.abs(this.lateral) * 0.38;
+  }
+  step(
+    dt: number,
+    canyon: GulongCanyonHandle,
+    steer: number,
+    throttle: number,
+    tour: boolean,
+    boost = false,
+    brace = false
+  ) {
+    if (this.moored || this.t >= finish) return;
+    const m = this.metres,
+      row = canyon.sampleAt(this.t),
+      w = row.halfWidth;
+    const { channel, main, rapid } = flowAt(this.t);
+    const entry = widening(m),
+      approach = smooth(m, lengthM - 59, lengthM - 32);
+    if (!this.side && m >= 74 && m < 129) this.side = this.offset < -0.65 ? -1 : 1;
+    if (m >= 129 || m < 74) this.side = 0;
+    const lane = this.side || (!tour && (this.offset < -0.65 || steer < -0.2) ? -1 : 1);
+    let goal = M.lerp(channel * w * 0.66, lane * 4.86, entry);
+    for (const [s, x] of rocks)
+      if (s > m - 4 && s < m + 12)
+        goal = M.lerp(goal, -Math.sign(x) * 1.45, band(m, s - 6, s + 1, 6));
+    const helm = tour ? M.clamp((goal - this.offset) * 0.63 - this.lateral * 0.36, -1, 1) : steer;
+    this.stable = brace || tour;
+    this.boosting = !tour && boost && this.energy > 0.01 && throttle >= 0 && !brace;
+    this.energy = M.clamp(this.energy + dt * (this.boosting ? -0.32 : boost ? 0 : 0.071), 0, 1);
+    this.pulse = Math.max(0, this.pulse - dt);
+    this.cooldown = Math.max(0, this.cooldown - dt);
+    const delta = (this.offset - goal) / w;
     const current = M.lerp(
-      main * (1 - 0.74 * Math.min(1, (bank - channel) ** 2 * 1.38)),
-      side < 0 ? 2.85 : 1.04,
+      main * (1 - 0.49 * Math.min(1, delta * delta * 2.1)),
+      lane < 0 ? 10.8 : 3.7,
       entry
     );
-    this.spin += dt * (helm * 3.22 - this.yaw * 6.2 - this.spin * 3.47);
-    this.yaw = M.clamp(this.yaw + this.spin * dt, -0.65, 0.65) * (1 - approach * dt * 4);
-    const target = Math.max(0, current + thrust * 0.83 * Math.cos(this.yaw));
-    this.speed = M.damp(this.speed, target, thrust < 0 ? 2.8 : 1.28, dt);
-    const sweep = M.lerp((channel - bank) * (0.34 + rapid * 0.64), (lane - offset) * 0.68, entry);
+    this.spin += dt * (helm * 12 - this.yaw * 19 - this.spin * 7);
+    this.yaw = M.clamp(this.yaw + dt * this.spin, -0.72, 0.72) * (1 - approach * dt * 5);
+    const force = tour ? -0.35 : throttle < 0 ? throttle * 10 : throttle * 4.25;
+    const target = M.lerp(
+      M.clamp(
+        current +
+          force * Math.cos(this.yaw) +
+          (this.boosting ? 5.5 : 0) +
+          (this.pulse ? 2.4 : 0) -
+          (brace ? 1.05 : 0),
+        -2.2,
+        18
+      ),
+      1.6,
+      approach
+    );
+    this.speed = M.damp(this.speed, target, throttle < 0 ? 3.6 : 1.85, dt);
+    const bend = row.curvature * this.speed ** 2;
+    const drift =
+      (goal - this.offset) * (0.42 + entry * 0.54) -
+      bend * (this.stable ? 0.045 : 0.14) +
+      rapid * Math.sin(m * 0.37) * (this.stable ? 0.17 : 0.82);
     this.lateral = M.damp(
       this.lateral,
-      sweep + Math.sin(this.yaw) * (this.speed + 1.15) + helm * 0.53,
-      2.8,
+      drift + Math.sin(this.yaw) * (Math.abs(this.speed) * 0.64 + 3.6) + helm * 1.85,
+      4.6,
       dt
     );
-    this.t = Math.min(finish, t + (this.speed * dt) / canyon.totalLengthM);
-    this.offset += this.lateral * dt;
-    this.cooldown = Math.max(0, this.cooldown - dt);
-    for (const d of [-1.35, 0, 1.35]) {
-      const probe = canyon.sampleAt(this.t + d / canyon.totalLengthM);
-      const limit = Math.min(
-        probe.halfWidth - (d === 0 ? 2.42 : 2.05),
-        1.27 + 4 * M.smoothstep(t, launch, 0.09) + 2 * entry
-      );
-      const x = this.offset + d * Math.sin(this.yaw);
-      if (Math.abs(x) <= limit) continue;
-      const side = Math.sign(x);
-      this.offset = side * limit - d * Math.sin(this.yaw);
-      if (side * this.lateral > 0.19 && !this.cooldown && !approach) {
-        this.collisions++;
-        this.cooldown = 1.1;
-        this.speed *= 0.83;
-        this.spin -= side * 0.88;
-      }
-      if (side * this.lateral > 0) this.lateral *= -0.23;
+    const next = m + (this.speed * dt) / M.clamp(1 - row.curvature * this.offset, 0.61, 1.45);
+    this.t = M.clamp(next / lengthM, launch, finish);
+    this.offset += dt * this.lateral;
+    const limit = Math.min(w - 2.1 - Math.abs(Math.sin(this.yaw)), 2 + smooth(m, 11, 26) * 16);
+    if (Math.abs(this.offset) > limit) {
+      const sign = Math.sign(this.offset);
+      this.offset = sign * limit;
+      if (this.lateral * sign > 0.35) this.bump(-sign);
     }
-    const cap = (3.5 + 3.4 * entry) * (1 - approach);
-    this.offset = M.clamp(this.offset, -cap, cap);
     if (this.side) {
-      const distance = this.t * canyon.totalLengthM;
-      const edge = 3.2 * splitAt(distance + (distance < (fork.start + fork.end) / 2 ? 2 : -2));
-      if (this.side * this.offset < edge && edge > 0) {
+      const edge = 3.35 * splitAt(m + (m < 101 ? 2 : -2));
+      if (edge > 0 && this.offset * this.side < edge) {
         this.offset = this.side * edge;
-        if (this.side * this.lateral < -0.19 && !this.cooldown) {
-          this.collisions++;
-          this.cooldown = 1.1;
-          this.speed *= 0.83;
-          this.spin += this.side * 0.88;
-        }
-        this.lateral = this.side * Math.abs(this.lateral) * 0.23;
+        if (this.lateral * this.side < -0.2) this.bump(this.side);
       }
     }
-    if (this.inBay && thrust < -0.5 && this.speed < 0.63 && offset > 0.5) this.moored = true;
+    for (const [s, x] of rocks) {
+      const d = (m - s) / 3.4;
+      if (Math.abs(d) >= 1) continue;
+      const away = -Math.sign(x),
+        clearance = 2.65 * Math.sqrt(1 - d * d);
+      if ((this.offset - x) * away < clearance && Math.abs(this.offset - x) < clearance + 0.25) {
+        this.offset = x + away * clearance;
+        if (this.lateral * away < 0.3) this.bump(away);
+      }
+    }
+    for (const [s, x] of gates) {
+      if (m < s && next >= s && !tour && !this.passed.has(s)) {
+        this.passed.add(s);
+        if (Math.abs(this.offset - x) < 1.95) {
+          this.combo++;
+          this.cleared++;
+          this.energy = Math.min(1, this.energy + 0.27);
+          this.pulse = 1.3;
+        } else this.combo = 0;
+      }
+    }
+    if (this.inBay && throttle < -0.5 && Math.abs(this.speed) < 0.65) this.moored = true;
+    this.offset *= 1 - approach * dt * 4;
+    // 靠岸后桨叶与栈桥留出余量。
+    this.offset -= smooth(m, 659, 679) * dt * 2.7;
     if (this.t >= finish || this.moored) this.speed = this.lateral = 0;
   }
 }

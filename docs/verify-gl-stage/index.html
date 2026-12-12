@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>古龙山 · 669 米试漂</title>
+<style>
+*{box-sizing:border-box}
+body{background:#071f22;color:#e3f4ec;font:16px/1.65 "Microsoft YaHei",sans-serif;margin:0 auto;width:min(1240px,93%);padding:30px 0 50px}
+header,section{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+small{letter-spacing:.18em;color:#9dc4b8}h1{line-height:1.2;margin:6px 0 18px;font-size:clamp(26px,4vw,46px);font-weight:600}
+a{color:#bbeadb;text-decoration:none}header a{background:#ffce71;color:#15322f;padding:10px 20px;border-radius:28px;font-weight:bold}
+figure{margin:12px 0}img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px}
+nav{display:flex;flex-wrap:wrap;gap:8px;padding:8px 0}
+button{font:inherit;color:#c8e6dd;background:#103438;border:none;border-radius:6px;padding:6px 13px;cursor:pointer}
+button[aria-pressed=true]{background:#b9ecd9;color:#122f31}
+#place{font-size:23px;font-weight:bold}#desc{color:#c2d7d0}p{margin:.4em 0}footer{margin-top:24px;border-top:1px solid #305355;padding-top:16px;color:#a1bcb5;font-size:14px}
+</style>
+<header><div><small>网上广旅　/　靖西双峡　·　第一阶段</small><h1>古龙山 · 穿山入谷</h1></div><a href="http://127.0.0.1:5299/?world=world-gulongshan&skipOnboarding=1&stop=launch">去码头试漂　↗</a></header>
+<section><span id="place"></span><span id="desc"></span></section>
+<figure><a id="full" target="_blank"><img id="scene"></a></figure>
+<nav aria-label="实测机位"></nav>
+<footer>截图来自本地游戏实测，点击可查看原图。使用方向键切换机位。<p>到码头按 F 登艇。W 划桨，A / D 掌舵，S 反桨，Shift 冲刺，空格稳船，V 切换视角，P 拍照。</p>
+<p>航线与天光湖为游戏化设计。　<a href="http://127.0.0.1:5299/?world=world-gulongshan&skipOnboarding=1">从隧道出发自驾 →</a></p></footer>
+<script>
+const views=[
+['桥上俯瞰','shore/cross','在观景台看河心岛和往来船只。'],
+['漂流营地','stage/pier','沿木栈道下到水边，按 F 登艇。'],
+['翡翠浅滩','stage/m11','穿过金色浮标之间的水门，恢复冲刺体力。'],
+['桥下分流','stage/m70','在桥前提前左划进急流，靠右可停泊。'],
+['石门急滩','stage/m150','预判弯道，绕开礁石，连续穿门。'],
+['百福洞','stage/m224','拖动视角，借船灯观察洞顶石幔。'],
+['天光秘湖','stage/m306','到达湖心时按 F 停泊，按 W 继续。'],
+['石幔长廊','stage/m370','由天光湖再次进入暗河。'],
+['白浪连弯','stage/m553','在浪区按住空格稳船，出弯时按 Shift 冲刺。'],
+['飞瀑潭','stage/m651','靠岸后从木栈道返回起漂点，或转乘接驳去通灵。'],
+['黄昏','light/sunsetLake','天光湖 · 傍晚'],
+['夜航','light/night','岸灯标出河道边界。'],
+['雨林','light/storm','开放水域 · 暴雨天气']
+];
+let current=6;
+const nav=document.querySelector('nav');
+function show(i){
+ current=(i+views.length)%views.length;
+ const [title,path,desc]=views[current];
+ document.querySelector('#place').textContent=title;
+ document.querySelector('#desc').textContent=desc;
+ const img=document.querySelector('#scene');
+ img.alt=title;img.src=path+'.png';document.querySelector('#full').href=img.src;
+ [...nav.children].forEach((b,j)=>b.setAttribute('aria-pressed',j===current))
+}
+views.forEach(([name],i)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>show(i);nav.append(b)});
+window.onkeydown=e=>{if(e.key==='ArrowRight')show(current+1);if(e.key==='ArrowLeft')show(current-1)};
+show(current);
+</script>
+</html>

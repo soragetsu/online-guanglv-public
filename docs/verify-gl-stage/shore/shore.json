@@ -1,0 +1,280 @@
+[
+  {
+    "gulongshan": [
+      5.5,
+      [
+        "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        1920,
+        1080,
+        "ultra"
+      ],
+      "158.0.8127.108"
+    ],
+    "road": {
+      "fps": 104.5,
+      "low": 53.76,
+      "maximum": [
+        102,
+        61,
+        16,
+        25,
+        1
+      ],
+      "mean": [
+        101.2,
+        60.2,
+        16.0,
+        25.0,
+        1.0
+      ],
+      "pose": {
+        "mode": "on-foot",
+        "vehicleKind": null,
+        "position": [
+          55,
+          0.13883028030395506,
+          17
+        ],
+        "yaw": 0.17,
+        "speedKmh": 0,
+        "anim": "idle"
+      },
+      "memory": {
+        "geometries": 87,
+        "textures": 65
+      },
+      "distribution": {
+        "gulongshan-scenic-roads-hub": 28,
+        "guanglv-player-avatar": 17,
+        "古龙山河谷": 26,
+        "tongling-grand-canyon": 2,
+        "双峡山脊": 1,
+        "guanglv-sky-dome": 1,
+        "Mesh_2178": 1,
+        "Mesh_2170": 1,
+        "Mesh_2172": 1,
+        "Mesh_2173": 1,
+        "Mesh_2171": 1,
+        "Mesh_2176": 1,
+        "Scene_2195": 1,
+        "Scene_2198": 1,
+        "Scene_2181": 1,
+        "Scene_2184": 15,
+        "Scene_2201": 1
+      }
+    },
+    "rim": {
+      "fps": 106.71,
+      "low": 57.47,
+      "maximum": [
+        100,
+        61,
+        14,
+        25,
+        1
+      ],
+      "mean": [
+        100.0,
+        61.0,
+        14.0,
+        25.0,
+        1.0
+      ],
+      "pose": {
+        "mode": "on-foot",
+        "vehicleKind": null,
+        "position": [
+          47,
+          0.1387740135192871,
+          -22
+        ],
+        "yaw": -0.15,
+        "speedKmh": 0,
+        "anim": "idle"
+      },
+      "memory": {
+        "geometries": 90,
+        "textures": 66
+      },
+      "distribution": {
+        "gulongshan-scenic-roads-hub": 27,
+        "guanglv-player-avatar": 17,
+        "古龙山河谷": 29,
+        "双峡山脊": 1,
+        "guanglv-sky-dome": 1,
+        "Mesh_2178": 1,
+        "Mesh_2170": 1,
+        "Mesh_2172": 1,
+        "Mesh_2173": 1,
+        "Mesh_2171": 1,
+        "Mesh_2176": 1,
+        "Scene_2195": 1,
+        "Scene_2198": 1,
+        "Scene_2181": 1,
+        "Scene_2184": 15,
+        "Scene_2201": 1
+      }
+    },
+    "cross": {
+      "fps": 106.72,
+      "low": 57.92,
+      "maximum": [
+        83,
+        46,
+        12,
+        25,
+        1
+      ],
+      "mean": [
+        81.3,
+        44.3,
+        12.0,
+        25.0,
+        1.0
+      ],
+      "pose": {
+        "mode": "on-foot",
+        "vehicleKind": null,
+        "position": [
+          6,
+          6.498659229278564,
+          -61
+        ],
+        "yaw": 0,
+        "speedKmh": 0,
+        "anim": "idle"
+      },
+      "memory": {
+        "geometries": 95,
+        "textures": 66
+      },
+      "distribution": {
+        "gulongshan-scenic-roads-hub": 22,
+        "guanglv-player-avatar": 6,
+        "古龙山河谷": 24,
+        "tongling-grand-canyon": 1,
+        "双峡山脊": 1,
+        "guanglv-sky-dome": 1,
+        "Mesh_2178": 1,
+        "Mesh_2170": 1,
+        "Mesh_2172": 1,
+        "Mesh_2173": 1,
+        "Mesh_2171": 1,
+        "Mesh_2176": 1,
+        "Scene_2195": 1,
+        "Scene_2198": 1,
+        "Scene_2181": 1,
+        "Scene_2184": 15,
+        "Scene_2201": 1
+      }
+    },
+    "deck": {
+      "fps": 99.51,
+      "low": 58.65,
+      "maximum": [
+        106,
+        57,
+        24,
+        25,
+        1
+      ],
+      "mean": [
+        106.0,
+        57.0,
+        24.0,
+        25.0,
+        1.0
+      ],
+      "pose": {
+        "mode": "on-foot",
+        "vehicleKind": null,
+        "position": [
+          22,
+          -5.501340770721436,
+          12
+        ],
+        "yaw": 0.93,
+        "speedKmh": 0,
+        "anim": "idle"
+      },
+      "memory": {
+        "geometries": 100,
+        "textures": 66
+      },
+      "distribution": {
+        "gulongshan-scenic-roads-hub": 38,
+        "guanglv-player-avatar": 17,
+        "古龙山河谷": 19,
+        "gulongshan-rafting-system": 3,
+        "tongling-grand-canyon": 2,
+        "双峡山脊": 1,
+        "guanglv-sky-dome": 1,
+        "Mesh_2178": 1,
+        "Mesh_2170": 1,
+        "Mesh_2172": 1,
+        "Mesh_2173": 1,
+        "Mesh_2171": 1,
+        "Mesh_2176": 1,
+        "Scene_2195": 1,
+        "Scene_2198": 1,
+        "Scene_2181": 1,
+        "Scene_2184": 15,
+        "Scene_2201": 1
+      }
+    },
+    "arrival": {
+      "fps": 102.18,
+      "low": 59.41,
+      "maximum": [
+        93,
+        59,
+        9,
+        25,
+        1
+      ],
+      "mean": [
+        93.0,
+        59.0,
+        9.0,
+        25.0,
+        1.0
+      ],
+      "pose": {
+        "mode": "on-foot",
+        "vehicleKind": null,
+        "position": [
+          95,
+          -14.051344299316407,
+          -159
+        ],
+        "yaw": 2.4,
+        "speedKmh": 0,
+        "anim": "idle"
+      },
+      "memory": {
+        "geometries": 106,
+        "textures": 68
+      },
+      "distribution": {
+        "gulongshan-scenic-roads-hub": 19,
+        "guanglv-player-avatar": 17,
+        "古龙山河谷": 28,
+        "tongling-grand-canyon": 2,
+        "双峡山脊": 1,
+        "guanglv-sky-dome": 1,
+        "Mesh_2178": 1,
+        "Mesh_2170": 1,
+        "Mesh_2172": 1,
+        "Mesh_2173": 1,
+        "Mesh_2171": 1,
+        "Mesh_2176": 1,
+        "Scene_2195": 1,
+        "Scene_2198": 1,
+        "Scene_2181": 1,
+        "Scene_2184": 15,
+        "Scene_2201": 1
+      }
+    }
+  },
+  []
+]

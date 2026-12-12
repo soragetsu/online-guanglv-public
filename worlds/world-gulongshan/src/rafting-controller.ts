@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { gates, lengthM } from './river-route';
 import { launch, finish, RiverMotion } from './river-flow';
 import { createRaftModel } from './raft-model';
 import type { WorldRuntimeContext } from '@guanglv/engine-core';
@@ -78,8 +79,11 @@ export function createRaftingController(
     ride = new RiverMotion();
   let originalFov = camera.fov,
     pitchOrigin = 0,
-    chase = false,
+    chase = true,
     photo = false;
+  let rush = false,
+    brace = false,
+    interactHeld = false;
   let touchX = 0,
     touchY = 0,
     elapsed = 0,
@@ -98,9 +102,10 @@ export function createRaftingController(
     ride = new RiverMotion();
     ride.t = launch + (finish - launch) * M.clamp(progress, 0, 1);
     // 从分水岩中段恢复时直接放到宽水道，不从岩内弹出。
-    ride.offset = canyon.sampleAt(ride.t).split * 4.25;
+    ride.offset = canyon.sampleAt(ride.t).split * 4.86;
     elapsed = phase = hudTimer = accumulator = hintUntil = 0;
     discovered = false;
+    rush = brace = false;
     touchX = touchY = 0;
     echo = -1;
     ctx.alignCameraTo(0);
@@ -125,7 +130,8 @@ export function createRaftingController(
   function stop(landing: 'launch' | 'finish' = 'launch') {
     if (!active) return;
     active = boat.visible = false;
-    canyon.wake.z = canyon.power.value = 0;
+    canyon.wake.set(0, 0, 0);
+    canyon.power.value = 0;
     if (weather) weather.visible = true;
     delete player.root.userData.raftingPose;
     player.root.visible = true;
@@ -147,7 +153,14 @@ export function createRaftingController(
       ctx.alignCameraTo(0);
     }
     if (action === 'center') ctx.alignCameraTo(0);
-    if (action === 'reset') locate(ride.progress);
+    if (action === 'boost') rush = !!value;
+    if (action === 'brace') brace = !!value;
+    if (action === 'reset') {
+      ride.offset = canyon.sampleAt(ride.t).split * (ride.side || 1) * 4.86;
+      ride.spin = ride.lateral = ride.yaw = ride.speed = 0;
+      ride.moored = false;
+      ctx.alignCameraTo(0);
+    }
     if (action === 'berth' && ride.inBay) {
       ride.moored = !ride.moored;
       ride.speed = ride.lateral = 0;
@@ -156,7 +169,21 @@ export function createRaftingController(
     if (action === 'thrust') touchY = value;
     if (action === 'hint') reminder = !reminder;
   }
+  function onKey(e: KeyboardEvent) {
+    if (
+      active &&
+      !photo &&
+      !e.repeat &&
+      e.code === 'KeyV' &&
+      !(e.target instanceof HTMLInputElement)
+    ) {
+      chase = !chase;
+      ctx.alignCameraTo(0);
+    }
+  }
+  window.addEventListener('keydown', onKey);
   function photoState(e: Event) {
+    rush = brace = false;
     photo = Boolean((e as CustomEvent).detail);
     touchX = touchY = 0;
   }
@@ -179,12 +206,26 @@ export function createRaftingController(
       const steer = touchX || input.steer,
         throttle = touchY || input.throttle;
       if (input.cameraReset) ctx.alignCameraTo(0);
-      if (!photo && (steer || throttle)) mode = 'fun';
+      if (input.interact && !interactHeld && !photo && ride.inBay) {
+        ride.moored = !ride.moored;
+        ride.speed = ride.lateral = 0;
+      }
+      interactHeld = input.interact;
+      if (!photo && (steer || throttle || input.boost || rush)) mode = 'fun';
       if (ride.moored && throttle > 0) ride.moored = false;
+      const lastGate = ride.cleared;
       const lastHits = ride.collisions;
       if (!photo) accumulator += Math.min(dt, 0.15);
       while (accumulator >= 1 / 60) {
-        ride.step(1 / 60, canyon, steer, throttle, mode === 'relaxed');
+        ride.step(
+          1 / 60,
+          canyon,
+          steer,
+          throttle,
+          mode === 'relaxed',
+          rush || input.boost,
+          brace || input.handbrake
+        );
         accumulator -= 1 / 60;
       }
       const { t, speed, offset, lateral, progress, moored } = ride;
@@ -192,13 +233,26 @@ export function createRaftingController(
         finished = t >= finish;
       weather ??= scene.getObjectByName('guanglv-weather-fx');
       if (weather) weather.visible = !r.covered;
+      if (ride.cleared !== lastGate) audio.playBadgeChime();
       if (lastHits !== ride.collisions) audio.playRockBump(0.42);
       for (const mat of surfaces) mat.color.setScalar(0.81 - 0.74 * r.caveFactor);
       if (!finished && !photo && !moored) elapsed += dt;
       const p = boat.position.copy(r.point).addScaledVector(r.right, offset);
+      const wave = r.rapidFactor * (ride.stable ? 0.42 : 1);
+      p.y +=
+        wave *
+        (0.14 * Math.sin(t * 1320 - canyon.time.value * 9 + p.x) +
+          0.09 * Math.sin(p.z * 3 + canyon.time.value * 6));
       p.y += 0.021 * Math.sin(canyon.time.value * 3) - 0.043;
       const yaw = Math.atan2(-r.tangent.x, -r.tangent.z) - ride.yaw;
-      boat.rotation.set(0, yaw, 0.024 * Math.cos(canyon.time.value * 2.2) - lateral * 0.027, 'YXZ');
+      boat.rotation.set(
+        wave * 0.094 * Math.sin(t * 1320 - canyon.time.value * 9) + 0.04 * Number(ride.boosting),
+        yaw,
+        0.024 * Math.cos(canyon.time.value * 2.2) -
+          lateral * (ride.stable ? 0.013 : 0.032) +
+          wave * 0.057 * Math.cos(t * 950),
+        'YXZ'
+      );
       const stroke =
         finished || photo || moored
           ? 0
@@ -206,7 +260,7 @@ export function createRaftingController(
             ? 0.4
             : Math.min(1, Math.abs(steer) + Math.abs(throttle));
       const last = Math.floor((phase + 0.5 * Math.PI) / Math.PI);
-      phase += dt * stroke * 4.19;
+      phase += dt * stroke * (4.2 + Math.abs(speed) * 0.17);
       paddle.rotation.z = M.damp(
         paddle.rotation.z,
         Math.min(1, stroke * 2.5) * Math.sin(phase) * 0.69,
@@ -223,7 +277,7 @@ export function createRaftingController(
         canyon.splash.set(hit.x, hit.y, hit.z, canyon.time.value);
       }
       if (echo > 0 && (echo -= dt) <= 0) audio.playPaddleSplash(0.19);
-      canyon.wake.set(offset, t, Math.min(1, speed * 0.75));
+      canyon.wake.set(offset, t, Math.min(1.35, Math.abs(speed) * 0.085 + r.rapidFactor * 0.33));
       ctx.setWorldActivity({
         active: true,
         actorPosition: [p.x, p.y + 0.7, p.z],
@@ -243,14 +297,18 @@ export function createRaftingController(
       });
       player.root.position.copy(p).addScaledVector(r.tangent, -0.23);
       player.root.position.y += 0.047;
-      player.root.rotation.set(0, yaw, 0);
+      player.root.rotation.set(
+        boat.rotation.x - (ride.stable ? 0.15 : stroke * 0.065 * (1 + Math.cos(phase * 2))),
+        yaw,
+        boat.rotation.z
+      );
       vest.visible = player.root.visible = chase || photo;
       if (player.root.visible) player.updateSeated(dt);
       const orbit = ctx.getCameraState();
       if (!photo) {
         const gap = chase
           ? Math.min(
-              r.covered ? 3.44 : 4.61,
+              r.covered ? 3.44 : 5.4,
               (r.halfWidth - 1.53 - Math.abs(offset)) /
                 Math.max(0.22, Math.abs(Math.sin(orbit.yaw - ride.yaw)))
             )
@@ -259,7 +317,7 @@ export function createRaftingController(
           (chase ? -0.24 : -0.065) +
             pitchOrigin -
             orbit.pitch +
-            (0.34 * Math.exp(-(((t - 0.239) * 46) ** 2)) + 0.22 * M.smoothstep(t, 0.831, 0.889)) *
+            (0.12 * r.lake + 0.18 * M.smoothstep(ride.metres, 650, 680)) *
               (1 - M.smoothstep(Math.abs(orbit.yaw), 0.1, 0.75)),
           yaw + orbit.yaw,
           boat.rotation.z * 0.33,
@@ -277,37 +335,41 @@ export function createRaftingController(
           p.y + 0.94,
           p.y + (r.covered ? 3.33 : 5.6)
         );
-        if (camera.fov !== 71) {
-          camera.fov = 71;
+        const fov = M.damp(camera.fov, 67 + Math.min(13, Math.abs(speed) * 0.77), 4, dt);
+        if (Math.abs(camera.fov - fov) > 0.001) {
+          camera.fov = fov;
           camera.updateProjectionMatrix();
         }
       }
       canyon.lamp.copy(p);
       canyon.lamp.y += 1.25;
       camera.getWorldDirection(canyon.beam);
-      canyon.power.value = M.damp(canyon.power.value, r.caveFactor, 3, dt);
-      if (!discovered && t > 0.49 && t < 0.69 && canyon.beam.y > 0.14) {
+      canyon.power.value = M.damp(
+        canyon.power.value,
+        Math.max(r.caveFactor, ctx.getEnvironmentSnapshot().nightFactor * 0.8),
+        3,
+        dt
+      );
+      if (!discovered && r.covered && canyon.beam.y > 0.14) {
         discovered = true;
         hintUntil = elapsed + 4;
         audio.playBadgeChime();
       }
       const metres = t * canyon.totalLengthM;
-      const title =
-        reminder && elapsed < hintUntil
-          ? '石幔 · 水滴携带矿物，层层沉积成帘'
-          : reminder && t > 0.096 && t < 0.133
-            ? '前方入洞，抬头看看钟乳石'
-            : metres >= 58 && !ride.side && metres < 72
-              ? '桥下分流 · 提前向左划进急流，靠右可停泊'
-              : ride.side < 0
-                ? '左汊急流 · 顺流出弯'
-                : ride.inBay
-                  ? moored
-                    ? '已停泊 · 可环顾合影'
-                    : '右岸浮标 · 反桨靠泊'
-                  : ride.side > 0
-                    ? '右汊缓流 · 前方可停泊'
-                    : '';
+      let title = '';
+      if (moored) title = '已停泊 · 拖动环顾，按 W 出发';
+      else if (ride.pulse > 0) title = '穿门成功 · ' + ride.combo + ' 连击 · 冲刺恢复';
+      else if (ride.inBay) title = '按 F 停泊 · 可环顾拍照';
+      else if (reminder) {
+        if (elapsed < hintUntil) title = '发现石幔 · 水滴携带矿物，层层沉积成帘';
+        else if (metres < 34) title = '从两盏金灯之间穿过，补充冲刺体力';
+        else if (metres < 74) title = '桥下分流 · 左侧急流，右侧可停泊';
+        else if (ride.side < 0) title = '左汊急流 · 压低重心稳住船身';
+        else if (ride.side > 0) title = '右汊缓流 · 橙色浮标处可停泊';
+        else if (r.covered && !discovered) title = '抬头照亮洞顶的石幔';
+        else if (metres > 410 && metres < 435) title = '白浪石滩 · 预判弯道，避开礁石';
+        else if (metres > 636) title = '飞瀑潭 · 即将靠岸';
+      }
       hudTimer -= dt;
       if (hudTimer <= 0) {
         hudTimer = 0.1;
@@ -324,16 +386,28 @@ export function createRaftingController(
           badgesTotal: 1,
           collisionCount: ride.collisions,
           elapsedSec: elapsed,
-          boostReadyPct: 0,
+          boostReadyPct: Math.round(ride.energy * 100),
+          score: ride.cleared,
+          starsEarned: ride.combo,
           inCave: r.covered,
-          inStarlightCave: false,
+          inStarlightCave: r.lake > 0.2,
           rewardCoins: finished ? 100 : undefined,
         };
-        ctx.emitWorldEvent('rafting-hud', { ...snap, chase, moored, inBay: ride.inBay, reminder });
+        ctx.emitWorldEvent('rafting-hud', {
+          ...snap,
+          metres: Math.round(ride.metres - launch * lengthM),
+          length: Math.round((finish - launch) * lengthM),
+          gateCount: gates.length,
+          chase,
+          moored,
+          inBay: ride.inBay,
+          reminder,
+        });
       }
     },
     dispose() {
       stop();
+      window.removeEventListener('keydown', onKey);
       window.removeEventListener('gulong-paddle', command);
       window.removeEventListener('gulong-photo-state', photoState);
       root.removeFromParent();

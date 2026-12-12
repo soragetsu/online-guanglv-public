@@ -11,7 +11,7 @@ export function buildRelief(canyon: GulongCanyonHandle) {
     index: number[] = [];
   const peaks = [
     [-31, -10, 25, 31, 32],
-    [34, -22, 15, 21, 24],
+    [30, -26, 10, 14, 10],
     [37, -84, 21, 18, 31],
     [-58, 3, 28, 32, 46],
     [-106, -93, 28, 33, 29],
@@ -56,8 +56,8 @@ export function buildRelief(canyon: GulongCanyonHandle) {
       }
       const route = min(
         hypot(max(0, Math.abs(x + 5) - 58), max(0, Math.abs(z + 52) - 8)),
-        hypot(max(0, Math.abs(x - 29) - 10), max(0, Math.abs(z - 13) - 9)),
-        hypot(max(0, Math.abs(x - 101) - 14), max(0, Math.abs(z + 161) - 11))
+        hypot(max(0, Math.abs(x - 17) - 21), max(0, Math.abs(z - 12) - 10)),
+        hypot(max(0, Math.abs(x - 91) - 27), max(0, Math.abs(z + 161) - 14))
       );
       const cut = min(bank, route + 1);
       const edge = min(Math.abs(x + 104) - 9, Math.abs(x - 156) - 10);

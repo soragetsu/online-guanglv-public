@@ -1,3 +1,4 @@
+import { riverCamp, riverRoad, shoreX } from './river-camp';
 import { westDrive } from './west-drive';
 import { batchStructures, eaves } from './landscape';
 import * as THREE from 'three';
@@ -225,7 +226,8 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
   // Far-East Overlook Plateau: Rainbow Waterfall Overlook Road & Cliff Deck (x ∈ [+140, +250], z ∈ [-198, -64])
   addPlateauSlab(195, -131, 110, 134, 0, 24);
   // Outer North Rim Backdrop (z ∈ [-252, -206])
-  addPlateauSlab(0, -229, 520, 46, 0, 24);
+  addPlateauSlab(-170, -229, 180, 46, 0, 24);
+  addPlateauSlab(210, -229, 100, 46, 0, 24);
 
   // World perimeter safety containment walls
   physics.addStaticBox([0, 8, 222], [250, 12, 2]);
@@ -339,7 +341,7 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
   root.add(innerRing);
 
   // East Scenic Road (x = +56, z = -54 .. +64) + Launch Pier Parking Pad
-  addFlatRoad(56, 5, 12.5, 122, 'z');
+  riverRoad(root, ctx, asphaltMat, laneWhiteMat, laneGoldMat, concreteMat);
   addFlatRoad(45, 6, 14, 28, 'none'); // Launch Pier Parking Lot
 
   // Rainbow Waterfall Overlook Road Spur: East (+56 -> +156 at z = +8), then North (+156, z = +8 -> -150)
@@ -492,7 +494,7 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
   }
   // Towering Karst Canyon Bridge Piers & Arch Pylons (video 01:04 hero silhouette!) + Instanced Cables (1 DC!)
   const cableInstances: Array<{ x: number; y: number; z: number; rotZ: number; len: number }> = [];
-  for (const px of [-24, 15]) {
+  for (const px of [-24, 20]) {
     for (const pz of [-56.4, -47.6]) {
       const pier = new THREE.Mesh(new THREE.BoxGeometry(2.2, 26, 2.2), concreteMat);
       pier.position.set(px, bridgeY - 13.5, pz);
@@ -506,7 +508,7 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
       pylon.position.set(px, bridgeY + 8, pz);
       pylon.castShadow = true;
       root.add(pylon);
-      physics.addStaticBox([px, 14.5, pz], [0.75, 8, 0.75]);
+      physics.addStaticBox([px, 14.1, pz], [0.75, 8.4, 0.75]);
     }
     const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.4, 11.4), tealAccentMat);
     crossBeam.position.set(px, bridgeY + 14.5, -52);
@@ -756,6 +758,7 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
   root.add(pierDeck);
   physics.addStaticBox([20.5, -5.75, 12], [4.75, 0.25, 7]);
 
+  const lanterns = riverCamp(root, ctx, woodMat, roofDarkMat, redArchMat, goldTrimMat);
   const pierSignTex = makeCanvasSign(
     '古劳峡 · 暗河漂流起漂码头',
     '按 [F] 穿救生衣登艇 · 自己掌舵 / 随水漂流',
@@ -764,10 +767,11 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
   );
   disposableTextures.push(pierSignTex);
   const pierSign = new THREE.Mesh(
-    new THREE.BoxGeometry(5.6, 1.5, 0.2),
+    signBoard(5.6, 1.5, 0.2),
     new THREE.MeshBasicMaterial({ map: pierSignTex })
   );
   pierSign.position.set(21.5, -3.5, 18.2);
+  pierSign.rotation.y = Math.PI;
   root.add(pierSign);
 
   // 5D. Cantilevered 128m Rainbow Waterfall Overlook Deck at (+142, 0.12, -148)
@@ -818,8 +822,8 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
   // Push distant horizon Karst ring outside r >= 285m so it NEVER invades Tongling Sinkhole or Gulong Waterfall!
   root.add(
     createKarstMountainRing(styleUnifier, {
-      innerRadius: 285,
-      outerRadius: 365,
+      innerRadius: 410,
+      outerRadius: 490,
       count: 48,
       seed: 917,
       clearAngles: [{ angle: Math.PI * 0.5, spread: 0.16 }],
@@ -831,7 +835,7 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
     // Keep all roads, plazas, canyon gorges, and sinkhole clean
     if (Math.abs(x) < 12 && z > 26 && z < 175) return; // entry road
     if (Math.abs(x) < 58 && z > 24 && z < 98) return; // hub plaza
-    if (Math.abs(x - 56) < 11 && z > -60 && z < 66) return; // east road
+    if (Math.abs(x - shoreX(z)) < 11 && z > -60 && z < 66) return; // east road
     if (Math.abs(x + 104) < 14 && z > -60 && z < 66) return; // west road
     if (Math.abs(z - 58) < 10 && x > -115 && x < -45) return; // south-west road
     if (Math.abs(z + 52) < 11 && x > -112 && x < 64) return; // sky bridge corridor
@@ -883,7 +887,11 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
         beds.push([x + 1.62 * Math.cos(i * 0.785), 0.55, z + 1.62 * Math.sin(i * 0.785)]);
     }
     for (let i = 0; i < 11; i++) treePositions.push([side * (10 + i * 2.5), 0, 25.5 + Math.sin(i)]);
-    for (let i = 0; i < 16; i++) treePositions.push([56 + side * 10, 0, -41 + i * 2.8]);
+    if (side > 0)
+      for (let i = 0; i < 13; i += 3) {
+        const z = -38 + i * 2.9;
+        treePositions.push([shoreX(z) + 10 + 1.5 * Math.sin(i * 2.3), 0, z]);
+      }
     for (let i = 0; i < 17; i++) {
       if (i % 3 !== 1 && (side > 0 || i > 5))
         treePositions.push([
@@ -1191,6 +1199,7 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
       }
     },
     dispose() {
+      lanterns.dispose();
       unsubHorn();
       for (const tex of disposableTextures) {
         tex.dispose();
