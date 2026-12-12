@@ -18,11 +18,11 @@ export const GULONGSHAN_WORLD_META: WorldMeta = {
   isPlaceholder: false,
   colyseusRoomName: 'room_gulongshan',
   passportStampId: 'stamp_gulongshan',
-  entryMode: 'on-foot',
+  entryMode: 'driving',
   spawnPoint: {
-    position: [19.5, -5.25, 12],
-    yaw: Math.PI / 2,
-    entrySpeed: 0,
+    position: [0, 0.35, 165],
+    yaw: 0,
+    entrySpeed: 10,
   },
 };
 

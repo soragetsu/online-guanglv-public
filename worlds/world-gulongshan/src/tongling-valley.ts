@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import type { AcousticZoneDef, Vec3Tuple } from '@guanglv/shared-protocol';
-import { GUANGLV_PALETTE, type WorldRuntimeContext } from '@guanglv/engine-core';
+import type { WorldRuntimeContext } from '@guanglv/engine-core';
 import { TONGLING_BOTANY_GUIDES } from './meta';
+import { growForest, V, ValleyBatch } from './tongling-forest';
+import { carveValley, makeFall } from './tongling-fall';
 
 export interface TonglingValleyHandle {
   acousticZones: AcousticZoneDef[];
@@ -9,44 +11,58 @@ export interface TonglingValleyHandle {
   dispose(): void;
 }
 
-const TONGLING_WF_VERT = /* glsl */ `
-  varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
+const { PI, abs, cos, sin, hypot, min, max } = Math;
+const HALF = 2.5;
+// 每个转角都有水平平台，坡面只在两平台边缘之间铺设。
+const landings = [
+  [-132.5, 0, -34],
+  [-166, -2.2, -34],
+  [-166, -4.1, -55],
+  [-149, -5.4, -55],
+  [-149, -7.2, -78],
+  [-163, -8.3, -78],
+  [-163, -11.3, -110],
+  [-186, -11.3, -110],
+  [-186, -11.3, -154],
+  [-212, -11.3, -154],
+].map(([x, y, z], i) => ({ p: new V(x, y, z), r: i === 7 ? 6 : HALF }));
+const flights = landings.slice(1).map(({ p, r }, i) => {
+  const start = landings[i];
+  const dir = p.clone().sub(start.p).setY(0).normalize();
+  const a = start.p.clone().addScaledVector(dir, start.r);
+  const b = p.clone().addScaledVector(dir, -r);
+  const span = b.clone().sub(a);
+  return { a, b, dir, span, len: hypot(span.x, span.z) };
+});
 
-const TONGLING_WF_FRAG = /* glsl */ `
-  uniform float uTime;
-  varying vec2 vUv;
-
-  float hash21(vec2 p) {
-    p = fract(p * vec2(127.1, 311.7));
-    p += dot(p, p + 34.23);
-    return fract(p.x * p.y);
+function ground(x: number, z: number) {
+  let d = Infinity,
+    y = 0;
+  for (const { a, dir, span, len } of flights) {
+    const t = max(0, min(1, ((x - a.x) * dir.x + (z - a.z) * dir.z) / len));
+    const dist = hypot(a.x + span.x * t - x, a.z + span.z * t - z);
+    if (dist < d) {
+      d = dist;
+      y = a.y + span.y * t;
+    }
   }
-  float vnoise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(
-      mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
-      mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
-      u.y
+  for (const { p, r } of landings) {
+    const dist = hypot(max(0, abs(x - p.x) - r), max(0, abs(z - p.z) - r));
+    if (dist < d) {
+      d = dist;
+      y = p.y;
+    }
+  }
+  const shore = hypot((x + 202) / 28.8, (z + 139) / 22.4);
+  const rough = sin(x * 0.41 + z * 0.5) * 0.57 + cos(x * 0.54 - z * 0.13) * 0.33;
+  if (shore < 1.2)
+    return min(
+      -13.8 + min(1, max(0, (shore - 0.83) * 3.9)) * (2.58 + rough * 0.39),
+      y - 0.44 + min(1, d / 5)
     );
-  }
-
-  void main() {
-    float s1 = vnoise(vec2(vUv.x * 14.0, vUv.y * 10.0 + uTime * 3.1));
-    float s2 = vnoise(vec2(vUv.x * 30.0, vUv.y * 18.0 + uTime * 5.2));
-    float body = s1 * 0.55 + s2 * 0.45;
-    float edge = smoothstep(0.0, 0.16, vUv.x) * smoothstep(1.0, 0.84, vUv.x);
-    float splash = 1.0 - smoothstep(0.0, 0.22, vUv.y);
-    vec3 col = mix(vec3(0.62, 0.90, 0.96), vec3(1.14, 1.18, 1.24), smoothstep(0.3, 0.78, body) + splash * 0.55);
-    gl_FragColor = vec4(col, edge * (0.68 + body * 0.3));
-  }
-`;
+  if (x >= -130) return 0;
+  return y - 1.38 + rough * 0.52 + min(6, max(0, d - 6) * 0.38) * (1 + rough * 0.56);
+}
 
 function makeRedGateSign(title: string, sub: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -61,12 +77,12 @@ function makeRedGateSign(title: string, sub: string): THREE.CanvasTexture {
     ctx.strokeRect(14, 14, 996, 228);
 
     ctx.fillStyle = '#fde68a';
-    ctx.font = '800 30px "Microsoft YaHei", "PingFang SC", sans-serif';
+    ctx.font = '800 29px "Microsoft YaHei", "PingFang SC", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(sub, 512, 72);
 
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = '#ffe098';
     ctx.font = '900 84px "KaiTi", "STKaiti", "Microsoft YaHei", serif';
     ctx.fillText(title, 512, 162);
   }
@@ -95,12 +111,12 @@ function makeBotanyPlaqueTexture(title: string, tag: string): THREE.CanvasTextur
     ctx.fillText(tag, 256, 72);
 
     ctx.fillStyle = '#0f2926';
-    ctx.font = '900 38px "Microsoft YaHei", "PingFang SC", sans-serif';
+    ctx.font = '900 30px "Microsoft YaHei", "PingFang SC", sans-serif';
     ctx.fillText(title, 256, 142);
 
     ctx.fillStyle = '#047857';
     ctx.font = '700 22px "Microsoft YaHei", "PingFang SC", sans-serif';
-    ctx.fillText('按 [F] 解锁 1.8 亿年植物研学解说', 256, 206);
+    ctx.fillText('林下观察 · 靠近阅读图鉴', 256, 206);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -108,404 +124,501 @@ function makeBotanyPlaqueTexture(title: string, tag: string): THREE.CanvasTextur
   return tex;
 }
 
-function addWalkwayRamp(
-  parent: THREE.Group,
-  ctx: WorldRuntimeContext,
-  start: Vec3Tuple,
-  end: Vec3Tuple,
-  width: number,
-  mat: THREE.Material,
-  railMat: THREE.Material
-): void {
-  const dx = end[0] - start[0];
-  const dy = end[1] - start[1];
-  const dz = end[2] - start[2];
-  const horiz = Math.hypot(dx, dz);
-  const fullLen = Math.hypot(horiz, dy);
-  const yaw = Math.atan2(dx, dz);
-  const pitch = -Math.atan2(dy, horiz);
-  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
-  const thick = 0.45;
-  const down = new THREE.Vector3(0, -thick * 0.5, 0).applyQuaternion(q);
-  const mid: Vec3Tuple = [
-    (start[0] + end[0]) * 0.5 + down.x,
-    (start[1] + end[1]) * 0.5 + down.y,
-    (start[2] + end[2]) * 0.5 + down.z,
-  ];
-
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(width, thick, fullLen), mat);
-  deck.position.set(mid[0], mid[1], mid[2]);
-  deck.quaternion.copy(q);
-  deck.receiveShadow = true;
-  deck.castShadow = true;
-  deck.userData.visualRole = 'pbr-wood-boardwalk';
-  parent.add(deck);
-  ctx.physics.addStaticBox(mid, [width * 0.5, thick * 0.5, fullLen * 0.5], yaw, pitch);
-
-  // Vine-carved wooden guardrails on both sides
-  const sideOffset = new THREE.Vector3(width * 0.5 - 0.14, 0.52, 0);
-  for (const s of [-1, 1]) {
-    const off = sideOffset.clone().setX(s * (width * 0.5 - 0.14)).applyQuaternion(q);
-    const railPos: Vec3Tuple = [
-      (start[0] + end[0]) * 0.5 + off.x,
-      (start[1] + end[1]) * 0.5 + off.y,
-      (start[2] + end[2]) * 0.5 + off.z,
-    ];
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.96, fullLen), railMat);
-    rail.position.set(railPos[0], railPos[1], railPos[2]);
-    rail.quaternion.copy(q);
-    parent.add(rail);
-    ctx.physics.addStaticBox(railPos, [0.14, 0.52, fullLen * 0.5], yaw, pitch);
-  }
-}
-
 export function buildTonglingGrandCanyon(ctx: WorldRuntimeContext): TonglingValleyHandle {
-  const { scene, physics, styleUnifier } = ctx;
+  const { physics, camera } = ctx;
   const root = new THREE.Group();
   root.name = 'tongling-grand-canyon';
-  scene.add(root);
-
-  const disposableTextures: THREE.Texture[] = [];
-
-  const woodMat = styleUnifier.getToonMaterial(0x8a5a32);
-  const vineRailMat = styleUnifier.getToonMaterial(0x6c4c2e);
-  const roofDarkMat = styleUnifier.getToonMaterial(0x232d36);
-  const redWoodMat = styleUnifier.getToonMaterial(0x9b2226);
-  const cliffMat = styleUnifier.getToonMaterial(0x465d54);
-  const mossFloorMat = styleUnifier.getToonMaterial(0x2d6a4f);
-  const fernLeafMat = styleUnifier.getToonMaterial(0x1f7a4c);
-  const fiddleheadMat = styleUnifier.getToonMaterial(0x4ade80);
-  const blossomMat = styleUnifier.getToonMaterial(0xe11d48);
-
-  // =========================================================================
-  // 1. 通灵大峡谷古风红牌坊大门 (video 00:28!) at (-130, 0, -34)
-  // =========================================================================
-  const gate = new THREE.Group();
-  gate.position.set(-130, 0, -34);
-  gate.rotation.y = Math.PI * 0.5;
-  for (const gx of [-5.2, 5.2]) {
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 5.8, 8), redWoodMat);
-    col.position.set(gx, 2.9, 0);
-    col.castShadow = true;
-    gate.add(col);
-    physics.addStaticCylinder([-130, 2.9, -34 + gx], 2.9, 0.45);
-  }
-  const gateRoof = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.85, 3.6), roofDarkMat);
-  gateRoof.position.set(0, 6.0, 0);
-  gateRoof.castShadow = true;
-  gate.add(gateRoof);
-
-  const redSignTex = makeRedGateSign('通 灵 大 峡 谷', 'TONGLING GRAND CANYON · 1.8 亿年侏罗纪秘境');
-  disposableTextures.push(redSignTex);
-  const redBoard = new THREE.Mesh(
-    new THREE.BoxGeometry(8.8, 1.9, 0.28),
-    new THREE.MeshBasicMaterial({ map: redSignTex })
-  );
-  redBoard.position.set(0, 4.7, 0.32);
-  gate.add(redBoard);
-  const redBoardBack = redBoard.clone();
-  redBoardBack.position.z = -0.32;
-  redBoardBack.rotation.y = Math.PI;
-  gate.add(redBoardBack);
-  root.add(gate);
-
-  // =========================================================================
-  // 2. 三角梅红木月亮门花廊 (video 01:49!) at (-142, 0, -36)
-  // =========================================================================
-  const moonGate = new THREE.Group();
-  moonGate.position.set(-142, 0, -36);
-  moonGate.rotation.y = Math.PI * 0.5;
-  for (const mx of [-2.8, 2.8]) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.35, 4.2, 0.35), redWoodMat);
-    post.position.set(mx, 2.1, 0);
-    moonGate.add(post);
-  }
-  const topBeam = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.45, 0.55), redWoodMat);
-  topBeam.position.set(0, 4.3, 0);
-  moonGate.add(topBeam);
-
-  // Magenta bougainvillea blossom clusters draped over the moon gate
-  for (let i = 0; i < 18; i++) {
-    const ang = (i / 17) * Math.PI;
-    const bx = Math.cos(ang) * 3.1;
-    const by = 2.0 + Math.sin(ang) * 2.5;
-    const cluster = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45 + (i % 3) * 0.12, 0), blossomMat);
-    cluster.position.set(bx, by, (i % 2 === 0 ? 1 : -1) * 0.25);
-    moonGate.add(cluster);
-  }
-  root.add(moonGate);
-
-  // =========================================================================
-  // 3. 盘山仿树藤生态木栈道下行至“地心”天坑 (y = 0 -> y = -11.5m!)
-  // =========================================================================
-  // Entry landing pad (-130..-144, y=0)
-  const topPad = new THREE.Mesh(new THREE.BoxGeometry(16, 0.5, 10), woodMat);
-  topPad.position.set(-136, -0.15, -35);
-  topPad.receiveShadow = true;
-  topPad.userData.visualRole = 'pbr-wood-boardwalk';
-  root.add(topPad);
-  physics.addStaticBox([-136, -0.15, -35], [8, 0.25, 5]);
-
-  // 3 smooth walkable descending boardwalk flights + intermediate rest landings
-  addWalkwayRamp(root, ctx, [-143, 0.08, -36], [-159, -3.8, -56], 4.8, woodMat, vineRailMat);
-  const land1 = new THREE.Mesh(new THREE.BoxGeometry(7.5, 0.45, 7.5), woodMat);
-  land1.position.set(-160, -4.0, -58);
-  land1.receiveShadow = true;
-  land1.userData.visualRole = 'pbr-wood-boardwalk';
-  root.add(land1);
-  physics.addStaticBox([-160, -4.0, -58], [3.75, 0.22, 3.75]);
-
-  addWalkwayRamp(root, ctx, [-160, -3.8, -60], [-164, -7.8, -82], 4.8, woodMat, vineRailMat);
-  const land2 = new THREE.Mesh(new THREE.BoxGeometry(7.5, 0.45, 7.5), woodMat);
-  land2.position.set(-165, -8.0, -84);
-  land2.receiveShadow = true;
-  land2.userData.visualRole = 'pbr-wood-boardwalk';
-  root.add(land2);
-  physics.addStaticBox([-165, -8.0, -84], [3.75, 0.22, 3.75]);
-
-  addWalkwayRamp(root, ctx, [-166, -7.8, -86], [-178, -11.3, -104], 4.8, woodMat, vineRailMat);
-
-  // Sunken Sinkhole Viewing Floor & Yuanyang Pool Viewing Deck (y = -11.5m)
-  const sinkholeFloor = new THREE.Mesh(new THREE.CylinderGeometry(48, 52, 1.2, 24), mossFloorMat);
-  sinkholeFloor.position.set(-196, -12.4, -126);
-  sinkholeFloor.receiveShadow = true;
-  root.add(sinkholeFloor);
-  physics.addStaticBox([-196, -12.4, -126], [46, 0.6, 46]);
-
-  const lowerDeck = new THREE.Mesh(new THREE.BoxGeometry(20, 0.5, 18), woodMat);
-  lowerDeck.position.set(-184, -11.55, -110);
-  lowerDeck.receiveShadow = true;
-  lowerDeck.userData.visualRole = 'pbr-wood-boardwalk';
-  root.add(lowerDeck);
-  physics.addStaticBox([-184, -11.55, -110], [10, 0.25, 9]);
-
-  // Viewing benches at the Yuanyang Pool waterfall deck!
-  ctx.registerBenchSeats('tl-pool-bench', '通灵大瀑布观瀑长椅', -182, -108, -10.8, 0.6, 3.0, 2, true);
-
-  // Shuttle back up to Tongling Parking Lot so walkers don't have to climb back up unless they want to!
-  ctx.registerInteractable({
-    id: 'tongling-return-shuttle',
-    kind: 'activity',
-    label: '🚐 乘峡谷观光车返回通灵停车场（继续自驾）',
-    sublabel: '通灵大峡谷谷底接驳站',
-    position: [-177, -11.2, -104],
-    radiusM: 5.5,
-    payload: { gulongAction: 'shuttle-to-tongling-gate' },
-  });
-
-  // =========================================================================
-  // 4. 水帘洞悬崖画框隧道 (video 00:07!) + 天坑绝壁群
-  // =========================================================================
-  const caveArch = new THREE.Mesh(
-    new THREE.TorusGeometry(6.8, 2.2, 8, 16, Math.PI),
-    styleUnifier.getToonMaterial(0x303e3a)
-  );
-  caveArch.position.set(-181, -11.6, -106);
-  caveArch.rotation.y = -Math.PI * 0.25;
-  root.add(caveArch);
-
-  // Towering Vertical Sinkhole Cliffs framing Tongling Valley (kept cleanly BEHIND the z=-154 waterfall curtain!)
-  const cliffCoords: Array<[number, number, number, number]> = [
-    [-238, -124, 22, 68],
-    [-234, -166, 24, 82],
-    [-202, -182, 24, 96], // Main sheer cliff wall cleanly behind 188.6m Waterfall (front face at z = -158)!
-    [-162, -168, 22, 74],
-    [-226, -78, 20, 62],
-  ];
-  for (const [cx, cz, rad, h] of cliffCoords) {
-    const cliff = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.72, rad, h, 9), cliffMat);
-    cliff.position.set(cx, -12 + h * 0.5, cz);
-    root.add(cliff);
-  }
-
-  // =========================================================================
-  // 5. 188.6m 通灵单级大瀑布 + 碧绿鸳鸯潭 (video 00:20–00:26 & 00:42!)
-  // =========================================================================
-  const poolMat = new THREE.MeshStandardMaterial({
-    color: 0x0d9488,
-    emissive: 0x0f766e,
-    emissiveIntensity: 0.28,
-    roughness: 0.18,
-    metalness: 0.12,
-  });
-  const yuanyangPool = new THREE.Mesh(new THREE.CylinderGeometry(24, 24, 0.3, 28), poolMat);
-  yuanyangPool.position.set(-200, -11.65, -138);
-  root.add(yuanyangPool);
-
-  const wfMat = new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 } },
-    vertexShader: TONGLING_WF_VERT,
-    fragmentShader: TONGLING_WF_FRAG,
-    transparent: true,
-    depthWrite: false,
+  ctx.scene.add(root);
+  let seed = 99173;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const mat = new THREE.MeshBasicMaterial({
+    vertexColors: true,
     side: THREE.DoubleSide,
   });
-
-  // Dramatic tall single-drop waterfall plunging down the vertical sinkhole cliff!
-  const mainFall = new THREE.Mesh(new THREE.PlaneGeometry(14, 86), wfMat);
-  mainFall.position.set(-201, 31, -154);
-  mainFall.rotation.y = 0.22;
-  mainFall.userData.visualRole = 'skip-enhancer';
-  root.add(mainFall);
-
-  const sideFall = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 76), wfMat);
-  sideFall.position.set(-212, 26, -151);
-  sideFall.rotation.y = 0.34;
-  sideFall.userData.visualRole = 'skip-enhancer';
-  root.add(sideFall);
-
-  // Billowing mist clouds over Yuanyang Pool
-  const mistMat = new THREE.MeshBasicMaterial({
-    color: 0xdcfce7,
-    transparent: true,
-    opacity: 0.36,
-    depthWrite: false,
-  });
-  const mistPuffs: THREE.Mesh[] = [];
-  for (let i = 0; i < 8; i++) {
-    const puff = new THREE.Mesh(new THREE.SphereGeometry(4.2 + (i % 3) * 1.4, 8, 8), mistMat);
-    puff.position.set(-210 + i * 3.8, -10.2 + (i % 2) * 1.6, -150 + (i % 3) * 2.4);
-    puff.userData.baseY = puff.position.y;
-    puff.userData.phase = i * 0.85;
-    puff.userData.visualRole = 'skip-enhancer';
-    root.add(puff);
-    mistPuffs.push(puff);
-  }
-
-  // =========================================================================
-  // 6. 侏罗纪四维植物研学走廊: Sculpted 桫椤 Tree Ferns, 观音莲座蕨, 4×[F] Plaques!
-  // =========================================================================
-  // Instanced Jurassic Tree Ferns (桫椤) lining the descent boardwalk (2 Draw Calls!)
-  const fernSpots: Vec3Tuple[] = [
-    [-147, -0.8, -42],
-    [-152, -2.1, -46],
-    [-156, -3.4, -52],
-    [-166, -4.4, -58],
-    [-155, -5.5, -68],
-    [-168, -6.8, -76],
-    [-158, -8.2, -84],
-    [-172, -9.5, -94],
-    [-176, -11.4, -114],
-    [-194, -11.4, -118],
-    [-172, -11.4, -120],
-    [-188, -11.4, -100],
-  ];
-  const trunkGeo = new THREE.CylinderGeometry(0.18, 0.28, 3.8, 7);
-  const trunkInst = new THREE.InstancedMesh(trunkGeo, vineRailMat, fernSpots.length);
-  const canopyGeo = new THREE.ConeGeometry(2.6, 1.15, 9);
-  const canopyInst = new THREE.InstancedMesh(canopyGeo, fernLeafMat, fernSpots.length);
-  const dummy = new THREE.Object3D();
-  fernSpots.forEach((p, idx) => {
-    const sc = 0.85 + (idx % 3) * 0.24;
-    dummy.position.set(p[0], p[1] + 1.9 * sc, p[2]);
-    dummy.scale.set(sc, sc, sc);
-    dummy.rotation.set(0, idx * 0.7, 0);
-    dummy.updateMatrix();
-    trunkInst.setMatrixAt(idx, dummy.matrix);
-
-    dummy.position.set(p[0], p[1] + 3.9 * sc, p[2]);
-    dummy.scale.set(sc * 1.15, sc * 0.85, sc * 1.15);
-    dummy.updateMatrix();
-    canopyInst.setMatrixAt(idx, dummy.matrix);
-  });
-  trunkInst.instanceMatrix.needsUpdate = true;
-  canopyInst.instanceMatrix.needsUpdate = true;
-  root.add(trunkInst, canopyInst);
-
-  // Iconic Coiled Fiddlehead Ferns (观音莲座蕨, video 00:37!) beside Study Plaque #2
-  for (let i = 0; i < 6; i++) {
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 1.35 + (i % 3) * 0.25, 6), fiddleheadMat);
-    const ox = -163.5 + (i - 2.5) * 0.52;
-    const oz = -81.5 + (i % 2) * 0.48;
-    stem.position.set(ox, -7.2, oz);
-    root.add(stem);
-    const coil = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.06, 6, 12, Math.PI * 1.65), fiddleheadMat);
-    coil.position.set(ox, -6.45 + (i % 3) * 0.14, oz);
-    root.add(coil);
-  }
-
-  // Register 4 Botanical Study Plaques with [F] interaction -> opens Botany Guide Card + grants Coins!
-  const plaqueSpots: Array<{ pos: Vec3Tuple; yaw: number; guideIndex: number }> = [
-    { pos: [-151, -1.6, -48], yaw: 0.8, guideIndex: 0 }, // 桫椤
-    { pos: [-161, -4.0, -59], yaw: 0.4, guideIndex: 1 }, // 观音莲座蕨
-    { pos: [-166, -8.0, -85], yaw: 0.5, guideIndex: 2 }, // 千年古藤
-    { pos: [-180, -11.4, -108], yaw: 0.3, guideIndex: 3 }, // 通灵天坑
-  ];
-
-  for (const ps of plaqueSpots) {
-    const guide = TONGLING_BOTANY_GUIDES[ps.guideIndex];
-    const plaqueGroup = new THREE.Group();
-    plaqueGroup.position.set(ps.pos[0], ps.pos[1], ps.pos[2]);
-    plaqueGroup.rotation.y = ps.yaw;
-
-    const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.35, 6), woodMat);
-    stand.position.y = 0.68;
-    plaqueGroup.add(stand);
-
-    const tex = makeBotanyPlaqueTexture(guide.title, guide.eraTag);
-    disposableTextures.push(tex);
-    const board = new THREE.Mesh(
-      new THREE.BoxGeometry(1.55, 0.82, 0.08),
-      new THREE.MeshBasicMaterial({ map: tex })
+  // 按世界坐标生成岩层冲刷沟与林下光斑，避免在三角面边界切断层理。
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'varying vec3 localSlope;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+      localSlope=position;`
+      );
+    shader.fragmentShader =
+      `
+      varying vec3 localSlope;
+      float grain(vec2 p){
+        vec3 a=fract(p.xyx*vec3(.1031,.11369,.13787));
+        a+=dot(a,a.yzx+19.19);
+        return fract((a.x+a.y)*a.z);
+      }
+      float band(vec2 p){
+        vec2 i=floor(p),f=fract(p);
+        f=f*f*(3.-2.*f);
+        return mix(mix(grain(i),grain(i+vec2(1,0)),f.x),mix(grain(i+vec2(0,1)),grain(i+1.),f.x),f.y);
+      }
+    ` +
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `
+      #include <color_fragment>
+      vec3 p=localSlope;
+      vec3 base=diffuseColor.rgb;
+      float shadow=band(p.xz*.46+p.y*vec2(.21,-.43));
+      float flecks=band(p.xz*2.7+p.y*.97);
+      float spot=smoothstep(.51,.74,shadow*.69+flecks*.31);
+      diffuseColor.rgb*=.75+.28*shadow+.39*spot;
+      if(base.g>base.r*1.09){
+        if(base.b>base.g*.8){
+          float grainLine=band(vec2((p.x+p.z)*3.8,p.y*.32)+flecks*.3);
+          float strata=band(vec2((p.x-p.z)*.4,p.y*2.1+shadow));
+          float cling=smoothstep(.67,.84,grainLine*.6+strata*.4);
+          diffuseColor.rgb=mix(diffuseColor.rgb*(.63+.43*strata+.41*grainLine),vec3(.048,.12,.039)*diffuseColor.g*12.,cling);
+        }else{
+          diffuseColor.rgb*=.72+.39*flecks+.34*smoothstep(.57,.66,flecks);
+        }
+      }
+    `
+      );
+  };
+  const wall = carveValley(root, mat, rand, ground);
+  const forest = growForest(root, mat, rand, ground);
+  const falls = makeFall(root, rand);
+  const timber = new ValleyBatch();
+  const boards: THREE.Mesh[] = [];
+  function sign(texture: THREE.Texture, p: THREE.Vector3, w: number, h: number, yaw: number) {
+    const s = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({ map: texture })
     );
-    board.position.set(0, 1.48, 0);
-    board.rotation.x = -0.25;
-    plaqueGroup.add(board);
-    root.add(plaqueGroup);
+    s.position.copy(p);
+    s.rotation.y = yaw;
+    s.userData.visualRole = 'skip-enhancer';
+    root.add(s);
+    boards.push(s);
+  }
 
+  function rail(a: THREE.Vector3, b: THREE.Vector3) {
+    const v = b.clone().sub(a);
+    const yaw = Math.atan2(v.x, v.z),
+      pitch = -Math.atan2(v.y, hypot(v.x, v.z));
+    const mid = a.clone().lerp(b, 0.5);
+    physics.addStaticBox(
+      [mid.x, mid.y + 0.68, mid.z],
+      [0.099, 0.7, v.length() * 0.5 + 0.06],
+      yaw,
+      pitch
+    );
+    for (const y of [0.45, 1.07]) {
+      const up = new V(0, y, 0);
+      timber.stem(a.clone().add(up), b.clone().add(up), y > 0.5 ? 0.075 : 0.045, 0x694433);
+    }
+    const n = Math.ceil(v.length() / 2.15);
+    for (let j = 0; j <= n; j++) {
+      const p = a.clone().lerp(b, j / n);
+      timber.stem(p, p.clone().add(new V(0, 1.14, 0)), 0.082, 0x593929);
+      timber.solid(p.clone().add(new V(0, 1.16, 0)), new V(0.17, 0.045, 0.17), 0xddad57);
+    }
+  }
+  function deck(a: THREE.Vector3, b: THREE.Vector3, width: number) {
+    const axis = b.clone().sub(a);
+    const yaw = Math.atan2(axis.x, axis.z),
+      pitch = -Math.atan2(axis.y, hypot(axis.x, axis.z));
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
+    const mid = a
+      .clone()
+      .lerp(b, 0.5)
+      .add(new V(0, -0.18, 0).applyQuaternion(q));
+    physics.addStaticBox(
+      mid.toArray(),
+      [width * 0.5, 0.18, axis.length() * 0.5 + 0.014],
+      yaw,
+      pitch
+    );
+    timber.solid(
+      mid.clone().add(new V(0, -0.065, 0).applyQuaternion(q)),
+      new V(width, 0.29, axis.length() + 0.02),
+      0x50392b,
+      0.9,
+      false,
+      q
+    );
+    const n = Math.ceil(axis.length() / 0.39);
+    for (let i = 0; i < n; i++) {
+      const p = a
+        .clone()
+        .lerp(b, (i + 0.5) / n)
+        .add(new V(0, -0.058, 0).applyQuaternion(q));
+      const shade = 0.67 + 0.26 * rand();
+      // 按林冠高度给栈道投下斑驳天光，越往谷底越湿暗。
+      const edge = new V(width * 0.5, 0, 0).applyQuaternion(q);
+      const face = new V(0, 0.058, 0).applyQuaternion(q);
+      const step = new V(0, 0, (axis.length() / n) * 0.5 - 0.006).applyQuaternion(q);
+      const count = 6;
+      const light = (x: number, z: number) => {
+        const spot =
+          sin(0.86 * x + 0.69 * z) +
+          0.9 * cos(0.64 * x - 0.41 * z) +
+          0.52 * sin(2.13 * z + 0.62 * x);
+        return z < -150
+          ? 0.22 + 0.08 * sin(x * 1.31)
+          : 0.5 +
+              0.45 * THREE.MathUtils.smoothstep(spot, -1, 1.1) +
+              0.23 * THREE.MathUtils.smoothstep(spot, 1.1, 2.3);
+      };
+      const board = p.clone().add(face);
+      let left = board.clone().sub(edge);
+      for (let j = 1; j <= count; j++) {
+        const right = board.clone().addScaledVector(edge, (j * 2) / count - 1);
+        const k = shade * light((left.x + right.x) * 0.5, (left.z + right.z) * 0.5);
+        timber.quad(
+          left.clone().sub(step),
+          left.clone().add(step),
+          right.clone().add(step),
+          right.clone().sub(step),
+          0xa5774f,
+          k
+        );
+        if (rand() < 0.027 && p.z > -116) {
+          const leaf = left
+            .clone()
+            .lerp(right, 0.5)
+            .add(new V(0, 0.009, 0));
+          const tip = new V(0.069, 0, 0.079).applyQuaternion(q),
+            side = new V(0.052, 0, -0.024).applyQuaternion(q);
+          timber.quad(
+            leaf.clone().sub(tip),
+            leaf.clone().add(side),
+            leaf.clone().add(tip),
+            leaf.clone().sub(side),
+            rand() < 0.5 ? 0xe9b350 : 0x7d9231,
+            k
+          );
+        }
+        left = right;
+      }
+    }
+    const posts = Math.ceil(axis.length() / 5);
+    for (const side of [-1, 1]) {
+      const offset = new V(side * (width * 0.5 - 0.35), 0, 0).applyQuaternion(q);
+      for (let i = 0; i < posts; i++) {
+        const p = a
+          .clone()
+          .lerp(b, (i + 0.5) / posts)
+          .add(offset);
+        timber.stem(p.clone().setY(min(p.y - 1, ground(p.x, p.z) - 1.2)), p, 0.18, 0x584534);
+      }
+    }
+  }
+
+  // 西侧停车场与谷地之间仅在门径留出口。
+  rail(new V(-129.86, 0, -112), new V(-129.86, 0, -36.5));
+  rail(new V(-129.86, 0, -31.5), new V(-129.86, 0, 24));
+  for (const { a, b, dir } of flights) {
+    deck(a, b, HALF * 2);
+    for (const side of [-1, 1]) {
+      const offset = new V(dir.z, 0, -dir.x).multiplyScalar(side * (HALF - 0.12));
+      rail(a.clone().add(offset), b.clone().add(offset));
+    }
+  }
+  landings.forEach(({ p, r }, i) => {
+    deck(p.clone().add(new V(0, 0, -r)), p.clone().add(new V(0, 0, r)), r * 2);
+    for (const dir of [new V(1, 0, 0), new V(-1, 0, 0), new V(0, 0, 1), new V(0, 0, -1)]) {
+      const opening =
+        (i === 0 && dir.x === 1) ||
+        flights[i - 1]?.dir.dot(dir) === -1 ||
+        flights[i]?.dir.dot(dir) === 1;
+      const edge = p.clone().addScaledVector(dir, r - 0.12);
+      const across = new V(dir.z, 0, -dir.x);
+      const at = (u: number) => edge.clone().addScaledVector(across, u);
+      if (!opening) rail(at(-r), at(r));
+      else if (r > HALF) for (const side of [-1, 1]) rail(at(side * HALF), at(side * r));
+    }
+  });
+
+  // 门楼坡屋面沿屋脊逐段起翘，金色牌匾朝向停车场。
+  for (const s of [-1, 1]) {
+    const post = new V(-132, 0, -34 + s * 3.2);
+    timber.stem(post, post.clone().setY(5.7), 0.35, 0x922724, 0.27, 10);
+    timber.solid(post.clone().setY(0.37), new V(0.94, 0.78, 0.94), 0x736f65);
+    timber.solid(post.clone().setY(5.28), new V(3.8, 0.34, 0.47), 0x62281d);
+    physics.addStaticCylinder([-132, 2.9, post.z], 2.9, 0.395);
+    for (let i = -11; i <= 11; i++) {
+      const z = -34 + i * 0.44;
+      const ridge = new V(-132, 7.15 + i * i * 0.002, z);
+      const edge = new V(-132 + s * 2.7, 5.68 + 0.005 * i * i, z);
+      timber.stem(ridge, edge, 0.117, 0x35424b, 0.14);
+      if (i < 11) {
+        const next = new V(0, 0.005 * (2 * i + 1), 0.44);
+        timber.quad(ridge, edge, edge.clone().add(next), ridge.clone().add(next), 0x26333d);
+      }
+    }
+  }
+  timber.solid(new V(-132, 5.05, -34), new V(0.47, 0.5, 8.2), 0x61261b);
+  timber.solid(new V(-132, 4.43, -34), new V(0.36, 1.6, 6.14), 0x82231a);
+  sign(
+    makeRedGateSign('通 灵 大 峡 谷', '靖 西    ·    雨 林 探 秘'),
+    new V(-131.8, 4.43, -34),
+    6.1,
+    1.56,
+    PI * 0.5
+  );
+  for (const s of [-1, 1]) {
+    const foot = new V(-142, -0.62, -34 + s * 2.53);
+    const top = foot.clone().setY(2.56);
+    timber.stem(foot, top, 0.16, 0x7f3024);
+    let prev = top;
+    for (let i = 1; i <= 18; i++) {
+      const t = (i * PI) / 36,
+        p = new V(-142, 2.56 + 2.43 * sin(t), -34 + s * 2.53 * cos(t));
+      timber.stem(prev, p, 0.19, 0x77342a);
+      for (let j = 0; j < 7; j++) {
+        const f = p
+          .clone()
+          .add(new V(rand() * 0.46 - 0.23, rand() * 0.56 - 0.28, rand() * 0.39 - 0.2));
+        timber.solid(
+          f,
+          new V(0.18, 0.16, 0.19),
+          j % 2 ? 0xd83e77 : 0x527c33,
+          0.68 + rand() * 0.5,
+          true
+        );
+      }
+      prev = p;
+    }
+  }
+  // 实体长椅和座位共用中心点。
+  timber.solid(new V(-185, -10.88, -105.7), new V(3, 0.16, 0.55), 0x82532f);
+  timber.solid(new V(-185, -10.48, -105.39), new V(3, 0.68, 0.12), 0x845637);
+  for (const x of [-186, -184])
+    timber.solid(new V(x, -11.11, -105.7), new V(0.22, 0.4, 0.44), 0x54301e);
+  physics.addStaticBox([-185, -10.82, -105.7], [1.5, 0.48, 0.31]);
+  ctx.registerBenchSeats('tl-pool-bench', '通灵大瀑布观瀑长椅', -185, -105.7, -10.8, 0, 3, 2, true);
+
+  // 瀑后避雨石廊，天花板与后壁留出相机净空。
+  for (let i = 0; i < 20; i++) {
+    const x = -216 + i * 1.84,
+      y = -4.8 + rand() * 0.9;
+    timber.solid(
+      new V(x, y, -157),
+      new V(3.8, 1.7, 6 + rand() * 2),
+      0x34474b,
+      0.68 + rand() * 0.4,
+      true
+    );
+    timber.solid(
+      new V(x, -8.3, -159),
+      new V(3.6, 7.1, 1.8 + rand() * 0.58),
+      0x354b49,
+      0.71 + rand() * 0.44,
+      true
+    );
+    for (let j = 0; j < 9; j++) {
+      const p = new V(x + rand(), -12 + rand() * 6, -157.45);
+      timber.solid(
+        p,
+        new V(0.9 + rand(), 0.6 + rand(), 0.32 + rand() * 0.4),
+        j % 3 ? 0x42585a : 0x445d3b,
+        0.49 + rand() * 0.5,
+        true
+      );
+    }
+    if (i % 2 === 0) {
+      timber.stem(
+        new V(x, -5.15, -151.8),
+        new V(x + 0.14, -6.55 - rand() * 1.3, -151.7),
+        0.65,
+        0x475857,
+        0.05,
+        7
+      );
+    }
+  }
+  physics.addStaticBox([-199, -8.3, -159], [19, 6, 2]);
+  physics.addStaticBox([-199, -5.55, -155], [19, 1.04, 4.8]);
+
+  const spots = [
+    [-157, -34, 0, 1],
+    [-166, -55, -1, 0],
+    [-149, -78, 0, -1],
+    [-163, -110, 0, -1],
+  ];
+  spots.forEach(([x, z, sx, sz], i) => {
+    const guide = TONGLING_BOTANY_GUIDES[i];
+    const p = landings[[1, 2, 4, 6][i]].p.clone();
+    p.x = x + sx * 2.36;
+    p.z = z + sz * 2.36;
+    if (i === 0) p.y = flights[0].a.y + (flights[0].span.y * 22) / flights[0].len;
+    timber.stem(p, p.clone().add(new V(0, 1.43, 0)), 0.065, 0x533824);
+    const yaw = Math.atan2(-sx, -sz);
+    timber.solid(
+      p.clone().add(new V(0, 1.5, 0)),
+      new V(1.54, 0.79, 0.12),
+      0x57432d,
+      1,
+      false,
+      new THREE.Quaternion().setFromAxisAngle(new V(0, 1, 0), yaw)
+    );
+    sign(
+      makeBotanyPlaqueTexture(guide.title, guide.eraTag),
+      p.clone().add(new V(-sx * 0.07, 1.5, -sz * 0.07)),
+      1.46,
+      0.73,
+      yaw
+    );
     ctx.registerInteractable({
       id: guide.id,
       kind: 'activity',
-      label: `🌿 植物研学 · ${guide.title}`,
-      sublabel: `${guide.eraTag} · 按 [F] 聆听解说（+50 广旅币）`,
-      position: ps.pos,
-      radiusM: 4.8,
-      rewardKey: `botany:${guide.id}`,
+      label: '植物研学 · ' + guide.title,
+      sublabel: i === 0 ? '试着拍下完整的桫椤树冠' : guide.eraTag,
+      position: p.toArray(),
+      radiusM: 4.3,
+      rewardKey: 'botany:' + guide.id,
       rewardCoins: 50,
-      payload: {
-        gulongAction: 'open-botany',
-        botanyGuide: guide,
-      },
+      payload: { gulongAction: 'open-botany', botanyGuide: guide },
     });
-  }
+  });
 
-  // Acoustic zones for Tongling Grand Waterfall + Forest Sinkhole
+  ctx.registerInteractable({
+    id: 'tongling-return-shuttle',
+    kind: 'activity',
+    label: '乘接驳车返回通灵停车场',
+    sublabel: '谷底接驳站',
+    position: [-181, -11.3, -106],
+    radiusM: 3.5,
+    payload: { gulongAction: 'shuttle-to-tongling-gate' },
+  });
+  ctx.registerInteractable({
+    id: 'tongling-pool-shuttle',
+    kind: 'activity',
+    label: '无障碍接驳 · 直达观瀑台',
+    sublabel: '穿过花门可沿栈道步行下谷',
+    position: [-129, 0, -34],
+    radiusM: 4.6,
+    payload: { gulongAction: 'shuttle-to-tongling-pool' },
+  });
+  const path = timber.mesh(root, '通灵·折返栈道与瀑后廊', mat);
+
   const acousticZones: AcousticZoneDef[] = [
     {
       id: 'tongling-grand-waterfall-zone',
       kind: 'waterfall',
       shape: 'sphere',
-      center: [-200, -11, -144],
-      radiusM: 34,
-      falloffM: 52,
-      intensity: 1.25,
+      center: [-202, -10, -146],
+      radiusM: 17,
+      falloffM: 93,
+      intensity: 1.12,
     },
     {
       id: 'tongling-water-curtain-cave',
       kind: 'cave',
       shape: 'sphere',
-      center: [-181, -11, -106],
-      radiusM: 10,
-      falloffM: 8,
-      intensity: 0.85,
+      center: [-202, -10, -156],
+      radiusM: 5,
+      falloffM: 9,
+      intensity: 0.83,
     },
   ];
 
-  void GUANGLV_PALETTE;
-
+  function onPhoto() {
+    if (!forest.leaves.visible) return;
+    camera.updateMatrixWorld();
+    const ray = new THREE.Raycaster();
+    const blockers = [wall, path, forest.trees, ...boards];
+    const right = new V().setFromMatrixColumn(camera.matrixWorld, 0);
+    const up = new V().setFromMatrixColumn(camera.matrixWorld, 1);
+    for (const { center, radius } of forest.specimens) {
+      const distance = center.distanceTo(camera.position);
+      if (distance > 34 || distance < radius) continue;
+      const samples = [
+        center,
+        ...[right, up].flatMap((axis) =>
+          [-1, 1].map((side) =>
+            center.clone().addScaledVector(axis, radius * side * (axis === up ? 0.5 : 1))
+          )
+        ),
+      ];
+      const ndc = samples.map((p) => p.clone().project(camera));
+      if (
+        ndc.some((p) => abs(p.x) > 0.98 || abs(p.y) > 0.98 || abs(p.z) > 1) ||
+        abs(ndc[1].x - ndc[2].x) < 0.16
+      )
+        continue;
+      if (
+        samples.some((p) => {
+          const dir = p.clone().sub(camera.position);
+          ray.far = dir.length() - 0.3;
+          ray.set(camera.position, dir.normalize());
+          return ray.intersectObjects(blockers, false).length > 0;
+        })
+      )
+        continue;
+      window.dispatchEvent(new Event('tongling-fern-found'));
+      return;
+    }
+  }
+  window.addEventListener('tongling-photo', onPhoto);
+  let viewTime = 0,
+    viewed = false,
+    wetness = 0;
+  const look = new V(),
+    target = new V(-202, -7, -146);
+  const wardrobe = new Map<THREE.MeshStandardMaterial, THREE.Color>();
+  function updateDamp(amount: number) {
+    if (!wardrobe.size && amount > 0)
+      ctx.player.root.traverse((o) => {
+        if (o instanceof THREE.Mesh) {
+          for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+            if (m.color && ['primary', 'bottom'].includes(m.userData.guanglvRole))
+              wardrobe.set(m, m.color.clone());
+          }
+        }
+      });
+    for (const [m, c] of wardrobe) m.color.copy(c).multiplyScalar(1 - 0.33 * amount);
+    if (!amount) wardrobe.clear();
+  }
   return {
     acousticZones,
-    update(_dt: number, elapsed: number) {
-      wfMat.uniforms.uTime.value = elapsed;
-      for (const puff of mistPuffs) {
-        const ph = (puff.userData.phase as number) ?? 0;
-        const by = (puff.userData.baseY as number) ?? -10;
-        puff.position.y = by + Math.sin(elapsed * 1.05 + ph) * 1.4;
+    update(dt, elapsed) {
+      const [x, y, z] = ctx.getActiveActorPosition?.() ?? ctx.player.getPosition();
+      const range = hypot(max(0, x + 130), max(0, z + 15));
+      const close = range < (path.visible ? 83 : 72);
+      path.visible = forest.trees.visible = forest.leaves.visible = falls.basin.visible = close;
+      for (const board of boards)
+        board.visible =
+          close && board.position.distanceTo(camera.position) < (board === boards[0] ? 64 : 26);
+      const waterfallRange = hypot(x + 202, z + 146);
+      falls.mist.visible = waterfallRange < 104;
+      falls.mist.geometry.setDrawRange(0, ctx.quality.dprMax <= 1 ? 64 : 128);
+      const env = ctx.getEnvironmentSnapshot();
+      const daylight = 1 - env.nightFactor * 0.69 - env.rainIntensity * 0.14;
+      mat.color.setRGB(daylight, daylight, daylight + env.nightFactor * 0.11);
+      falls.uniforms.clock.value = elapsed;
+      falls.uniforms.light.value = daylight;
+      falls.uniforms.rainbow.value =
+        env.rainIntensity < 0.05 && env.sunElevationDeg > 8 && env.sunElevationDeg < 43 && z > -139
+          ? max(0, 1 - abs(x + 193) / 11)
+          : 0;
+      if (!viewed && waterfallRange < 47 && y < -9) {
+        camera.getWorldDirection(look);
+        if (look.dot(target.clone().sub(camera.position).normalize()) > 0.83) {
+          viewTime += dt;
+          if (viewTime > 1.2) {
+            viewed = true;
+            window.dispatchEvent(new Event('tongling-view'));
+          }
+        } else viewTime = 0;
+      }
+      const damp = max(0, min(1, 1 - (waterfallRange - 9) / 11));
+      if (damp || wetness) {
+        wetness = max(damp, wetness - dt * 0.25);
+        updateDamp(wetness);
       }
     },
     dispose() {
-      for (const t of disposableTextures) t.dispose();
-      disposableTextures.length = 0;
+      window.removeEventListener('tongling-photo', onPhoto);
+      updateDamp(0);
+      for (const board of boards) (board.material as THREE.MeshBasicMaterial).map?.dispose();
     },
   };
 }

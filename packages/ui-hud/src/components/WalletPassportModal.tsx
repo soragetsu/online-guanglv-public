@@ -3,22 +3,25 @@ import {
   getDynamicPassportCatalog,
   VOUCHER_CATALOG,
 } from '@guanglv/shared-protocol';
+import { CanyonAlbum, canyonPhoto } from './CanyonAlbum';
 import { buildVoucherQrMatrix } from '../qr-svg';
 import { useHudStore } from '../store';
 
 const VoucherQrSvg: React.FC<{ value: string }> = ({ value }) => {
-  const matrix = buildVoucherQrMatrix(value);
+  const url = new URL(value, window.location.origin).href;
+  const matrix = buildVoucherQrMatrix(url);
+  if (!matrix.length) return <span>请打开核销页</span>;
   const size = matrix.length;
   return (
     <svg
-      viewBox={`0 0 ${size + 2} ${size + 2}`}
-      className="h-16 w-16 shrink-0 rounded-lg border border-teal-800/20 bg-white p-1"
-      aria-label={`核销二维码 ${value}`}
+      viewBox={`0 0 ${size + 8} ${size + 8}`}
+      className="h-[135px] w-[135px] shrink-0 rounded-lg bg-white"
+      shapeRendering="crispEdges" aria-label={`核销二维码 ${url}`}
     >
-      <rect width={size + 2} height={size + 2} fill="#ffffff" />
+      <rect width={size + 8} height={size + 8} fill="#ffffff" />
       {matrix.map((row, r) =>
         row.map((on, c) =>
-          on ? <rect key={`${r}-${c}`} x={c + 1} y={r + 1} width={1} height={1} fill="#0f2926" /> : null
+          on ? <rect key={`${r}-${c}`} x={c + 4} y={r + 4} width={1} height={1} fill="#0f2926" /> : null
         )
       )}
     </svg>
@@ -79,7 +82,7 @@ export const WalletPassportModal: React.FC<WalletPassportModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-teal-900/10 bg-gradient-to-r from-[#effaf7] to-[#fffbeb] px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-teal-900/10 bg-gradient-to-r from-[#effaf7] to-[#fffbeb] px-5 py-4">
           <div className="flex items-center gap-3">
             <div
               className="flex h-11 w-11 items-center justify-center rounded-2xl text-lg font-black text-white shadow-sm"
@@ -94,7 +97,7 @@ export const WalletPassportModal: React.FC<WalletPassportModalProps> = ({
                   {networkStatus === 'online' ? '云端已同步' : '本地离线存档'}
                 </span>
               </div>
-              <div className="mt-0.5 flex items-center gap-3 text-xs font-bold text-[#476661]">
+              <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs font-bold text-[#476661]">
                 <span className="text-amber-700">🪙 当前余额：{economy.coins} 广旅币</span>
                 <span>累计赚取：{economy.totalEarnedCoins}</span>
                 <span>
@@ -152,6 +155,9 @@ export const WalletPassportModal: React.FC<WalletPassportModalProps> = ({
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-5">
+          {tab === 'passport' && (economy.stamps.some(s => s.worldId === 'world-gulongshan') || useHudStore.getState().currentWorld?.id === 'world-gulongshan' || canyonPhoto(profile.userId,'river') || canyonPhoto(profile.userId,'valley')) && (
+            <CanyonAlbum user={profile.userId} onVoucher={() => setTab('vouchers')} />
+          )}
           {tab === 'passport' && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {passportList.map((lm) => {
@@ -201,7 +207,7 @@ export const WalletPassportModal: React.FC<WalletPassportModalProps> = ({
                         key={v.voucherId}
                         className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-600/25 bg-teal-50/70 p-3"
                       >
-                        <div className="flex items-center gap-3">
+                        <div className="flex flex-wrap items-center gap-3">
                           <VoucherQrSvg value={v.redeemUrl || v.code} />
                           <div>
                             <div className="text-xs font-black text-teal-950">
@@ -211,7 +217,9 @@ export const WalletPassportModal: React.FC<WalletPassportModalProps> = ({
                               核销码：{v.code} · {v.redeemed ? '已核销 ✓' : '待核销'}
                             </div>
                             <div className="mt-0.5 text-[10px] text-[#476661]">
-                              门店扫码或点击右侧进入模拟核销页
+                              {['localhost','127.0.0.1'].includes(window.location.hostname)
+                                ? '本机可直接打开。手机扫码请从局域网地址进入游戏。'
+                                : '扫码或打开模拟核销页'}
                             </div>
                           </div>
                         </div>

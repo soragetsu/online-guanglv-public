@@ -147,6 +147,7 @@ export class GuanglvEngine {
   private controlMode: ControlMode = 'on-foot';
   private activeVehicle: VehicleActor | null = null;
   private worldVehicles: VehicleActor[] = [];
+  private parkingSpot: {position: Vec3Tuple; yaw: number} | null = null;
   private tunnelVehicle: VehicleActor | null = null;
 
   private worldScene: THREE.Scene | null = null;
@@ -411,7 +412,8 @@ export class GuanglvEngine {
     this.input.alignCameraTo(spawn.yaw);
     this.syncWorldLighting(0, spawn.position);
     // Warm up all shaders once at boot with constant NUM_POINT_LIGHTS & NUM_SPOT_LIGHTS -> 0 runtime stutters!
-    this.renderer.compile(scene, this.camera);
+    if (mod.meta.id === 'world-gulongshan') this.renderPipeline.compileWorld(scene, this.camera);
+    else this.renderer.compile(scene, this.camera);
 
     this.callbacks.onWorldChanged?.(mod.meta);
     this.callbacks.onQualityChanged?.(this.qualityProfile);
@@ -741,6 +743,12 @@ export class GuanglvEngine {
   }
 
   public getLocalPosePacket(): LocalPosePacket {
+    const boat = this.player.root.userData.raftingPose;
+    if (this.worldActivityOverride?.active && boat) {
+      const {x,y,z,yaw,stroke,phase,moored} = boat;
+      return {mode:'on-foot',vehicleKind:null,position:[x,y,z],yaw,anim:'sit',
+        speedKmh:this.worldActivityOverride.speedKmh ?? 0,raft:{stroke,phase,moored}};
+    }
     if (this.controlMode === 'driving' && this.activeVehicle) {
       return {
         mode: 'driving',
@@ -1061,6 +1069,7 @@ export class GuanglvEngine {
 
     // Park the vehicle right where you stopped it!
     veh.parkInWorld(this.worldPhysics, vehPos, vehYaw);
+    this.parkingSpot = {position: exitPos, yaw: vehYaw};
 
     // Restore on-foot character beside the driver's door
     this.worldScene.add(this.player.root);
@@ -1083,6 +1092,9 @@ export class GuanglvEngine {
     const entry = this.findPlayableEntry(targetWorldId);
     if (!entry || !entry.load) return false;
 
+    if(this.worldActivityOverride?.active && this.player.root.userData.raftingPose) {
+      this.sendWorldCommand('rafting-exit',{landing:'launch'});
+    }
     const fromWorldId = this.currentWorld.meta.id;
 
     // Keep whichever vehicle the player is driving, OR dispatch the Guanglv Express SUV if traveling from on-foot!
@@ -1234,7 +1246,8 @@ export class GuanglvEngine {
     await nextAnimationFrame();
     // Attach constant PointLight + SpotLight pools BEFORE compile so world arrival has 0 shader recompiles!
     this.lighting.attachToScene(nextScene, this.qualityProfile);
-    this.renderer.compile(nextScene, this.camera);
+    if (nextModule.meta.id === 'world-gulongshan') this.renderPipeline.compileWorld(nextScene, this.camera);
+    else this.renderer.compile(nextScene, this.camera);
 
     this.stagedScene = nextScene;
     this.stagedPhysics = nextPhysics;
@@ -1319,6 +1332,7 @@ export class GuanglvEngine {
   }
 
   private async disposeActiveWorld(): Promise<void> {
+    this.parkingSpot = null;
     this.fishing.stop();
     this.worldActivityOverride = null;
     this.seatSystem.clearForWorldChange();
@@ -1393,6 +1407,8 @@ export class GuanglvEngine {
       get vehicle() {
         return engine.vehicle;
       },
+      getParkingSpot: () => engine.parkingSpot,
+      setRemoteRaftFactory: factory => { scene.userData.raftFactory = factory; },
       getActiveActorPosition: (): Vec3Tuple => {
         if (engine.worldActivityOverride?.active && engine.worldActivityOverride.actorPosition) {
           return engine.worldActivityOverride.actorPosition;
@@ -1404,8 +1420,8 @@ export class GuanglvEngine {
       },
       getInputState: () => engine.latestInputState ?? engine.input.sample(),
       getCameraState: () => engine.input.getCameraState(),
-      alignCameraTo: (yaw: number) => {
-        engine.input.alignCameraTo(yaw);
+      alignCameraTo: (yaw: number,pitch?:number) => {
+        engine.input.alignCameraTo(yaw,pitch);
       },
       setWorldActivity: (override) => {
         const wasActive = Boolean(engine.worldActivityOverride?.active);
@@ -1855,7 +1871,7 @@ export class GuanglvEngine {
       this.vehicleEffects.update(dt);
       this.syncWorldLighting(dt, actorPos);
       this.weatherFx.update(dt, actorPos, envAtmosphere, this.qualityProfile, false);
-      this.remotePlayers.update(dt);
+      this.remotePlayers.update(dt, this.camera.position);
       if (this.colliderDebugEnabled) {
         this.refreshColliderDebugMesh();
       }

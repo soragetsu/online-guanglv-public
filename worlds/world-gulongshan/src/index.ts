@@ -1,3 +1,6 @@
+import * as THREE from 'three';
+import { buildRelief } from './landscape';
+import { createRaftModel } from './raft-model';
 import type {
   AcousticZoneDef,
   IWorldModule,
@@ -31,9 +34,13 @@ class GulongshanWorld implements IWorldModule<WorldRuntimeContext> {
   private rafting: RaftingControllerHandle | null = null;
   private activeCtx: WorldRuntimeContext | null = null;
   private elapsed = 0;
+  private ferries: THREE.Group[] = [];
+  private vehicles: THREE.Object3D[] = [];
+  private nearBridge = false;
+  private shadowState = new Map<THREE.Mesh, boolean>();
 
   public async preload(): Promise<void> {
-    // All geometry, PBR surfaces & shaders are procedurally constructed on mount
+    // 场景几何和着色器由挂载阶段在本地生成。
   }
 
   public async mount(ctx: WorldRuntimeContext): Promise<void> {
@@ -50,7 +57,7 @@ class GulongshanWorld implements IWorldModule<WorldRuntimeContext> {
       sunIntensity: 1.65,
     });
 
-    // 1. Drivable Scenic Ring Road, S60 Tunnel, Hub Plaza, Sky Bridge, Overlooks & NPCs
+    // 自驾环路、双峡游客中心与跨谷桥共用道路碰撞。
     this.roads = buildScenicRoadsAndHub(ctx);
 
     // 林荫峡谷、暗河与飞瀑潭共用连续河道。
@@ -59,11 +66,42 @@ class GulongshanWorld implements IWorldModule<WorldRuntimeContext> {
     // 船上视角与漂流操控。
     this.rafting = createRaftingController(ctx, this.canyon);
 
-    // 4. Complementary Walking Zone: Tongling Grand Canyon (Red Gate, Jurassic Ferns, Water Curtain Cave, 188.6m Waterfall)
+    // 通灵徒步与瀑后观察点。
     this.tongling = buildTonglingGrandCanyon(ctx);
 
-    // 5. Park local scenic vehicles so players can freely drive the 3-minute Twin-Canyon loop!
-    await Promise.all([
+    const relief = buildRelief(this.canyon);
+    ctx.scene.add(relief);
+    ctx.physics.addTerrain(
+      new Float32Array(relief.geometry.attributes.position.array),
+      new Uint32Array(relief.geometry.index!.array)
+    );
+    ctx.setRemoteRaftFactory(createRaftModel);
+    this.ferries = [0xe83957, 0xfaaa21].map((color) => createRaftModel(true, color));
+    for (const boat of this.ferries) {
+      boat.name = '回湾观光艇';
+      ctx.scene.add(boat);
+    }
+    const stops: [string, string, Vec3Tuple][] = [
+      ['launch', '前往古龙山起漂码头', [-25, 0.2, 63]],
+      ['tongling-gate', '前往通灵雨林入口', [-25, 0.2, 74]],
+      ['tongling-gate', '接驳至通灵雨林', [104, -14, -159]],
+      ['car', '接驳取车 · 返回停车点', [109, -14, -159]],
+      ['car', '接驳取车 · 返回停车点', [-119, 0.2, -24]],
+      ['car', '接驳取车 · 返回停车点', [41, 0.2, 17]],
+      ['launch', '前往古龙山起漂码头', [-117, 0.2, -41]],
+    ];
+    stops.forEach(([id, label, position], i) =>
+      ctx.registerInteractable({
+        id: 'gl-stop-' + i,
+        kind: 'activity',
+        label,
+        position,
+        radiusM: 3.7,
+        payload: { gulongAction: 'shuttle-to-' + id },
+      })
+    );
+    // 游客中心与西岸均可取用本地车辆。
+    const fleet = await Promise.all([
       ctx.spawnVehicle({
         id: 'gl-shuttle-bus-1',
         kind: 'bus',
@@ -93,11 +131,54 @@ class GulongshanWorld implements IWorldModule<WorldRuntimeContext> {
         yaw: Math.PI * 0.5,
       }),
     ]);
+    this.vehicles = fleet.map((v) => v.root);
   }
 
   public update(dt: number, ctx: WorldRuntimeContext): void {
     this.elapsed += dt;
     const actorPos = ctx.getActiveActorPosition?.() ?? ctx.player.getPosition();
+    const [x, y, z] = actorPos;
+    // 人物配饰不重复写入三级阴影图。只让面积最大的蒙皮投影，保留脚底接触影。
+    if (this.shadowState.size === 0 && ctx.player.root.visible) {
+      const meshes: THREE.Mesh[] = [];
+      ctx.player.root.traverse((obj) => {
+        if (obj instanceof THREE.Mesh && obj.castShadow) meshes.push(obj);
+      });
+      meshes.sort(
+        (a, b) => b.geometry.attributes.position.count - a.geometry.attributes.position.count
+      );
+      for (const m of meshes.slice(2)) {
+        this.shadowState.set(m, m.castShadow);
+        m.castShadow = false;
+      }
+    }
+    const lookout = x > 2 && x < 10 && y > 6 && z < -59 && z > -64;
+    if (lookout && !this.nearBridge) ctx.alignCameraTo(0.28, 1.01);
+    this.nearBridge = lookout;
+    const orbit = ctx.getCameraState();
+    const lead = lookout
+      ? THREE.MathUtils.smoothstep(orbit.pitch, 0.52, 0.98) *
+        Math.max(0, Math.cos(orbit.yaw)) *
+        3.35
+      : 0;
+    ctx.player.cameraLead = THREE.MathUtils.damp(ctx.player.cameraLead, lead, 8, dt);
+    // 在两段洞内完成循环，保证观景台上不会看到船突然出现。
+    for (const [i, boat] of this.ferries.entries()) {
+      if (!this.canyon) break;
+      const t = 0.164 + ((this.elapsed * 0.009 + 0.154 + i * 0.11) % 0.314);
+      const r = this.canyon.sampleAt(t);
+      boat.visible = Math.hypot(x - 5, z + 56) < 42 && !this.rafting?.isActive();
+      boat.position.copy(r.point).addScaledVector(r.right, 0.6);
+      boat.rotation.y = Math.atan2(-r.tangent.x, -r.tangent.z);
+      const paddle = boat.getObjectByName('paddle');
+      if (paddle) paddle.rotation.z = 0.58 * Math.sin(this.elapsed * 4);
+      boat.userData.syncPaddler(boat.position.distanceToSquared(ctx.camera.position) < 36 * 36);
+    }
+    for (const v of this.vehicles) {
+      const distance = Math.hypot(x - v.position.x, z - v.position.z);
+      v.visible = distance < (v.visible ? 54 : 49);
+    }
+    if (y < -20 && !this.rafting?.isActive()) this.onWorldCommand('shuttle-to-car');
     this.roads?.update(dt, actorPos);
     this.canyon?.update(dt, this.elapsed);
     this.rafting?.update(dt);
@@ -129,6 +210,15 @@ class GulongshanWorld implements IWorldModule<WorldRuntimeContext> {
       this.rafting?.stop(landing);
       return;
     }
+    if (command === 'shuttle-to-car') {
+      const spot = this.activeCtx?.getParkingSpot();
+      this.activeCtx?.teleportPlayerOnFoot(spot?.position ?? [31, 0.3, 72], spot?.yaw ?? 0);
+      return;
+    }
+    if (command === 'shuttle-to-tongling-pool') {
+      this.activeCtx?.teleportPlayerOnFoot([-184, -11.2, -108], 0.4);
+      return;
+    }
     if (command === 'shuttle-to-launch') {
       this.rafting?.stop('launch');
       this.activeCtx?.teleportPlayerOnFoot([22, -5.0, 12], Math.PI * 0.5);
@@ -148,6 +238,12 @@ class GulongshanWorld implements IWorldModule<WorldRuntimeContext> {
     this.tongling = null;
     this.roads?.dispose();
     this.roads = null;
+    for (const [mesh, state] of this.shadowState) mesh.castShadow = state;
+    this.shadowState.clear();
+    this.vehicles = [];
+    this.ferries = [];
+    if (this.activeCtx) this.activeCtx.player.cameraLead = 0;
+    this.activeCtx?.setRemoteRaftFactory(null);
     this.activeCtx = null;
   }
 
@@ -155,7 +251,13 @@ class GulongshanWorld implements IWorldModule<WorldRuntimeContext> {
     return this.roads?.portals ?? [];
   }
 
-  public getSpawnPoint(): WorldSpawnPoint {
+  public getSpawnPoint(fromWorldId?: string): WorldSpawnPoint {
+    if (!fromWorldId && typeof window !== 'undefined') {
+      const stop = new URLSearchParams(window.location.search).get('stop');
+      if (stop === 'launch') return { position: [19.5, -5.25, 12], yaw: Math.PI / 2 };
+      if (stop === 'tongling') return { position: [-116, 0.25, -34], yaw: Math.PI / 2 };
+      return { position: [31, 0.3, 72], yaw: 0 };
+    }
     return this.meta.spawnPoint;
   }
 

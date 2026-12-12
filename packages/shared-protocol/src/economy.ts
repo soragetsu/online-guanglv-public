@@ -1,4 +1,5 @@
 import {
+  CANYON_STAMPS,
   findPassportStampDef,
   getDynamicPassportCatalog,
   getPassportTotalCount,
@@ -285,9 +286,9 @@ export const VOUCHER_CATALOG: readonly VoucherCatalogItem[] = [
   },
   {
     templateId: 'voucher-gulongshan-ticket',
-    title: '古龙山通灵大峡谷 · 门票 8 折券',
-    subtitle: '四峡三洞一水相连 · 一键游广西模拟联名券',
-    discountLabel: '门票 8 折',
+    title: '靖西双峡 · 模拟体验券',
+    subtitle: '一键游广西演示专用，不抵扣真实门票',
+    discountLabel: '模拟门票 8 折',
     costCoins: 180,
     worldId: 'world-gulongshan',
     venueName: '百色靖西·古龙山通灵大峡谷景区',
@@ -446,6 +447,12 @@ export interface RewardActionRequest {
   reason: string;
   deltaCoins: number;
   stampId?: string;
+}
+
+// 客户端和服务端共用按章固定的入账键，重试或切换游玩模式都只发一次。
+export function rewardKey(req: RewardActionRequest): string {
+  const stamp = Object.values(CANYON_STAMPS).find(s => s.id === req.stampId);
+  return stamp ? 'first:' + stamp.id : req.actionKey.trim().slice(0, 120);
 }
 
 export interface RewardActionResponse {

@@ -244,7 +244,7 @@ export class RemotePlayerManager {
     if (patch.avatar) {
       void this.syncVisualModel(entry);
     }
-    if (patch.mode !== undefined || patch.vehicleKind !== undefined || patch.avatar) {
+    if (patch.mode !== undefined || patch.vehicleKind !== undefined || patch.raft !== undefined || patch.avatar) {
       this.syncVehicleState(entry);
     }
     if (
@@ -304,7 +304,7 @@ export class RemotePlayerManager {
     return this.entries.size;
   }
 
-  public update(dt: number): void {
+  public update(dt: number, eye?: THREE.Vector3): void {
     const now = Date.now();
     const posSmooth = 1 - Math.exp(-12 * dt);
     const yawSmooth = 1 - Math.exp(-14 * dt);
@@ -319,7 +319,20 @@ export class RemotePlayerManager {
 
       entry.root.position.copy(entry.currPos);
       entry.root.rotation.y = entry.currYaw;
+      const distanceSq = eye ? eye.distanceToSquared(entry.currPos) : 0;
+      entry.root.visible = !this.scene?.userData.raftFactory || distanceSq < 115 * 115;
+      if (!entry.root.visible) continue;
       entry.mixer?.update(dt);
+      const raft = entry.state.raft;
+      if (raft) {
+        const paddle = entry.vehicleShell.getObjectByName('paddle');
+        if (paddle) {
+          const amp = raft.moored ? 0 : raft.stroke;
+          paddle.rotation.z = THREE.MathUtils.damp(paddle.rotation.z, Math.sin(raft.phase)*amp*.65,14,dt);
+          paddle.rotation.y = THREE.MathUtils.damp(paddle.rotation.y, Math.cos(raft.phase)*amp*.36,14,dt);
+          paddle.parent?.userData.syncPaddler?.(distanceSq < 36 * 36);
+        }
+      }
 
       // Clear expired emote bubble automatically
       if (entry.shownEmoteText && (!entry.state.emote || entry.state.emote.expiresAt < now)) {
@@ -397,9 +410,22 @@ export class RemotePlayerManager {
   }
 
   private syncVehicleState(entry: RemotePlayerEntry): void {
+    const makeRaft = this.scene?.userData.raftFactory;
+    if(entry.state.raft && makeRaft){
+      if(entry.vehicleShell.userData.__paintKey!=='raft'){
+        StyleUnifier.disposeSubtree(entry.vehicleShell);
+        entry.vehicleShell.clear().add(makeRaft());
+        entry.vehicleShell.userData.__paintKey='raft';
+      }
+      entry.avatarHolder.visible=false;
+      entry.nameplate.position.set(0,2,0);
+      return;
+    }
     const isDriving = entry.state.mode === 'driving' && entry.state.vehicleKind !== null;
     if (!isDriving) {
+      if(entry.vehicleShell.children.length) StyleUnifier.disposeSubtree(entry.vehicleShell);
       entry.vehicleShell.clear();
+      delete entry.vehicleShell.userData.__paintKey;
       entry.vehicleKindShown = null;
       entry.avatarHolder.visible = true;
       entry.avatarHolder.position.set(0, 0, 0);
@@ -411,7 +437,9 @@ export class RemotePlayerManager {
     const def = VehicleRegistry.get(kind);
     const paintKey = `${kind}:${entry.state.avatar.vehiclePaint ?? 'default'}:${entry.state.avatar.primaryColor}`;
     if ((entry.vehicleShell.userData.__paintKey as string | undefined) !== paintKey) {
+      if(entry.vehicleShell.children.length) StyleUnifier.disposeSubtree(entry.vehicleShell);
       entry.vehicleShell.clear();
+      delete entry.vehicleShell.userData.__paintKey;
       const colors = resolveRemoteVehicleColors(entry.state.avatar);
       entry.vehicleShell.add(
         buildCompactRemoteVehicle(kind, colors.primary, colors.accent, this.styleUnifier)

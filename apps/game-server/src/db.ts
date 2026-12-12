@@ -11,6 +11,8 @@ import {
   getFishSpeciesById,
   getOutfitColors,
   getPassportLandmark,
+  rewardKey,
+  CANYON_STAMPS,
   getVoucherTemplate,
   normalizeAvatarConfig,
   sanitizeNickname,
@@ -128,6 +130,13 @@ export class GameDatabase {
         created_at INTEGER NOT NULL,
         UNIQUE(user_id, action_key),
         FOREIGN KEY(user_id) REFERENCES users(user_id) ON DELETE CASCADE
+      );
+
+      CREATE TABLE IF NOT EXISTS canyon_visits (
+        user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+        step TEXT NOT NULL,
+        occurred_at INTEGER NOT NULL,
+        PRIMARY KEY (user_id, step)
       );
 
       CREATE TABLE IF NOT EXISTS passport_stamps (
@@ -512,7 +521,7 @@ export class GameDatabase {
   }
 
   public claimReward(userId: string, req: RewardActionRequest): RewardActionResponse {
-    const cleanActionKey = req.actionKey.trim().slice(0, 120);
+    const cleanActionKey = rewardKey(req);
     const landmarkDef = req.stampId ? getPassportLandmark(req.stampId) : undefined;
     const safeDelta = Math.max(
       0,
@@ -1051,6 +1060,32 @@ export class GameDatabase {
     const coins = user?.coins ?? 0;
     const ledgerSum = Number(sumRow?.total ?? 0);
     return { coins, ledgerSum, matched: coins === ledgerSum };
+  }
+
+  public recordCanyonVisit(userId: string, step: 'arrival' | 'board' | 'photo') {
+    this.db.prepare('INSERT OR IGNORE INTO canyon_visits VALUES (?, ?, ?)').run(userId, step, Date.now());
+  }
+
+  public getCanyonStats() {
+    // 两线可任选先后。各项按到访用户去重，允许回港后再兑换和核销。
+    const rows = this.db.prepare(`WITH events AS (
+      SELECT user_id, step, occurred_at FROM canyon_visits
+      UNION ALL SELECT user_id, stamp_id, collected_at FROM passport_stamps WHERE stamp_id IN (?, ?)
+      UNION ALL SELECT user_id, 'claim', issued_at FROM vouchers WHERE world_id = 'world-gulongshan'
+      UNION ALL SELECT user_id, 'redeem', redeemed_at FROM vouchers WHERE world_id = 'world-gulongshan' AND redeemed = 1
+    )
+    SELECT e.step, COUNT(DISTINCT e.user_id) AS users
+    FROM events e INNER JOIN canyon_visits a ON a.user_id = e.user_id AND a.step = 'arrival'
+    WHERE e.occurred_at >= a.occurred_at GROUP BY e.step`).all(CANYON_STAMPS.passage.id, CANYON_STAMPS.view.id);
+    const counts = new Map(rows.map(r => [String(r.step),Number(r.users)]));
+    const arrivals = counts.get('arrival') ?? 0;
+    return [
+      ['arrival', '抵达双峡'], ['board', '古龙山登艇'], [CANYON_STAMPS.passage.id, '完成漂流'],
+      [CANYON_STAMPS.view.id, '通灵观瀑'], ['photo', '保存照片'], ['claim', '兑换体验券'], ['redeem', '完成模拟核销'],
+    ].map(([step,label]) => {
+      const users = counts.get(step) ?? 0;
+      return {step, label, users, conversion: arrivals ? users / arrivals : 0};
+    });
   }
 
   public getAdminStats(): {

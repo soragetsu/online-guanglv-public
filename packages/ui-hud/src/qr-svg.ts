@@ -1,59 +1,71 @@
-/**
- * Zero-dependency deterministic matrix QR SVG generator for Guanglv mock voucher codes.
- * Renders standard 21x21 QR finder patterns, timing strips, and deterministic payload modules
- * completely offline with 0 external CDN calls and 0 GPL dependencies.
- */
+/** 核销链接采用 QR 第 5 版、L 级纠错、字节模式、掩码 0。单块最多容纳 106 字节。 */
 export function buildVoucherQrMatrix(payload: string): boolean[][] {
-  const size = 21;
-  const grid: boolean[][] = Array.from({ length: size }, () => Array(size).fill(false));
-  const reserved: boolean[][] = Array.from({ length: size }, () => Array(size).fill(false));
+  const data = new TextEncoder().encode(payload);
+  if (data.length > 106) return [];
+  const bits: number[] = [];
+  const push = (v: number, n: number) => {
+    for (let i = n - 1; i >= 0; i--) bits.push((v >> i) & 1);
+  };
+  push(4, 4);
+  push(data.length, 8);
+  for (const v of data) push(v, 8);
+  push(0, 4);
+  for (let i = 0; bits.length < 108 * 8; i++) push(i % 2 ? 0x11 : 0xec, 8);
 
-  const placeFinder = (r0: number, c0: number) => {
-    for (let r = -1; r <= 7; r++) {
-      for (let c = -1; c <= 7; c++) {
-        const rr = r0 + r;
-        const cc = c0 + c;
-        if (rr < 0 || rr >= size || cc < 0 || cc >= size) continue;
-        reserved[rr][cc] = true;
-        if (r === -1 || r === 7 || c === -1 || c === 7) {
-          grid[rr][cc] = false;
-        } else if (r === 0 || r === 6 || c === 0 || c === 6) {
-          grid[rr][cc] = true;
-        } else if (r >= 2 && r <= 4 && c >= 2 && c <= 4) {
-          grid[rr][cc] = true;
-        } else {
-          grid[rr][cc] = false;
-        }
+  // 在 GF(256) 上计算 26 个里德–所罗门校验码字。
+  function mul(a: number, b: number) {
+    let value = 0;
+    for (; b; b >>>= 1) {
+      if (b & 1) value ^= a;
+      a = (a << 1) ^ (a & 128 ? 0x11d : 0);
+    }
+    return value;
+  }
+  const g = [1];
+  for (let i = 0, root = 1; i < 26; i++, root = mul(root, 2)) {
+    g.push(0);
+    for (let j = g.length - 1; j > 0; j--) g[j] ^= mul(g[j - 1], root);
+  }
+  const remainder = Array<number>(26).fill(0);
+  for (let i = 0; i < bits.length; i += 8) {
+    const lead = bits.slice(i, i + 8).reduce((acc, bit) => acc * 2 + bit, 0) ^ remainder[0];
+    for (let j = 0; j < 26; j++) remainder[j] = (remainder[j + 1] ?? 0) ^ mul(g[j + 1], lead);
+  }
+  for (const v of remainder) push(v, 8);
+
+  const n = 37;
+  const matrix = Array.from({ length: n }, () => Array<boolean | null>(n).fill(null));
+  for (let i = 0; i < n; i++) matrix[6][i] = matrix[i][6] = i % 2 === 0;
+  for (const [x, y] of [[3,3],[n-4,3],[3,n-4]]) {
+    for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) {
+      if (x+i < 0 || y+j < 0 || x+i >= n || y+j >= n) continue;
+      const d = Math.max(Math.abs(i), Math.abs(j));
+      matrix[y+j][x+i] = d === 3 || d < 2;
+    }
+  }
+  for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+    matrix[30+j][30+i] = Math.max(Math.abs(i),Math.abs(j)) !== 1;
+  }
+  // 两组格式信息与固定深色模块。
+  const format = (i: number) => Boolean(0x77c4 & (1 << i));
+  for (let i = 0; i < 8; i++) {
+    matrix[i < 6 ? i : i + 1][8] = matrix[8][n - i - 1] = format(i);
+  }
+  for (let i = 8; i < 15; i++) {
+    matrix[8][i === 8 ? 7 : 14-i] = matrix[n-15+i][8] = format(i);
+  }
+  matrix[n-8][8] = true;
+  let index = 0;
+  let upwards = true;
+  for (let right = n - 1; right > 0; right -= 2) {
+    if (right === 6) right--;
+    for (let i = 0; i < n; i++) {
+      const y = upwards ? n-1-i : i;
+      for (const x of [right,right-1]) {
+        if (matrix[y][x] === null) matrix[y][x] = Boolean(bits[index++]) !== ((x+y)%2 === 0);
       }
     }
-  };
-
-  placeFinder(0, 0);
-  placeFinder(0, size - 7);
-  placeFinder(size - 7, 0);
-
-  // Timing patterns
-  for (let i = 8; i < size - 8; i++) {
-    reserved[6][i] = true;
-    grid[6][i] = i % 2 === 0;
-    reserved[i][6] = true;
-    grid[i][6] = i % 2 === 0;
+    upwards = !upwards;
   }
-
-  // Deterministic FNV-1a seeded bit stream from voucher code / URL
-  let h = 2166136261 >>> 0;
-  for (let i = 0; i < payload.length; i++) {
-    h ^= payload.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      if (reserved[r][c]) continue;
-      h = (Math.imul(h ^ (r * 31 + c * 17), 1664525) + 1013904223) >>> 0;
-      grid[r][c] = ((h >>> 24) & 1) === 1;
-    }
-  }
-
-  return grid;
+  return matrix.map(row => row.map(Boolean));
 }

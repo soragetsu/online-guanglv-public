@@ -304,6 +304,20 @@ export class RenderPipeline {
     }
   }
 
+  /** 预编译和首次绘制使用同一色彩空间，避免为屏幕和线性 HDR 各编译一套着色器。 */
+  public compileWorld(scene: THREE.Scene, camera: THREE.Camera): void {
+    this.attachScene(scene, camera);
+    const previous = this.renderer.getRenderTarget();
+    try {
+      if (this.composer && !this.isDirectMsaaPath()) {
+        this.renderer.setRenderTarget(this.composer.inputBuffer);
+      }
+      this.renderer.compile(scene, camera);
+    } finally {
+      this.renderer.setRenderTarget(previous);
+    }
+  }
+
   public render(scene: THREE.Scene, camera: THREE.Camera, dt = 0.016): void {
     if (this.disposed) return;
 

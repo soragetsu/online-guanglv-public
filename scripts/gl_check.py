@@ -1,0 +1,410 @@
+"""在本地构建预览中按完整帧记录渲染开销。"""
+import sys,json,time,os
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+from PIL import Image
+out=Path(sys.argv[1])
+out.mkdir(exist_ok=True,parents=True)
+mode=sys.argv[2]
+seconds=float(sys.argv[3])
+hook="""()=>{
+window.e=window.__guanglvEngine
+e.updateEnvironment({timeMode:'paused',timeHours:10,weatherMode:'manual',weather:'clear'})
+let r=e.renderer, pipe=e.renderPipeline, render=pipe.render, direct=r.renderBufferDirect
+window.framesGL=[]
+let counts={}, n=0, shadow=0,main=0
+r.renderBufferDirect=function(cam,scene,geo,mat,obj,...rest){
+ let before=r.info.render.calls
+ let result=direct.call(this,cam,scene,geo,mat,obj,...rest)
+ let delta=r.info.render.calls-before
+ let root=obj;while(root.parent && root.parent!==e.worldScene)root=root.parent
+ let key=root.name||root.type+'_'+root.id
+ counts[key]=(counts[key]||0)+delta
+ n+=delta
+ if(mat.isMeshDepthMaterial||mat.isMeshDistanceMaterial) shadow+=delta
+ else if(cam===e.camera)main+=delta
+ return result
+}
+pipe.render=function(...a){
+ n=main=shadow=0; counts={}
+ let t=performance.now();render.apply(this,a)
+ framesGL.push([t,n,main,shadow,n-main-shadow,r.info.render.calls])
+ window.distribution=counts
+}
+let gl=r.getContext(),ext=gl.getExtension('WEBGL_debug_renderer_info')
+return [ext&&gl.getParameter(ext.UNMASKED_RENDERER_WEBGL),r.domElement.width,r.domElement.height,pipe.getQualityTier()]
+}"""
+report={}
+errors=[]
+def shot(name):
+    page.screenshot(path=out/(name+'.png'))
+    im=Image.open(out/(name+'.png'))
+    im.thumbnail((800,500))
+    im.save(out/(name+'.jpg'))
+def sample(name):
+    page.wait_for_timeout(2000)
+    shot(name)
+    page.evaluate("framesGL.length=0")
+    page.wait_for_timeout((seconds if mode!="final" or name[5:] in ["Tunnel","Bridge","Pier","Forest","Pool","Cave","Dark","Fall"] else 2)*1000)
+    frames,dist,pose,mem=page.evaluate("[framesGL,distribution,e.getLocalPosePacket(),e.renderer.info.memory]")
+    dt=sorted([b[0]-a[0] for a,b in zip(frames,frames[1:])], reverse=True)
+    def fps(seq):return round(1000*len(seq)/sum(seq),2)
+    report[name]=dict(fps=fps(dt),low=fps(dt[:max(1,len(dt)//100)]),maximum=list(map(max,zip(*frames)))[1:],mean=[round(sum(v)/len(v),1) for v in list(zip(*frames))[1:]],pose=pose,memory=mem,distribution=dist)
+    print(name,report[name]["fps"],report[name]["low"],report[name]["maximum"],flush=True)
+    (out/(mode+'.json')).write_text(json.dumps([report,errors],ensure_ascii=False,indent=2),encoding='utf8')
+def boot(world):
+    global page
+    page=browser.new_page(viewport=(dict(width=390,height=844) if mode=='mobile' else dict(width=1920,height=1080)),device_scale_factor=1,is_mobile=mode=='mobile',has_touch=mode=='mobile',**({'record_video_dir':str(out),'record_video_size':dict(width=1280,height=720)} if mode=='record' else {}))
+    page.on('pageerror',lambda e:errors.append(str(e)))
+    page.on('console',lambda m:errors.append(m.text) if m.type=='error' else None)
+    page.on('response',lambda r:errors.append(r.url) if r.status>=400 else None)
+    page.add_init_script("""window.timeline=[];let previous='',count=0;
+if(location.search.includes('profileStart')){
+ const proto=WebGL2RenderingContext.prototype
+ for(const key of Object.getOwnPropertyNames(proto).filter(k=>k!='constructor'&&typeof Object.getOwnPropertyDescriptor(proto,k)?.value==='function')){
+  const orig=proto[key]
+  proto[key]=function(...args){const t=performance.now(); const result=orig.apply(this,args);const cost=performance.now()-t;if(cost>20)timeline.push([key,t,cost]);return result}
+ }
+}
+function monitor(){
+  const e=window.__guanglvEngine
+  if(e && location.search.includes('profileStart')&&!e.timing){
+    e.timing=true
+    const r=e.renderer
+    for(const [obj,k] of [[r,'compile'],[r,'render'],[e.renderPipeline,'render'],[e.styleUnifier,'updateFrame']]){
+      const raw=obj[k];obj[k]=function(...args){const t=performance.now();const v=raw.apply(this,args);if(performance.now()-t>30)timeline.push([obj===r?'renderer':k,k,t,performance.now()-t]);return v}
+    }
+  }
+  const s=[!!e,e?.getCurrentWorldMeta()?.id,window.__guanglvM5?.getStoreSnapshot().isReady]
+  if(s.join()!=previous||s[2])timeline.push([performance.now(),...s])
+  previous=s.join()
+  if(!s[2]||count++<4)requestAnimationFrame(monitor)
+}
+requestAnimationFrame(monitor)
+new PerformanceObserver(list=>{for(const item of list.getEntries())timeline.push(['长任务',item.startTime,item.duration])}).observe({type:'longtask',buffered:true})""")
+    if mode=='multi' and 'mobile-60' in world:
+        page.add_init_script("""const original=window.requestAnimationFrame.bind(window);
+        window.requestAnimationFrame=fn=>setTimeout(()=>original(fn),48)""")
+    start=time.monotonic()
+    page.goto('http://127.0.0.1:'+os.getenv('GL_PORT','5299')+'/?skipOnboarding=1&world=world-'+world,wait_until='domcontentloaded')
+    page.wait_for_function("window.__guanglvEngine?.getCurrentWorldMeta()?.id==='world-"+world.split('&')[0]+"'")
+    page.wait_for_function("window.__guanglvM5?.getStoreSnapshot().isReady")
+    report[world]=[time.monotonic()-start,page.evaluate(hook),browser.version]
+    print(report[world],flush=True)
+    page.wait_for_timeout(350)
+    print(page.evaluate("timeline.slice(0,65)"),flush=True)
+with sync_playwright() as pw:
+    browser=pw.chromium.launch(channel='chrome',headless=True,args=['--ignore-gpu-blocklist','--enable-webgl','--use-gl=angle'])
+    if mode=='audit':
+        boot('gulongshan')
+        page.evaluate("""()=>{
+          const gl=e.renderer.getContext()
+          window.submits=0
+          for(const k of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced']){
+            const orig=gl[k]
+            gl[k]=function(...args){++submits;return orig.apply(this,args)}
+          }
+          const pipe=e.renderPipeline,render=pipe.render
+          window.checks=[]
+          pipe.render=function(...a){submits=0;render.apply(this,a);checks.push([submits,framesGL.at(-1)[1]])}
+        }""")
+        for pos in [[31,.3,72],[6,6.7,-61],[19.5,-5.25,12]]:
+            page.evaluate("p=>e.teleportOnFoot(p,0)",pos)
+            page.wait_for_timeout(1500)
+        print(page.evaluate("[checks.length,checks.filter(([a,b])=>a!==b).length,checks.at(-1)]"))
+    if mode=='tti':
+        for i in range(2):
+            boot('gulongshan&profileStart=1')
+            page.keyboard.down('w')
+            page.wait_for_timeout(500)
+            print(page.evaluate("[e.getLocalPosePacket(),e.renderer.info.programs.length]"),flush=True)
+            page.close()
+    if mode=='base':
+        boot('hub-port')
+        sample('hub')
+        page.close()
+        boot('gulongshan')
+        sample('oldPier')
+        page.keyboard.press('f')
+        sample('oldRiver')
+        page.evaluate("e.sendWorldCommand('rafting-exit',{landing:'launch'});e.teleportOnFoot([6,6.7,-55],0)")
+        sample('oldBridge')
+    if mode in ('gray','final'):
+        boot('gulongshan')
+        sample(mode+'Arrival')
+        page.keyboard.press('f')
+        page.wait_for_timeout(500)
+        page.keyboard.down('w')
+        page.wait_for_timeout(1750)
+        page.keyboard.up('w')
+        shot(mode+'Drive')
+        print(page.evaluate("e.getLocalPosePacket()"),flush=True)
+        page.keyboard.press('f')
+        for name,pos,yaw in [('Tunnel',[0,.4,146],0),('Square',[0,.4,83],0),('Bridge',[6,6.7,-61],0),('Pier',[19.5,-5.25,12],1.57),('Forest',[-166,-2.1,-34],0),('Pool',[-186,-11.1,-138],1.06)]:
+            page.evaluate("([p,y])=>e.teleportOnFoot(p,y)",[pos,yaw])
+            sample(mode+name)
+        page.evaluate("e.teleportOnFoot([19.5,-5.25,12],1.57)")
+        page.wait_for_timeout(700)
+        page.keyboard.press('f')
+        for name,t in [('River',.016),('Cave',.13),('Cross',.191),('Dark',.61),('Fall',.92)]:
+            page.evaluate("t=>e.sendWorldCommand('rafting-jump-progress',{t})",t)
+            if mode=='final':
+                page.wait_for_timeout(600)
+                page.evaluate("""()=>{const boat=e.currentWorld.rafting;window.tick=boat.update;boat.update=()=>tick(0);
+                if(e.getLocalPosePacket().raft && e.getLocalPosePacket().position[1]<-10 && e.getLocalPosePacket().position[1]>-13)e.input.alignCameraTo(Math.PI)}""")
+            sample(mode+name)
+            if mode=='final':page.evaluate("e.currentWorld.rafting.update=tick")
+        page.evaluate("e.sendWorldCommand('rafting-exit',{landing:'finish'})")
+        sample(mode+'PierEnd')
+    if mode=='switch':
+        boot('gulongshan')
+        page.wait_for_timeout(1000)
+        history=[]
+        for i in range(5):
+            for target in ['world-hub-port','world-gulongshan']:
+                page.evaluate("id=>{window.lastPhysics=e.worldPhysics;return e.travelTo(id)}",target)
+                page.wait_for_function("id=>!e.transitions.isBusy()&&e.getCurrentWorldMeta()?.id===id",arg=target,timeout=26000)
+                page.wait_for_timeout(1350)
+                hist=page.evaluate("""()=>[e.getCurrentWorldMeta().id,e.renderer.info.memory,lastPhysics.disposed,e.worldPhysics.world.bodies.len(),e.worldPhysics.world.colliders.len(),e.controlMode,e.getLocalPosePacket().position,e.hornListeners.size,e.worldQualityListeners.size,e.worldEnvironmentListeners.size]""")
+                history.append(hist)
+                if i==0:shot('return'+target)
+                print(hist,flush=True)
+                (out/'switch.json').write_text(json.dumps([history,errors],indent=2),encoding='utf8')
+    if mode=='mobile':
+        boot('gulongshan&stop=launch')
+        sample('phonePier')
+        page.keyboard.press('f')
+        page.wait_for_timeout(750)
+        page.evaluate("window.paddles=[];window.addEventListener('gulong-paddle',ev=>paddles.push(ev.detail))")
+        for key in ['左','右','划桨','反桨','跟拍','坐姿','观光漂流','自己掌舵']:
+            page.get_by_text(key,exact=True).first.tap(timeout=3500)
+            page.wait_for_timeout(180)
+        print('触屏',page.evaluate("paddles"),flush=True)
+        sample('phoneRaft')
+        print(page.evaluate("[document.documentElement.scrollWidth,innerWidth]"))
+    if mode=='record' or mode=='routes':
+        boot('gulongshan')
+        p=page
+        p.evaluate('window.events=[]; for(const k of ["tongling-fern-found","tongling-view"])window.addEventListener(k,()=>events.push(k));window.store=__guanglvM5.getStoreSnapshot')
+        def pose():
+            return p.evaluate("e.getLocalPosePacket()")
+        def wait(ms):
+            p.wait_for_timeout(ms)
+        def hold(key,ms):
+            p.keyboard.down(key)
+            wait(ms)
+            p.keyboard.up(key)
+        def walk(points):
+            p.keyboard.down("Shift")
+            p.keyboard.down("w")
+            result=p.evaluate("""async points=>{
+                const path=[]
+                for(const [x,z] of points){
+                    const start=performance.now()
+                    while(true){
+                        await new Promise(requestAnimationFrame)
+                        const [px,y,pz]=e.player.getPosition()
+                        if(Math.hypot(px-x,pz-z)<.45){path.push([px,y,pz]);break}
+                        if(performance.now()-start>12000||y< -16)return {fail:[px,y,pz],target:[x,z],path}
+                        e.input.alignCameraTo(Math.atan2(px-x,pz-z))
+                    }
+                }
+                return {path,events}
+            }""",points)
+            p.keyboard.up("w")
+            p.keyboard.up("Shift")
+            print(result,flush=True)
+            assert 'fail' not in result, result
+            wait(420)
+        wait(1400)
+        p.keyboard.press('f')
+        wait(750)
+        print('上车',pose(),flush=True)
+        for x,yaw,goal in [(56,1.570796,-65),(-89,-1.570796,52)]:
+            p.evaluate('([x,a])=>{e.vehicle.teleport([x,.32,-52],a);e.input.alignCameraTo(a)}',[x,yaw])
+            wait(800)
+            p.keyboard.down('w')
+            try:
+                p.wait_for_function("([x,g])=>{let cx=e.vehicle.getPosition()[0];return x>0?cx<=g:cx>=g}",arg=[x,goal],timeout=13500)
+            except Exception:raise RuntimeError('车辆未到目标')
+            p.keyboard.up('w')
+            print('过桥',pose(),flush=True)
+            shot('drive'+str(x))
+            hold('Space',700)
+        p.keyboard.press('f')
+        wait(500)
+        p.evaluate("e.teleportOnFoot([6,6.7,-61],0)")
+        wait(700)
+        try:
+            p.wait_for_function('e.currentWorld.ferries.some(v=>v.position.z< -74&&v.position.z> -81)',timeout=22000)
+            shot('bridgeRaft')
+        except Exception:raise RuntimeError('观景台未见艇')
+        wait(2100)
+        p.evaluate("e.teleportOnFoot([44,.3,12],1.57)")
+        wait(500)
+        walk([[20,12]])
+        print('起漂台',pose(),flush=True)
+        shot('walkPier')
+        if mode=='routes':
+            walk([[43,12]])
+            p.evaluate("e.teleportOnFoot([-119,.3,-34],1.57)")
+            wait(500)
+            points=[[-119,-34],[-166,-34],[-166,-55],[-149,-55],[-149,-78],[-163,-78],[-163,-110],[-186,-110],[-186,-154],[-212,-154]]
+            walk(points[1:]+points[-2::-1])
+            p.evaluate("e.teleportOnFoot([41,.3,17],0)")
+            wait(550)
+            p.keyboard.press('f')
+            wait(500)
+            print('接驳取车',pose(),flush=True)
+            p.keyboard.press('f')
+            wait(600)
+            print('重新上车',pose(),flush=True)
+            p.evaluate("e.vehicle.teleport([-84,.3,89],Math.PI);e.input.alignCameraTo(Math.PI)")
+            hold('w',3400)
+            p.wait_for_function("e.getCurrentWorldMeta()?.id==='world-hub-port'&&!e.transitions.isBusy()",timeout=35000)
+            wait(1200)
+            shot('backToHub')
+            print('返程',p.evaluate("e.getCurrentWorldMeta()?.id"),pose())
+        else:
+            p.keyboard.press('f')
+            wait(950)
+            if not p.evaluate("!!e.getLocalPosePacket().raft"):raise Exception('没有成功登艇')
+            hold('w',3800)
+            hold('a',700)
+            hold('d',730)
+            p.get_by_text('跟拍',exact=True).first.click()
+            wait(2800)
+            p.get_by_text('观光漂流',exact=True).first.click()
+            wait(5200)
+            p.get_by_text('坐姿',exact=True).first.click()
+            p.wait_for_function('store().rafting.progressPct>16',timeout=80000)
+            p.evaluate('e.input.alignCameraTo(0,.03)')
+            wait(3200)
+            shot('riverBridge')
+            p.wait_for_function('store().rafting.progressPct>34',timeout=65000)
+            if p.get_by_text('停泊',exact=True).count():
+                p.get_by_text('停泊',exact=True).first.click()
+                wait(900)
+                p.evaluate("e.input.alignCameraTo(Math.PI,.03)")
+                wait(1700)
+                shot('lookBack')
+                p.get_by_text('归正',exact=True).first.click()
+                p.evaluate("window.dispatchEvent(new CustomEvent('gulong-paddle',{detail:{action:'berth'}}))")
+            p.wait_for_function("store().rafting.progressPct>55",timeout=105000)
+            p.evaluate("e.input.alignCameraTo(-.4,0)")
+            wait(4000)
+            p.evaluate("e.input.alignCameraTo(0,.24)")
+            p.wait_for_function("store().rafting.finished",timeout=220000)
+            print('全程漂流',p.evaluate("store().rafting"),flush=True)
+            wait(1200)
+            p.get_by_text('上岸',exact=True).first.click()
+            wait(1600)
+            walk([[104,-159]])
+            p.keyboard.press('f')
+            wait(1000)
+            print('通灵入口',pose(),flush=True)
+            walk([[-166,-34],[-166,-55],[-149,-55],[-149,-78],[-163,-78],[-163,-110],[-186,-110]])
+            p.evaluate("e.input.alignCameraTo(.5,0)")
+            wait(2900)
+            walk([[-186,-154],[-202,-154]])
+            p.evaluate("e.input.alignCameraTo(Math.PI)")
+            wait(3400)
+            print('到达',pose(),p.evaluate('store().economy.stamps'))
+            video=p.video
+            p.close()
+            video.save_as(out/'trip.webm')
+
+    if mode=='multi':
+        pages=[]
+        for i in range(4):
+            boot('gulongshan&stop=launch'+('&quality=mobile-60' if i else ''))
+            if i:page.set_viewport_size(dict(width=640,height=360))
+            pages.append(page)
+        for i,page in reversed(list(enumerate(pages))):
+            page.keyboard.press('f')
+            page.wait_for_timeout(300)
+            page.evaluate("t=>e.sendWorldCommand('rafting-jump-progress',{t})",.204+.026*i)
+            page.keyboard.down('w')
+        page=pages[0]
+        page.bring_to_front()
+        page.evaluate("window.dispatchEvent(new CustomEvent('gulong-paddle',{detail:{action:'camera'}}))")
+        page.wait_for_timeout(750)
+        inspect="""Array.from(e.remotePlayers.entries.values(),v=>[v.state.raft,!!v.vehicleShell.getObjectByName('paddle'),v.root.position.toArray()])"""
+        page.wait_for_function("Array.from(e.remotePlayers.entries.values()).filter(r=>r.state.raft&&r.vehicleShell.getObjectByName('paddle')).length>=3",timeout=10000)
+        print(page.evaluate(inspect),flush=True)
+        sample('fleet')
+        print(page.evaluate(inspect),flush=True)
+        for q in pages:q.keyboard.up('w')
+        pages[1].evaluate("e.sendWorldCommand('rafting-exit',{landing:'launch'})")
+        page.wait_for_function("Array.from(e.remotePlayers.entries.values()).filter(r=>r.state.raft).length===2",timeout=10000)
+        print('离艇后',page.evaluate(inspect),flush=True)
+    if mode=='rain':
+        boot('gulongshan&stop=launch')
+        page.evaluate("e.updateEnvironment({timeMode:'paused',timeHours:22,weatherMode:'manual',weather:'storm'})")
+        page.keyboard.press('f')
+        for name,t in [('open',.025),('covered',.53)]:
+            page.evaluate("t=>e.sendWorldCommand('rafting-jump-progress',{t})",t)
+            sample(name)
+            print(page.evaluate("[e.worldScene.getObjectByName('guanglv-weather-fx')?.visible,e.getLocalPosePacket()]"))
+    if mode=='fern':
+        boot('gulongshan&stop=tongling')
+        page.evaluate("window.found=false;window.addEventListener('tongling-fern-found',()=>found=true)")
+        for x,z,angle in [(-166,-34,-.88),(-149,-55,.87),(-163,-78,.57),(-163,-90,.58),(-186,-110,2.1),(-186,-112,-1.0)]:
+            page.evaluate("([x,z,a])=>e.teleportOnFoot([x,z<-85?-10:z<-65?-6.9:z<-48?-4.8:-2,z],a)",[x,z,angle])
+            page.wait_for_timeout(680)
+            page.keyboard.press('p')
+            page.wait_for_timeout(350)
+            page.evaluate("e.input.alignCameraTo("+str(angle)+",-.2)")
+            page.wait_for_timeout(650)
+            shot('fern'+str(x)+str(z))
+            page.keyboard.press('Enter')
+            page.wait_for_timeout(350)
+            print(x,z,page.evaluate("[found,e.camera.position.toArray()]"),flush=True)
+            if page.evaluate('found'):
+                shot('fern')
+                break
+            page.keyboard.press('p')
+            page.wait_for_timeout(250)
+    if mode=='bend':
+        boot('gulongshan&stop=launch')
+        page.keyboard.press('f')
+        page.wait_for_timeout(500)
+        data=page.evaluate("""()=>[0,1,2].map(k=>{
+            const boat=e.currentWorld.rafting, start=e.latestInputState
+            boat.jumpProgress(.335);boat.setMode('fun')
+            let path=[],stopped=false,hold=0
+            for(let i=0;i<2400;i++){
+                let steer=k===1&&i<78?-1:k===2&&i<85?1:0
+                let throttle=k===2&&i>=85&&!stopped?-1:stopped&&hold++>100?1:0
+                e.latestInputState={...start,steer,throttle}
+                boat.update(1/60)
+                const packet=e.getLocalPosePacket()
+                if(packet.raft.moored)stopped=true
+                if(i%15===0)path.push([i/60,...packet.position,packet.raft.moored])
+            }
+            e.latestInputState=start
+            return path
+        })""")
+        (out/'bend.json').write_text(json.dumps(data))
+        for path in data:print(path[8],sum(int(a[-1]) for a in path),path[-1])
+    print(errors)
+    assert not errors,errors
+    if mode=='final':
+        assert report['gulongshan'][1][1:]==[1920,1080,'ultra']
+        assert report['gulongshan'][0]<=6,report['gulongshan']
+        for station in ('Tunnel','Bridge','Pier','Cave','Dark','Fall','Forest','Pool'):
+            result=report['final'+station]
+            assert result['fps']>=60 and result['low']>=45 and result['maximum'][0]<=125,(station,result)
+    if mode=='switch':
+        assert len(history)==10 and all(row[2] for row in history)
+        for seq in [history[::2],history[1::2]]:
+            assert len({tuple(row[3:5]) for row in seq})==1
+            assert len({tuple(row[7:]) for row in seq})==1
+            for key in ('geometries','textures'):
+                values=[row[1][key] for row in seq]
+                assert not all(a<b for a,b in zip(values,values[1:])),(key,values)
+    if mode=='bend':
+        assert data[2][8][-1] and not any(path[-1][-1] for path in data)
+        assert len({round(path[8][1],1) for path in data})==3
+    if mode=='fern':
+        assert page.evaluate('found')

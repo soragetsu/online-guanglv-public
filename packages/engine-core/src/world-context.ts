@@ -50,6 +50,9 @@ export interface WorldRuntimeContext {
   readonly player: PlayerAvatarActor;
   /** Default/active vehicle reference for legacy compatibility. */
   readonly vehicle: VehicleActor;
+  /** 最近一次下车的位置，供景区接驳取车。 */
+  getParkingSpot(): {position: Vec3Tuple; yaw: number} | null;
+  setRemoteRaftFactory(factory: (() => THREE.Group) | null): void;
   /** Returns live world position of whichever actor (on-foot player or driving vehicle) is active. */
   getActiveActorPosition?: () => Vec3Tuple;
   /** Returns latest sampled keyboard/touch InputState for custom world activities (e.g. rafting). */

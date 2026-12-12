@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { Vec3Tuple } from '@guanglv/shared-protocol';
+import { launch, finish, RiverMotion } from './river-flow';
+import { createRaftModel } from './raft-model';
 import type { WorldRuntimeContext } from '@guanglv/engine-core';
 import type { GulongCanyonHandle } from './canyon-spline';
 
@@ -37,158 +38,128 @@ export interface RaftingControllerHandle {
   dispose(): void;
 }
 
-function createInflatableRaftMesh(outerHex: number, innerHex: number, accentHex: number): THREE.Group {
-  const raft = new THREE.Group();
-  const outerMat = new THREE.MeshStandardMaterial({
-    color: outerHex,
-    roughness: 0.42,
-    metalness: 0.05,
-  });
-  const innerMat = new THREE.MeshStandardMaterial({
-    color: innerHex,
-    roughness: 0.65,
-    metalness: 0.04,
-  });
-  const trimMat = new THREE.MeshStandardMaterial({
-    color: accentHex,
-    roughness: 0.48,
-    metalness: 0.08,
-  });
-
-  // Floor deck
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.16, 2.75), innerMat);
-  floor.position.y = 0.12;
-  floor.receiveShadow = true;
-  raft.add(floor);
-
-  // Inflatable side pontoons (left & right)
-  for (const sx of [-0.78, 0.78]) {
-    const sideTube = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 2.25, 8, 12), outerMat);
-    sideTube.rotation.x = Math.PI * 0.5;
-    sideTube.position.set(sx, 0.34, 0);
-    sideTube.castShadow = true;
-    raft.add(sideTube);
-  }
-  // Curved bow & stern tubes
-  for (const sz of [-1.22, 1.22]) {
-    const endTube = new THREE.Mesh(new THREE.CapsuleGeometry(0.31, 1.12, 8, 12), outerMat);
-    endTube.rotation.z = Math.PI * 0.5;
-    endTube.position.set(0, 0.36, sz);
-    endTube.castShadow = true;
-    raft.add(endTube);
-  }
-
-  // Inflatable cross bench seat & safety grab handles
-  const seatTube = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 1.26, 10), trimMat);
-  seatTube.rotation.z = Math.PI * 0.5;
-  seatTube.position.set(0, 0.34, 0.18);
-  raft.add(seatTube);
-
-  const bowCap = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.08, 0.32), trimMat);
-  bowCap.position.set(0, 0.68, -1.18);
-  raft.add(bowCap);
-
-  return raft;
-}
-
 export function createRaftingController(
   ctx: WorldRuntimeContext,
-  canyon: GulongCanyonHandle,
+  canyon: GulongCanyonHandle
 ): RaftingControllerHandle {
   const { scene, camera, player, audio } = ctx;
   const root = new THREE.Group();
   root.name = 'gulongshan-rafting-system';
   scene.add(root);
 
-  // Decorative moored rafts floating gently at the Launch Pier (video 00:06 / 01:05!)
-
-  const mooredSpecs: Array<{ pos: Vec3Tuple; yaw: number; outer: number; inner: number; trim: number }> =
-    [
-      { pos: [14.2, -5.95, 14.5], yaw: 0.18, outer: 0xfacc15, inner: 0x1d4ed8, trim: 0x0f172a },
-      { pos: [14.8, -5.95, 10.2], yaw: -0.12, outer: 0xf43f5e, inner: 0x334155, trim: 0xfef08a },
-      { pos: [13.5, -5.95, 6.2], yaw: 0.25, outer: 0xfacc15, inner: 0x0284c7, trim: 0x1e293b },
-    ];
-  for (const spec of mooredSpecs) {
-    const m = createInflatableRaftMesh(spec.outer, spec.inner, spec.trim);
-    m.position.set(spec.pos[0], spec.pos[1], spec.pos[2]);
-    m.rotation.y = spec.yaw;
-
-    root.add(m);
+  const moorings = new THREE.Group();
+  root.add(moorings);
+  for (const [x, z, angle, tint] of [
+    [14.2, 14.5, 0.18, 0xffc22a],
+    [14.8, 10.2, -0.12, 0xf43f5e],
+    [13.5, 6.2, 0.25, 0xffc22a],
+  ]) {
+    const raft = createRaftModel(false, tint);
+    raft.position.set(x, -6.01, z);
+    raft.rotation.y = angle;
+    moorings.add(raft);
   }
-
-  // Active player raft assembly
-  const activeRaft = createInflatableRaftMesh(0xfacc15, 0x1d4ed8, 0xf97316);
-  activeRaft.visible = false;
-  root.add(activeRaft);
-
-  // Double-bladed paddle pivoted in front of the rider
-  const paddlePivot = new THREE.Group();
-  paddlePivot.position.set(0, 0.49, -0.44);
-  const shaft = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.025, 0.025, 2.35, 8),
-    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.45, roughness: 0.35 }),
-  );
-  shaft.rotation.z = Math.PI * 0.5;
-  paddlePivot.add(shaft);
-  const bladeMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.35 });
-  for (const sx of [-1.22, 1.22]) {
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.04), bladeMat);
-    blade.position.x = sx;
-    paddlePivot.add(blade);
-  }
-  activeRaft.add(paddlePivot);
-
-  const finish = 0.89;
-  const surfaces = new Map<THREE.MeshStandardMaterial, THREE.Color>();
-  activeRaft.traverse((obj) => {
-    if (obj instanceof THREE.Mesh) surfaces.set(obj.material, obj.material.color.clone());
-  });
+  const boat = createRaftModel(true, 0xffb525, true),
+    paddle = boat.getObjectByName('paddle')!;
+  boat.getObjectByName('rider')!.visible = false;
+  const vest = boat.getObjectByName('vest')!;
+  root.add(boat);
+  boat.visible = false;
+  const left = new THREE.Object3D(),
+    right = new THREE.Object3D();
+  left.position.x = -0.32;
+  right.position.x = 0.32;
+  paddle.add(left, right);
+  let weather: THREE.Object3D | undefined;
+  const pose = { x: 0, y: 0, z: 0, yaw: 0, stroke: 0, phase: 0, moored: false };
+  const M = THREE.MathUtils;
   let active = false,
-    mode: RaftingMode = 'fun';
-  let progress = 0,
-    offset = 0,
-    speed = 0,
-    lateral = 0,
+    mode: RaftingMode = 'fun',
+    ride = new RiverMotion();
+  let originalFov = camera.fov,
+    pitchOrigin = 0,
+    chase = false,
+    photo = false;
+  let touchX = 0,
+    touchY = 0,
     elapsed = 0,
     phase = 0,
-    hudTimer = 0;
-  let originalFov = camera.fov;
-  let pitchOrigin = 0;
-  function locate(t: number) {
-    progress = THREE.MathUtils.clamp(t, 0, 1);
-    offset = lateral = elapsed = speed = hudTimer = 0;
+    hudTimer = 0,
+    accumulator = 0;
+  let echo = -1,
+    hintUntil = 0,
+    discovered = false,
+    reminder = true;
+  const surfaces: THREE.MeshStandardMaterial[] = [];
+  boat.traverse((o) => {
+    if (o instanceof THREE.Mesh) surfaces.push(o.material);
+  });
+  function locate(progress: number) {
+    ride = new RiverMotion();
+    ride.t = launch + (finish - launch) * M.clamp(progress, 0, 1);
+    elapsed = phase = hudTimer = accumulator = hintUntil = 0;
+    discovered = false;
+    touchX = touchY = 0;
+    echo = -1;
     ctx.alignCameraTo(0);
     pitchOrigin = ctx.getCameraState().pitch;
   }
   function start(next: RaftingMode = 'fun') {
     if (!active) originalFov = camera.fov;
     mode = next;
-    active = true;
-    activeRaft.visible = true;
-
+    active = boat.visible = true;
     locate(0);
-    const p = canyon.sampleAt(0.04).point;
     ctx.setWorldActivity({
       active: true,
       takeCamera: true,
-      actorPosition: [p.x, p.y, p.z],
+      actorPosition: canyon.sampleAt(launch).point.toArray(),
       detachPlayerPhysics: true,
       suppressDefaultMovement: true,
     });
-    player.root.visible = false;
+    player.setSeatedOnVehicle(true, { left, right, gripRadius: 0.028 });
+    player.root.userData.raftingPose = pose;
     audio.playPaddleSplash(0.65);
   }
   function stop(landing: 'launch' | 'finish' = 'launch') {
     if (!active) return;
-    active = activeRaft.visible = false;
-    canyon.wake.z = 0;
+    active = boat.visible = false;
+    canyon.wake.z = canyon.power.value = 0;
+    if (weather) weather.visible = true;
+    delete player.root.userData.raftingPose;
     player.root.visible = true;
+    player.root.rotation.order = 'XYZ';
     camera.fov = originalFov;
     camera.updateProjectionMatrix();
     ctx.setWorldActivity(null);
-    ctx.teleportPlayerOnFoot(landing === 'finish' ? [95, -13.6, -159] : [22, -5, 12], Math.PI / 2);
+    ctx.teleportPlayerOnFoot(
+      landing === 'finish' ? [95, -13.6, -159] : [22, -5, 12],
+      landing === 'finish' ? -1 : Math.PI / 2
+    );
     ctx.emitWorldEvent('rafting-hud', { active: false, finished: false });
   }
+  function command(e: Event) {
+    if (!active) return;
+    const { action, value } = (e as CustomEvent).detail;
+    if (action === 'camera') {
+      chase = !chase;
+      ctx.alignCameraTo(0);
+    }
+    if (action === 'center') ctx.alignCameraTo(0);
+    if (action === 'reset') locate(ride.progress);
+    if (action === 'berth' && ride.inBay) {
+      ride.moored = !ride.moored;
+      ride.speed = ride.lateral = 0;
+    }
+    if (action === 'steer') touchX = value;
+    if (action === 'thrust') touchY = value;
+    if (action === 'hint') reminder = !reminder;
+  }
+  function photoState(e: Event) {
+    photo = Boolean((e as CustomEvent).detail);
+    touchX = touchY = 0;
+  }
+  window.addEventListener('gulong-paddle', command);
+  window.addEventListener('gulong-photo-state', photoState);
   return {
     isActive: () => active,
     start,
@@ -196,49 +167,61 @@ export function createRaftingController(
     restart: () => start(mode),
     setMode(next) {
       mode = next;
+      touchX = touchY = 0;
     },
     jumpProgress: locate,
     update(dt) {
+      moorings.visible = camera.position.distanceToSquared(moorings.children[0].position) < 48 * 48;
       if (!active) return;
       const input = ctx.getInputState();
-      const steer = progress < 1 && mode === 'fun' ? input.steer : 0;
-      const throttle = progress < 1 && mode === 'fun' ? input.throttle : 0;
-      const distance = (finish - 0.04) * canyon.totalLengthM;
-      const current = canyon.sampleAt(0.04 + progress * (finish - 0.04));
-      const bank = Math.abs(offset) / current.halfWidth;
-      const target = Math.max(0, current.flowSpeed * (1 - bank * 0.36) + throttle * 4);
-      speed = THREE.MathUtils.damp(speed, target, 3, dt);
-      progress = Math.min(1, progress + (dt * speed) / distance);
-      const t = 0.04 + progress * (finish - 0.04);
-      const r = canyon.sampleAt(t);
-      const finished = progress >= 1;
-      surfaces.forEach((color, material) =>
-        material.color.copy(color).multiplyScalar(0.72 - 0.65 * r.caveFactor),
+      const steer = touchX || input.steer,
+        throttle = touchY || input.throttle;
+      if (input.cameraReset) ctx.alignCameraTo(0);
+      if (!photo && (steer || throttle)) mode = 'fun';
+      if (ride.moored && throttle > 0) ride.moored = false;
+      const lastHits = ride.collisions;
+      if (!photo) accumulator += Math.min(dt, 0.15);
+      while (accumulator >= 1 / 60) {
+        ride.step(1 / 60, canyon, steer, throttle, mode === 'relaxed');
+        accumulator -= 1 / 60;
+      }
+      const { t, speed, offset, lateral, progress, moored } = ride;
+      const r = canyon.sampleAt(t),
+        finished = t >= finish;
+      weather ??= scene.getObjectByName('guanglv-weather-fx');
+      if (weather) weather.visible = !r.covered;
+      if (lastHits !== ride.collisions) audio.playRockBump(0.42);
+      for (const mat of surfaces) mat.color.setScalar(0.81 - 0.74 * r.caveFactor);
+      if (!finished && !photo && !moored) elapsed += dt;
+      const p = boat.position.copy(r.point).addScaledVector(r.right, offset);
+      p.y += 0.021 * Math.sin(canyon.time.value * 3) - 0.043;
+      const yaw = Math.atan2(-r.tangent.x, -r.tangent.z) - ride.yaw;
+      boat.rotation.set(0, yaw, 0.024 * Math.cos(canyon.time.value * 2.2) - lateral * 0.027, 'YXZ');
+      const stroke =
+        finished || photo || moored
+          ? 0
+          : mode === 'relaxed'
+            ? 0.4
+            : Math.min(1, Math.abs(steer) + Math.abs(throttle));
+      const last = Math.floor((phase + 0.5 * Math.PI) / Math.PI);
+      phase += dt * stroke * 4.19;
+      paddle.rotation.z = M.damp(
+        paddle.rotation.z,
+        Math.min(1, stroke * 2.5) * Math.sin(phase) * 0.69,
+        14,
+        dt
       );
-      if (finished) speed = 0;
-      else elapsed += dt;
-      lateral = THREE.MathUtils.damp(lateral, steer * 2.1 - offset * 0.31, 4, dt);
-      // 靠近码头与停泊艇时逐渐收窄可操舵范围。
-      const approach = THREE.MathUtils.smoothstep(progress, 0.86, 1);
-      const launch = THREE.MathUtils.smoothstep(progress, 0, 0.06);
-      const limit = Math.min(r.halfWidth - 2.35, 1.3 + 4 * launch) * (1 - approach);
-      offset = THREE.MathUtils.clamp(offset + lateral * dt, -limit, limit);
-      const p = activeRaft.position.copy(r.point).addScaledVector(r.right, offset);
-      p.y += 0.035 * Math.sin(elapsed * 3) - 0.065;
-      const yaw = Math.atan2(-r.tangent.x, -r.tangent.z) - lateral * 0.105 * (1 - approach);
-      activeRaft.rotation.set(0, yaw, 0.025 * Math.cos(elapsed * 2.2) - lateral * 0.018, 'YXZ');
-      const stroke = Math.min(1, Math.abs(steer) + Math.abs(throttle));
-      const last = Math.floor(phase / Math.PI);
-      phase += dt * stroke * 4.7;
-      if (Math.floor(phase / Math.PI) !== last) audio.playPaddleSplash(0.55);
-      paddlePivot.rotation.z = THREE.MathUtils.damp(
-        paddlePivot.rotation.z,
-        stroke * Math.sin(phase) * 0.63,
-        10,
-        dt,
-      );
-      paddlePivot.rotation.y = stroke * Math.cos(phase) * 0.36;
-      canyon.wake.set(offset, t, Math.min(1, speed * 0.4));
+      paddle.rotation.y = stroke * Math.cos(phase) * 0.32 * (throttle < 0 ? -1 : 1);
+      if (Math.floor((phase + 0.5 * Math.PI) / Math.PI) !== last) {
+        audio.playPaddleSplash(0.57);
+        echo = r.covered ? 0.23 : -1;
+        const hit = paddle.localToWorld(
+          new THREE.Vector3(Math.sin(phase) > 0 ? -1.52 : 1.52, 0, 0)
+        );
+        canyon.splash.set(hit.x, hit.y, hit.z, canyon.time.value);
+      }
+      if (echo > 0 && (echo -= dt) <= 0) audio.playPaddleSplash(0.19);
+      canyon.wake.set(offset, t, Math.min(1, speed * 0.75));
       ctx.setWorldActivity({
         active: true,
         actorPosition: [p.x, p.y + 0.7, p.z],
@@ -247,45 +230,110 @@ export function createRaftingController(
         suppressDefaultMovement: true,
         speedKmh: speed * 3.6,
       });
+      Object.assign(pose, {
+        x: p.x,
+        y: p.y,
+        z: p.z,
+        yaw,
+        stroke,
+        phase,
+        moored: moored || finished,
+      });
+      player.root.position.copy(p).addScaledVector(r.tangent, -0.23);
+      player.root.position.y += 0.047;
+      player.root.rotation.set(0, yaw, 0);
+      vest.visible = player.root.visible = chase || photo;
+      if (player.root.visible) player.updateSeated(dt);
       const orbit = ctx.getCameraState();
-      camera.position.copy(p).addScaledVector(r.tangent, -0.54);
-      camera.position.y += 1.47;
-      camera.rotation.set(
-        -0.08 + pitchOrigin - orbit.pitch,
-        yaw + orbit.yaw,
-        activeRaft.rotation.z * 0.33,
-        'YXZ',
-      );
-      if (camera.fov !== 71) {
-        camera.fov = 71;
-        camera.updateProjectionMatrix();
+      if (!photo) {
+        const gap = chase
+          ? Math.min(
+              r.covered ? 3.44 : 4.61,
+              (r.halfWidth - 1.53 - Math.abs(offset)) /
+                Math.max(0.22, Math.abs(Math.sin(orbit.yaw - ride.yaw)))
+            )
+          : 0.51;
+        camera.rotation.set(
+          (chase ? -0.24 : -0.065) +
+            pitchOrigin -
+            orbit.pitch +
+            (0.34 * Math.exp(-(((t - 0.239) * 46) ** 2)) + 0.22 * M.smoothstep(t, 0.831, 0.889)) *
+              (1 - M.smoothstep(Math.abs(orbit.yaw), 0.1, 0.75)),
+          yaw + orbit.yaw,
+          boat.rotation.z * 0.33,
+          'YXZ'
+        );
+        camera.position.copy(p);
+        if (chase)
+          camera.position.addScaledVector(
+            camera.getWorldDirection(new THREE.Vector3()),
+            -Math.max(1, gap)
+          );
+        else camera.position.addScaledVector(r.tangent, -gap);
+        camera.position.y = M.clamp(
+          camera.position.y + (chase ? 1.81 : 1.48),
+          p.y + 0.94,
+          p.y + (r.covered ? 3.33 : 5.6)
+        );
+        if (camera.fov !== 71) {
+          camera.fov = 71;
+          camera.updateProjectionMatrix();
+        }
       }
+      canyon.lamp.copy(p);
+      canyon.lamp.y += 1.25;
+      camera.getWorldDirection(canyon.beam);
+      canyon.power.value = M.damp(canyon.power.value, r.caveFactor, 3, dt);
+      if (!discovered && t > 0.49 && t < 0.69 && canyon.beam.y > 0.14) {
+        discovered = true;
+        hintUntil = elapsed + 4;
+        audio.playBadgeChime();
+      }
+      const title =
+        reminder && elapsed < hintUntil
+          ? '石幔 · 水滴携带矿物，层层沉积成帘'
+          : reminder && t > 0.096 && t < 0.133
+            ? '前方入洞，抬头看看钟乳石'
+            : ride.inBay
+              ? moored
+                ? '已停泊 · 可环顾合影'
+                : '右岸浮标 · 反桨靠泊'
+              : '';
       hudTimer -= dt;
       if (hudTimer <= 0) {
-        hudTimer = 0.12;
+        hudTimer = 0.1;
         const snap: RaftingHudSnapshot = {
           active,
           mode,
           finished,
-          progressPct: Math.round(progress * 100),
+          progressPct: Math.floor(progress * 100),
           speedKmh: Math.round(speed * 3.6),
           actTitle: r.actTitle,
           actIndex: r.actIndex,
-          actSubtitle: '',
-          badgesCollected: 0,
-          badgesTotal: 0,
-          collisionCount: 0,
+          actSubtitle: title,
+          badgesCollected: Number(discovered),
+          badgesTotal: 1,
+          collisionCount: ride.collisions,
           elapsedSec: elapsed,
           boostReadyPct: 0,
-          inCave: r.caveFactor > 0.4,
+          inCave: r.covered,
           inStarlightCave: false,
           rewardCoins: finished ? 100 : undefined,
         };
-        ctx.emitWorldEvent('rafting-hud', { ...snap });
+        ctx.emitWorldEvent('rafting-hud', { ...snap, chase, moored, inBay: ride.inBay, reminder });
       }
     },
     dispose() {
       stop();
+      window.removeEventListener('gulong-paddle', command);
+      window.removeEventListener('gulong-photo-state', photoState);
+      root.removeFromParent();
+      root.traverse((o) => {
+        if (o instanceof THREE.Mesh) {
+          o.geometry.dispose();
+          o.material.dispose();
+        }
+      });
     },
   };
 }

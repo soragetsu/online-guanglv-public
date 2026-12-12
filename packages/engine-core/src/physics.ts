@@ -54,6 +54,11 @@ export class PhysicsWorld {
     return this.world;
   }
 
+  /** 静态山面直接复用渲染网格的世界坐标，随物理世界统一销毁。 */
+  public addTerrain(vertices:Float32Array,indices:Uint32Array):void {
+    this.raw.createCollider(RAPIER.ColliderDesc.trimesh(vertices,indices).setFriction(.85));
+  }
+
   public addStaticBox(
     position: Vec3Tuple,
     halfExtents: Vec3Tuple,

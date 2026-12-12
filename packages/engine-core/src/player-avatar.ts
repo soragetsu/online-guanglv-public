@@ -86,6 +86,8 @@ export class PlayerAvatarActor {
   private yaw = 0; // Character facing yaw (0 faces -Z north)
   private horizSpeed = 0;
   private jumpWasDown = false;
+  /** 观景台允许越过栏杆俯看，离开后由世界恢复。 */
+  public cameraLead = 0;
   private grounded = true;
   private takeoffLockSec = 0;
   private airborneSec = 0;
@@ -980,9 +982,9 @@ export class PlayerAvatarActor {
     const pitch = cameraState.pitch;
     const targetDist = 6.2 * cameraState.zoom;
 
-    const pivotX = this.root.position.x;
+    const pivotX = this.root.position.x - this.cameraLead * Math.sin(yaw);
     const pivotY = this.root.position.y + 1.58;
-    const pivotZ = this.root.position.z;
+    const pivotZ = this.root.position.z - this.cameraLead * Math.cos(yaw);
 
     const cosP = Math.cos(pitch);
     const sinP = Math.sin(pitch);
