@@ -1,0 +1,37 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>八桂行旅 · 主城漫游样段</title>
+<style>
+body{background:#0d302e;color:#fff4d5;font:16px/1.75 system-ui;margin:4vw auto;max-width:1280px;padding:0 4vw}small,a{color:#efc37b}h1{font:700 clamp(30px,4vw,58px) KaiTi,serif;margin:.4em 0}nav{display:flex;gap:10px;flex-wrap:wrap;margin:20px 0}button{padding:9px 14px;font:inherit;border:1px solid #cfb07466;background:none;color:inherit;cursor:pointer}button[aria-pressed=true]{background:#f8dfaa;color:#103532}img{width:100%;display:block}p{color:#e4ddbf}a{margin-right:18px}
+</style>
+<small>网上广旅　 /　 HUB-10　 /　 电脑漫游样段</small>
+<h1>八桂行旅 · 从铜鼓广场到骑楼</h1>
+<a href="http://127.0.0.1:5320/?skipOnboarding=1">进入玩家版 ↗</a>
+<a href="http://127.0.0.1:5321/?skipOnboarding=1">开发版 ↗</a>
+<p>按 M 展开导览图，选老友粉摊并开始引路。沿广场步道向东，到骑楼街口向北转。按 P 净屏，H 切换拍照工具，回车保存，Esc 返回。</p>
+<nav></nav><a id="full"><img alt="主城实机"></a><p id="caption"></p>
+<script>
+const shots=[
+['day','广场','出生时显示地名，约三秒退场。'],
+['map','选点','八个目的地。地图上的虚线表示直线方位。'],
+['guide','步行','广场步道上提示至转弯处的距离。'],
+['arrival','抵达','连续步行到老友粉摊，自动结束引路。'],
+['night','入夜','开发版切至夜间，检查看清时间和交互提示。'],
+['clean','净屏','隐藏界面后可移动镜头并保存明信片。'],
+['tools','拍照工具','H 显示原有相框、动作与滤镜选项。'],
+['restore','恢复','Esc 退出摄影，保留当前引路目标。'],
+['player','玩家版','玩家版使用实时环境，时间天气只读。'],
+['mobile','横屏接口','844 × 390 浏览器视口，沿用原触控布局。']
+];
+for(const [file,name,caption] of shots){
+ const button=document.createElement('button');
+ button.textContent=name;
+ button.onclick=()=>{
+  document.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b===button));
+  document.querySelector('img').src=document.querySelector('#full').href=file+'.jpg';
+  document.querySelector('#caption').textContent=caption;
+ };
+ document.querySelector('nav').append(button);
+}
+document.querySelector('button').click();
+</script></html>

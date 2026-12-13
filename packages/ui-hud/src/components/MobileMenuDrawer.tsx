@@ -318,11 +318,15 @@ export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
                   {QUALITY_PROFILE_SPECS[qualityTier].description}
                 </div>
 
-                <EnvironmentControlPanel
-                  environment={environment}
-                  onUpdateEnvironment={onUpdateEnvironment}
-                  compact
-                />
+                {onUpdateEnvironment ? (
+                  <EnvironmentControlPanel
+                    environment={environment}
+                    onUpdateEnvironment={onUpdateEnvironment}
+                    compact
+                  />
+                ) : (
+                  <span>{environment.weatherIcon} {environment.timeFormatted} · {environment.weatherLabel}</span>
+                )}
 
                 <div className="grid grid-cols-2 gap-1.5">
                   <button

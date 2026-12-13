@@ -29,7 +29,9 @@ export function installArcadeOcclusion(scene: THREE.Scene) {
       if (!geo.boundingBox) geo.computeBoundingBox();
       if (!geo.boundingBox || geo.boundingBox.isEmpty()) return;
       box.copy(geo.boundingBox).applyMatrix4(obj.matrixWorld);
-      const wall = box.max.x < 137.7 ? 137.8 : box.min.x > 174.3 ? 174.2 : 0;
+      // 北段西列的橱窗退入楼内，按连续后墙剔除，保留货架与吊灯。
+      const west = block.id === 'north' ? 135.2 : 137.8;
+      const wall = box.max.x < west - .1 ? west : box.min.x > 174.3 ? 174.2 : 0;
       if (!wall) return;
       // 近端投影范围包含远端，因观察点也在墙的纵向范围内。
       const x = wall < eye.x ? box.max.x : box.min.x;

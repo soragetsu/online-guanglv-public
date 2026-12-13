@@ -1,4 +1,5 @@
 export * from './store';
+export * from './studio';
 export * from './postcard-composer';
 export * from './qr-svg';
 export * from './components/HudOverlay';

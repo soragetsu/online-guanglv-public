@@ -1,0 +1,62 @@
+{
+  "before": {
+    "ok": true,
+    "service": "online-guanglv-game-server",
+    "onlineTotal": 4,
+    "rooms": {
+      "world-hub-port": 4
+    },
+    "environment": {
+      "serverNowMs": 1797156298183,
+      "epochMs": 1797145131179,
+      "cycleDurationSec": 1440,
+      "timeHours": 18.1167,
+      "timeScale": 1,
+      "paused": false,
+      "weather": "clear",
+      "targetWeather": "clear",
+      "weatherStartedAtMs": 1797154961913,
+      "weatherTransitionSec": 32,
+      "weatherTransitionProgress": 1,
+      "nextWeatherAtMs": 1797156628913,
+      "seed": 3661941112,
+      "revision": 12
+    },
+    "uptimeSec": 10537
+  },
+  "dev": "storm",
+  "player": "18:16　晴朗",
+  "after": {
+    "ok": true,
+    "service": "online-guanglv-game-server",
+    "onlineTotal": 4,
+    "rooms": {
+      "world-hub-port": 4
+    },
+    "environment": {
+      "serverNowMs": 1797156307723,
+      "epochMs": 1797145131179,
+      "cycleDurationSec": 1440,
+      "timeHours": 18.2757,
+      "timeScale": 1,
+      "paused": false,
+      "weather": "clear",
+      "targetWeather": "clear",
+      "weatherStartedAtMs": 1797154961913,
+      "weatherTransitionSec": 32,
+      "weatherTransitionProgress": 1,
+      "nextWeatherAtMs": 1797156628913,
+      "seed": 3661941112,
+      "revision": 12
+    },
+    "uptimeSec": 10547
+  },
+  "world-gulongshan": [
+    true,
+    null
+  ],
+  "world-hub-port": [
+    true,
+    "hub-rain-map"
+  ]
+}

@@ -150,6 +150,7 @@ export interface HudStoreState {
   onboardingOpen: boolean;
   wardrobeOpen: boolean;
   walletOpen: boolean;
+  guideRequest: string | null;
   coinPopups: CoinGainPopup[];
 
   // Cultural-Tourism UI State Machine
@@ -493,6 +494,7 @@ export const useHudStore = create<HudStoreState>((set) => ({
   onboardingOpen: false,
   wardrobeOpen: false,
   walletOpen: false,
+  guideRequest: null,
   coinPopups: [],
 
   debugVisible: detectInitialDebug(),

@@ -1796,11 +1796,15 @@ export class GuanglvEngine {
         }
 
         if (!customActivity?.detachPlayerPhysics) {
-          this.worldPhysics.step(
-            dt,
-            () => this.player.capturePrePhysicsStep(),
-            () => this.player.capturePostPhysicsStep()
-          );
+          // 主城步行时只有玩家是动态刚体。先处理输入，移动、起跳和传送都会立即唤醒它。
+          const resting = this.currentWorld.meta.isHub && !customActivity && this.player.isRestingOnGround();
+          if (!resting) {
+            this.worldPhysics.step(
+              dt,
+              () => this.player.capturePrePhysicsStep(),
+              () => this.player.capturePostPhysicsStep()
+            );
+          }
           const alpha = this.worldPhysics.getInterpolationAlpha();
           this.player.syncVisual(dt, alpha);
         }

@@ -9,7 +9,10 @@ const repoRoot = path.resolve(__dirname, '../..');
 const apiTarget = process.env.VITE_API_TARGET || 'http://127.0.0.1:3001';
 const wsTarget = apiTarget.replace(/^http/, 'ws');
 
-export default defineConfig({
+export default defineConfig(({ command, mode }) => ({
+  define: {
+    __WEATHER_DEBUG__: JSON.stringify(command === 'serve' || mode === 'weather-dev'),
+  },
   plugins: [react(), tailwindcss()],
   css: {
     // Chrome 78 会忽略整个级联层。旧浏览器按生成顺序读取同一套布局规则。
@@ -63,4 +66,4 @@ export default defineConfig({
     target: 'chrome78',
     chunkSizeWarningLimit: 900,
   },
-});
+}));

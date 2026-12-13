@@ -225,7 +225,9 @@ export function updateAiTrafficFleet(
   dt: number,
   activePos: [number, number, number],
   ewRedActive: boolean,
-  nsRedActive: boolean
+  nsRedActive: boolean,
+  pedestrians: readonly {root: THREE.Object3D}[] = [],
+  rain = 0
 ): void {
   for (let i = 0; i < cruisers.length; i++) {
     const car = cruisers[i];
@@ -246,6 +248,19 @@ export function updateAiTrafficFleet(
     const pLat = Math.abs(pDx * dirZ - pDz * dirX);
     if (pFwd > 0 && pFwd < 11.5 && pLat < 3.0) {
       shouldStop = true;
+    }
+
+    // 过街行人接近车道时预留制动距离，离开车道后恢复速度。
+    if (!shouldStop && Math.abs(car.x-156)<10 && Math.abs(car.z-12)<22) {
+      for (const pedestrian of pedestrians) {
+        const p = pedestrian.root.position;
+        const x = p.x-car.x, z = p.z-car.z;
+        const ahead = x*dirX + z*dirZ;
+        if (ahead>0 && ahead<13+rain*4 && Math.abs(x*dirZ-z*dirX)<4.5 && Math.abs(p.x-156)<9) {
+          shouldStop=true;
+          break;
+        }
+      }
     }
 
     // 2. Yield to leading AI vehicle
@@ -289,7 +304,7 @@ export function updateAiTrafficFleet(
     const crossing = Math.abs(car.z - 66) < 10 && Math.abs(car.x) < 22;
     const market = Math.abs(car.x - 156) < 10 && car.z > -48 && car.z < 90;
     const limit = crossing || market ? 5.5 : car.maxSpeed;
-    const targetSpeed = shouldStop ? 0 : limit;
+    const targetSpeed = shouldStop ? 0 : limit * (1-.22*rain);
     car.curSpeed += (targetSpeed - car.curSpeed) * Math.min(1, dt * (shouldStop ? 6.5 : 3.2));
     // 弯道分段长短不一，用米数传递余量，避免从短弧驶入直路时跳跃。
     let travel = car.segProgress * segLen + car.curSpeed * dt;

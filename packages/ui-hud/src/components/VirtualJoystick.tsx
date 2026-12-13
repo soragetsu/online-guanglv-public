@@ -697,7 +697,7 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
       : safeArea ? 'calc(max(16px, var(--sat)) + 58px)' : '74px';
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-30 select-none">
+    <div className="pointer-events-none fixed inset-0 z-30 select-none" data-thumb-layout={inTunnel ? undefined : "travel"}>
       {/* =================================================================== */}
       {/* LEFT HAND: Slide-Across Steering Pads (Arcade/Pedals) OR Floating Joystick */}
       {/* =================================================================== */}
@@ -709,10 +709,10 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
           onPointerMove={handleSteerMove}
           onPointerUp={handleSteerUp}
           onPointerCancel={handleSteerUp}
-          className="pointer-events-auto fixed flex touch-none items-center gap-2.5 rounded-3xl p-1"
+          className="thumb-steer pointer-events-auto fixed flex touch-none items-center gap-2.5 rounded-3xl p-1"
           style={{
-            left: leftSafe,
-            bottom: bottomSafe,
+            left: `var(--steer-left, ${leftSafe})`,
+            bottom: `var(--thumb-y, ${bottomSafe})`,
           }}
         >
           {/* Left Turn Pad */}
@@ -773,8 +773,8 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
                     top: `${stickAnchor.y - 56}px`,
                   }
                 : {
-                    left: safeArea ? 'max(18px, var(--sal))' : '18px',
-                    bottom: safeArea ? 'max(16px, var(--sab))' : '16px',
+                    left: `var(--stick-left, ${safeArea ? 'max(18px, var(--sal))' : '18px'})`,
+                    bottom: `var(--stick-bottom, ${safeArea ? 'max(16px, var(--sab))' : '16px'})`,
                   }
             }
           >
@@ -846,8 +846,8 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
               }}
               className="pointer-events-auto absolute flex items-center gap-1.5 rounded-full border border-emerald-300/70 bg-emerald-600/90 px-3 py-1.5 text-[11px] font-black text-white shadow-lg backdrop-blur-md active:scale-95"
               style={{
-                left: safeArea ? 'max(18px, var(--sal))' : '18px',
-                bottom: safeArea ? 'calc(max(16px, var(--sab)) + 124px)' : '140px',
+                left: `var(--stick-left, ${safeArea ? 'max(18px, var(--sal))' : '18px'})`,
+                bottom: `var(--run-bottom, ${safeArea ? 'calc(max(16px, var(--sab)) + 124px)' : '140px'})`,
               }}
             >
               <span>🔒 自动奔跑中</span>
@@ -921,10 +921,10 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
       {/* =================================================================== */}
       {isOnFoot && !inTunnel && (
         <div
-          className="pointer-events-none fixed flex flex-col items-end gap-2.5"
+          className="thumb-walk pointer-events-none fixed flex flex-col items-end gap-2.5"
           style={{
-            right: rightSafe,
-            bottom: bottomSafe,
+            right: `var(--action-right, ${rightSafe})`,
+            bottom: `var(--row-bottom, ${bottomSafe})`,
           }}
         >
           {(showSeatPill || showContextInteract) && (
@@ -983,7 +983,7 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
           )}
 
           {/* Thumb-Arc Row: Secondary Sprint Button + Primary Large Jump Button */}
-          <div className="pointer-events-auto flex items-end gap-3">
+          <div className="thumb-row pointer-events-auto flex items-end gap-3">
             <button
               type="button"
               {...bindCapturedAction('boost', 7)}
@@ -1032,10 +1032,10 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
       {/* =================================================================== */}
       {useArcadeDriving && (
         <div
-          className="pointer-events-auto fixed flex items-end gap-3"
+          className="thumb-pair pointer-events-auto fixed flex items-end gap-3"
           style={{
-            right: rightSafe,
-            bottom: bottomSafe,
+            right: `var(--action-right, ${rightSafe})`,
+            bottom: `var(--thumb-y, ${bottomSafe})`,
           }}
         >
           {/* Left-Lower Thumb Arc: Smart Drift / Brake / Reverse */}
@@ -1100,10 +1100,10 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
       {/* =================================================================== */}
       {usePedalDriving && (
         <div
-          className="pointer-events-none fixed flex flex-col items-end gap-2.5"
+          className="thumb-pedals pointer-events-none fixed flex flex-col items-end gap-2.5"
           style={{
-            right: rightSafe,
-            bottom: bottomSafe,
+            right: `var(--action-right, ${rightSafe})`,
+            bottom: `var(--row-bottom, ${bottomSafe})`,
           }}
         >
           {/* Upper Arc: Standalone Auto-Throttle Nitro */}
@@ -1125,7 +1125,7 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
           </div>
 
           {/* Bottom Pedals Row: Smart Drift/Brake-Reverse + Tall Gas Pedal */}
-          <div className="pointer-events-auto relative flex items-end gap-2.5">
+          <div className="thumb-row pointer-events-auto relative flex items-end gap-2.5">
             <button
               type="button"
               data-testid="mobile-drive-drift-brake"
@@ -1201,10 +1201,10 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
       {/* =================================================================== */}
       {useJoystickDriving && (
         <div
-          className="pointer-events-auto fixed flex items-end gap-3"
+          className="thumb-pair pointer-events-auto fixed flex items-end gap-3"
           style={{
-            right: rightSafe,
-            bottom: bottomSafe,
+            right: `var(--action-right, ${rightSafe})`,
+            bottom: `var(--thumb-y, ${bottomSafe})`,
           }}
         >
           <button

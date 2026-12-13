@@ -1,0 +1,91 @@
+{
+  "script": "http://127.0.0.1:5349/assets/index-mL_Lk5Sh.js",
+  "seats": [
+    9,
+    -1,
+    -31
+  ],
+  "states": [
+    "营业",
+    "沿街",
+    "过街",
+    "排队",
+    "等餐",
+    "取餐",
+    "落座",
+    "用餐",
+    "候行",
+    "起身",
+    "离店",
+    "返程",
+    "避雨",
+    "休息"
+  ],
+  "overlap": 0,
+  "sheltered": [
+    {
+      "id": "npc-qilou-stroll-east",
+      "stage": "避雨",
+      "x": 171.12,
+      "z": -2.6
+    },
+    {
+      "id": "npc-qilou-stroll-west",
+      "stage": "避雨",
+      "x": 140.89007958036896,
+      "z": -2.599939362738245
+    },
+    {
+      "id": "npc-qilou-crossing",
+      "stage": "避雨",
+      "x": 141.00400199799765,
+      "z": 15.999995998002003
+    },
+    {
+      "id": "npc-qilou-diner-1",
+      "stage": "避雨",
+      "x": 140.8981191972926,
+      "z": 10.7
+    }
+  ],
+  "closed": [
+    {
+      "id": "npc-qilou-tea-vendor",
+      "stage": "休息",
+      "x": 138.48,
+      "z": -31.55
+    },
+    {
+      "id": "npc-qilou-laoyoufen-vendor",
+      "stage": "休息",
+      "x": 138.48,
+      "z": 8.45
+    },
+    {
+      "id": "npc-qilou-suanye-vendor",
+      "stage": "休息",
+      "x": 173.52,
+      "z": 0.45
+    }
+  ],
+  "reopened": [
+    {
+      "id": "npc-qilou-tea-vendor",
+      "stage": "营业",
+      "x": 138.48,
+      "z": -31.55
+    },
+    {
+      "id": "npc-qilou-laoyoufen-vendor",
+      "stage": "营业",
+      "x": 138.48,
+      "z": 8.45
+    },
+    {
+      "id": "npc-qilou-suanye-vendor",
+      "stage": "营业",
+      "x": 173.52,
+      "z": 0.45
+    }
+  ]
+}

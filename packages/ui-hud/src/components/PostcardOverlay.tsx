@@ -1,3 +1,4 @@
+import { StudioPanel } from './StudioPanel';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   getCosmeticById,
@@ -16,6 +17,7 @@ import {
 } from '../store';
 
 export interface PostcardOverlayProps {
+  onHide?: () => void;
   onCapturePostcard: () => void;
   onExitPhotoMode: () => void;
   onChangePose: (pose: PhotoPoseId) => void;
@@ -49,6 +51,7 @@ const FILTER_OPTIONS: Array<{ id: PhotoFilterId; label: string; cosmeticId?: str
  * - Mobile: Left touch fly joystick + Right Ascend/Descend buttons + 1-finger drag look + 2-finger pinch FOV!
  */
 export const PostcardOverlay: React.FC<PostcardOverlayProps> = ({
+  onHide,
   onCapturePostcard,
   onExitPhotoMode,
   onChangePose,
@@ -68,7 +71,6 @@ export const PostcardOverlay: React.FC<PostcardOverlayProps> = ({
   const togglePhotoGrid = useHudStore((s) => s.togglePhotoGrid);
   const photoFov = useHudStore((s) => s.photoFov);
   const environment = useHudStore((s) => s.environment);
-  const setTimeOfDay = useHudStore((s) => s.setTimeOfDay);
   const telemetryMode = useHudStore((s) => s.telemetry.mode);
   const lastPostcardUrl = useHudStore((s) => s.lastPostcardUrl);
   const isCompactMobile = useHudStore((s) => s.mobileUi.isCompactViewport);
@@ -98,7 +100,7 @@ export const PostcardOverlay: React.FC<PostcardOverlayProps> = ({
       return;
     }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code === 'Enter') {
+      if (e.code === 'Enter' && !e.repeat && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
         onCapturePostcard();
       } else if (e.code === 'Escape') {
@@ -111,6 +113,10 @@ export const PostcardOverlay: React.FC<PostcardOverlayProps> = ({
   }, [photoMode, onCapturePostcard, onExitPhotoMode, onPhotoTouchChange]);
 
   if (!photoMode) return null;
+
+  if (!isCompactMobile) return <StudioPanel onHide={onHide} onCapturePostcard={onCapturePostcard}
+    onExitPhotoMode={onExitPhotoMode} onChangePose={onChangePose} onChangeFov={onChangeFov}
+    onPurchaseCosmetic={onPurchaseCosmetic} />;
 
   const showTouchFlyControls = isCompactMobile || isTouchDevice;
   const flyMaxR = 30;
@@ -139,7 +145,7 @@ export const PostcardOverlay: React.FC<PostcardOverlayProps> = ({
   };
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-40">
+    <div className="touch-camera pointer-events-none fixed inset-0 z-40">
       {/* Rule-of-Thirds Composition Grid */}
       {photoGridVisible && (
         <div className="pointer-events-none fixed inset-0">
@@ -347,6 +353,7 @@ export const PostcardOverlay: React.FC<PostcardOverlayProps> = ({
             })}
           </div>
 
+          {onUpdateEnvironment && <>
           <div className="flex shrink-0 items-center gap-1 border-r border-teal-900/12 pr-2">
             <span className="mr-0.5 text-[10px] text-[#476661]">天色</span>
             {TIME_PHASE_ORDER.map((pid) => {
@@ -357,12 +364,7 @@ export const PostcardOverlay: React.FC<PostcardOverlayProps> = ({
                   key={pid}
                   type="button"
                   onClick={() => {
-                    if (onUpdateEnvironment) {
-                      onUpdateEnvironment({ phaseId: pid, timeMode: 'paused' });
-                    } else {
-                      setTimeOfDay(spec.legacyPreset);
-                      onChangeTimeOfDay?.(spec.legacyPreset);
-                    }
+                    onUpdateEnvironment({ phaseId: pid, timeMode: 'paused' });
                   }}
                   className={[
                     'cursor-pointer rounded-full px-2 py-1 transition',
@@ -405,6 +407,7 @@ export const PostcardOverlay: React.FC<PostcardOverlayProps> = ({
             })}
           </div>
 
+          </>}
           <div className="flex shrink-0 items-center gap-2">
             <label className="flex items-center gap-1.5 text-[10px] text-[#476661]">
               <span>焦距</span>

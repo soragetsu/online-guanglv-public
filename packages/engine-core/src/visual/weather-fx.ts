@@ -1,227 +1,184 @@
 import * as THREE from 'three';
 import type { QualityProfileSpec, Vec3Tuple } from '@guanglv/shared-protocol';
 import type { ResolvedAtmosphereState } from './environment-cycle';
+import { attachMaterialShaderHook, GLOBAL_VISUAL_UNIFORMS } from './shader-hooks';
 
-const MAX_RAIN_DROPS = 2200;
-const MAX_SPLASH_RINGS = 240;
+// 红通道记录地面厘米数（偏移一米），绿通道记录屋面分米数，零表示露天。
+const rainLookup = `
+  uniform sampler2D uRainMap;
+  uniform vec4 uRainBounds;
+  vec2 rainProfile(vec2 p) {
+    vec2 st = (p - uRainBounds.xy) / uRainBounds.zw;
+    if (any(lessThan(st, vec2(0.))) || any(greaterThanEqual(st, vec2(1.))))
+      return vec2(.13, 0.);
+    return texture2D(uRainMap, st).rg * vec2(2.55, 25.5) - vec2(1., 0.);
+  }
+`;
 
-/**
- * High-performance GPU-animated Precipitation Layer (Rain streaks + Ground splash rings):
- * - 0 Draw Calls when clear/cloudy/misty (`visible = false`).
- * - At most 2 Draw Calls during rain/storm (1 InstancedMesh rain volume + 1 InstancedMesh splash rings).
- * - Scales drop count automatically across all 4 QualityProfileSpec tiers.
- * - 100% deterministic disposal on world unmount / engine teardown.
- */
+export interface RainMap {
+  texture: THREE.DataTexture;
+  bounds: THREE.Vector4;
+}
+
+// 复用铺装的原有绘制，在低洼处叠加随视角变化的天光。檐内保持干燥。
+export function addWetPaving(material: THREE.Material, map: RainMap): void {
+  attachMaterialShaderHook(material, 'wet-paving', shader => {
+    shader.uniforms.uPavingWet = GLOBAL_VISUAL_UNIFORMS.uWetness;
+    shader.uniforms.uPavingSky = GLOBAL_VISUAL_UNIFORMS.uFogHorizonColor;
+    shader.uniforms.uRainMap = { value: map.texture };
+    shader.uniforms.uRainBounds = { value: map.bounds };
+    shader.vertexShader = 'varying vec3 vPaving;\n' + shader.vertexShader.replace(
+      '#include <project_vertex>',
+      '#include <project_vertex>\nvPaving = (modelMatrix * vec4(transformed, 1.)).xyz;'
+    );
+    shader.fragmentShader = `varying vec3 vPaving;
+      uniform float uPavingWet;
+      uniform vec3 uPavingSky;
+      ${rainLookup}
+      float pavingHash(vec2 p) {
+        vec3 q = fract(p.xyx * .1031);
+        q += dot(q, q.yzx + 33.33);
+        return fract((q.x + q.y) * q.z);
+      }
+      float pavingNoise(vec2 p) {
+        vec2 i = floor(p), f = smoothstep(0., 1., fract(p));
+        return mix(mix(pavingHash(i), pavingHash(i + vec2(1., 0.)), f.x),
+                   mix(pavingHash(i + vec2(0., 1.)), pavingHash(i + vec2(1.)), f.x), f.y);
+      }
+    ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
+      if (uPavingWet > 0.24 && distance(cameraPosition, vPaving) < 80.) {
+        vec2 p = vPaving.xz;
+        float exposed = step(rainProfile(p).y, vPaving.y + .01);
+        float hollows = .68 * pavingNoise(p * vec2(.24, .44))
+          + .23 * pavingNoise(p * 1.13) + .09 * pavingNoise(p * 4.7);
+        float pool = smoothstep(.54, .68, hollows + .23 * (uPavingWet - .82));
+        float grazing = 1. - abs(normalize(cameraPosition - vPaving).y);
+        float sheen = exposed * (1. - smoothstep(45., 80., distance(cameraPosition, vPaving))) * smoothstep(.24, .92, uPavingWet) * (.11 + pool * .42);
+        outgoingLight = mix(outgoingLight, uPavingSky, sheen * grazing * grazing);
+      }
+      #include <opaque_fragment>
+    `);
+  });
+}
+
+// 每 16 个实例共用一个批次中的 15 条雨丝和 1 圈水花，按画质截取前缀。
+const MAX_PARTICLES = 3840;
+const WHITE = new THREE.Color(0xffffff);
+
 export class WeatherFxLayer {
   private readonly group = new THREE.Group();
-  private readonly rainMesh: THREE.InstancedMesh;
-  private readonly rainMat: THREE.ShaderMaterial;
-  private readonly splashMesh: THREE.InstancedMesh;
-  private readonly splashMat: THREE.ShaderMaterial;
+  private readonly particles: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   private attachedScene: THREE.Scene | null = null;
   private timeSec = 0;
-
+  private readonly travel = new THREE.Vector3();
   constructor() {
     this.group.name = 'guanglv-weather-fx';
-
-    // -------------------------------------------------------------------------
-    // 1. Toroidal Camera/Player-Centered GPU Rain Streak Volume (1 Draw Call)
-    // -------------------------------------------------------------------------
-    const dropGeo = new THREE.PlaneGeometry(0.036, 1.15);
-    const seedAttr = new Float32Array(MAX_RAIN_DROPS * 4); // (rx, ry, rz, speedSeed)
+    const geometry = new THREE.InstancedBufferGeometry();
+    const quad = new THREE.PlaneGeometry();
+    geometry.setIndex(quad.index);
+    geometry.setAttribute('position', quad.attributes.position);
+    geometry.setAttribute('uv', quad.attributes.uv);
+    const seeds = new Float32Array(MAX_PARTICLES * 4);
     let rng = 908213;
-    const rand = () => {
+    for (let i = 0; i < seeds.length; i++) {
       rng = (rng * 1664525 + 1013904223) >>> 0;
-      return rng / 4294967296;
-    };
-
-    const dummy = new THREE.Object3D();
-    for (let i = 0; i < MAX_RAIN_DROPS; i++) {
-      seedAttr[i * 4 + 0] = (rand() - 0.5) * 44.0;
-      seedAttr[i * 4 + 1] = rand() * 24.0;
-      seedAttr[i * 4 + 2] = (rand() - 0.5) * 44.0;
-      seedAttr[i * 4 + 3] = 0.78 + rand() * 0.45;
+      seeds[i] = rng / 4294967296;
     }
-    dropGeo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seedAttr, 4));
-
-    this.rainMat = new THREE.ShaderMaterial({
+    geometry.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 4));
+    const material = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
       blending: THREE.AdditiveBlending,
       uniforms: {
         uTime: { value: 0 },
-        uFocus: { value: new THREE.Vector3(0, 0, 0) },
+        uFocus: { value: new THREE.Vector3() },
         uOpacity: { value: 0 },
-        uWind: { value: new THREE.Vector2(1.4, 0.6) },
-        uColor: { value: new THREE.Color(0xc8e4ff) },
-        uSpeed: { value: 24.0 },
+        uSplash: { value: 0 },
+        uWind: { value: new THREE.Vector2() },
+        uColor: { value: new THREE.Color() },
+        uTravel: { value: this.travel },
+        uRainMap: { value: null },
+        uRainBounds: { value: new THREE.Vector4(1e6, 1e6, 1, 1) },
       },
       vertexShader: /* glsl */ `
         attribute vec4 aSeed;
-        uniform float uTime;
-        uniform vec3 uFocus;
+        uniform float uTime, uSplash;
+        uniform vec3 uFocus, uTravel;
         uniform vec2 uWind;
-        uniform float uSpeed;
+        ${rainLookup}
         varying vec2 vUv;
-        varying float vAlpha;
+        varying float vAlpha, vRing;
 
         void main() {
           vUv = uv;
-          float volW = 44.0;
-          float volH = 24.0;
-
-          // Toroidal wrap relative to active player/camera position so rain never runs out
-          float fallSpeed = uSpeed * aSeed.w;
-          float wx = aSeed.x + uTime * uWind.x * aSeed.w;
-          float wz = aSeed.z + uTime * uWind.y * aSeed.w;
-          float wy = aSeed.y - uTime * fallSpeed;
-
-          vec3 rel;
-          rel.x = mod(wx - uFocus.x + volW * 0.5, volW) - volW * 0.5;
-          rel.z = mod(wz - uFocus.z + volW * 0.5, volW) - volW * 0.5;
-          rel.y = mod(wy, volH);
-
-          vec3 centerWorld = vec3(uFocus.x + rel.x, max(0.25, uFocus.y - 2.0) + rel.y, uFocus.z + rel.z);
-
-          // Camera-facing horizontal billboard axis + wind-slanted raindrop axis
-          vec3 dropDir = normalize(vec3(uWind.x * 0.085, -1.0, uWind.y * 0.085));
-          vec3 toCam = normalize(cameraPosition - centerWorld);
-          vec3 rightAxis = normalize(cross(dropDir, toCam));
-          if (length(rightAxis) < 0.01) rightAxis = vec3(1.0, 0.0, 0.0);
-
-          float lenScale = 0.72 + aSeed.w * 0.45;
-          vec3 worldPos = centerWorld
-            + rightAxis * position.x
-            - dropDir * (position.y * lenScale);
-
-          float horizDist = length(rel.xz);
-          float distFade = 1.0 - smoothstep(14.0, 22.0, horizDist);
-          float groundFade = smoothstep(0.05, 1.4, worldPos.y);
-          vAlpha = distFade * groundFade;
-
-          gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
+          vec3 pos;
+          vRing = (gl_InstanceID % 16 == 0 && uSplash > 0.) ? 1. : 0.;
+          if (vRing > .5) {
+            float t = aSeed.y + uTime * (1.3 + aSeed.w);
+            float life = fract(t);
+            vec2 offset = vec2(sin(floor(t) * 12.7 + aSeed.z), cos(floor(t) * 9.3 + aSeed.x));
+            vec2 rel = mod(aSeed.xz * 30. + offset * 2.5 - uFocus.xz + 15., 30.) - 15.;
+            vec2 point = uFocus.xz + rel;
+            vec2 profile = rainProfile(point);
+            float topY = profile.x + .009;
+            pos = vec3(point.x, topY, point.y);
+            pos.xz += position.xy * .24 * (.16 + life * 1.1);
+            float fade = (1. - life) * smoothstep(0., .14, life);
+            vAlpha = profile.y > 0. || abs(uFocus.y - topY) > 2.5 ? 0. : (1. - smoothstep(10., 15., length(rel))) * fade * uSplash;
+          } else {
+            float rate = .78 + aSeed.w * .45;
+            vec3 drift = aSeed.xyz * vec3(44., 24., 44.) + uTravel * rate;
+            vec2 rel = mod(drift.xz - uFocus.xz + 22., 44.) - 22.;
+            vec3 center = vec3(uFocus.x + rel.x, uFocus.y - 2. + mod(drift.y, 24.), uFocus.z + rel.y);
+            vec3 direction = normalize(vec3(uWind.x, -1., uWind.y));
+            vec3 axis = cross(direction, cameraPosition - center);
+            vec3 right = length(axis) < .001 ? vec3(1., 0., 0.) : normalize(axis);
+            pos = center + right * position.x * .016 - direction * position.y * .59 * (.24 + rate * rate * .58);
+            float fade = (1. - smoothstep(14., 22., length(rel))) * smoothstep(-.8, 1.1, pos.y - uFocus.y);
+            vec2 profile = rainProfile(center.xz);
+            bool inside = center.y < max(profile.x, profile.y) + .28;
+            vAlpha = inside ? 0. : fade * smoothstep(.65, 2.75, length(cameraPosition - center));
+          }
+          gl_Position = projectionMatrix * viewMatrix * vec4(pos, 1.);
         }
       `,
       fragmentShader: /* glsl */ `
         uniform float uOpacity;
         uniform vec3 uColor;
         varying vec2 vUv;
-        varying float vAlpha;
-
+        varying float vAlpha, vRing;
         void main() {
-          float edgeX = 1.0 - abs(vUv.x * 2.0 - 1.0);
-          float streakY = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.35, vUv.y);
-          float a = edgeX * streakY * vAlpha * uOpacity;
-          if (a < 0.01) discard;
-          gl_FragColor = vec4(uColor, a);
+          float alpha;
+          if (vRing > .5) {
+            float r = length(vUv * 2. - 1.);
+            alpha = smoothstep(.55, .78, r) * (1. - smoothstep(.82, 1., r));
+          } else {
+            float width = 1. - abs(vUv.x * 2. - 1.);
+            alpha = width * smoothstep(0., .25, vUv.y) * (1. - smoothstep(.35, 1., vUv.y)) * uOpacity;
+          }
+          if (alpha * vAlpha < .01) discard;
+          gl_FragColor = vec4(uColor, alpha * vAlpha);
         }
       `,
     });
-
-    this.rainMesh = new THREE.InstancedMesh(dropGeo, this.rainMat, MAX_RAIN_DROPS);
-    this.rainMesh.frustumCulled = false;
-    this.rainMesh.renderOrder = 16;
-    this.rainMesh.userData.visualRole = 'skip-enhancer';
-    this.rainMesh.userData.skipCsm = true;
-    for (let i = 0; i < MAX_RAIN_DROPS; i++) {
-      this.rainMesh.setMatrixAt(i, dummy.matrix);
-    }
-    this.rainMesh.instanceMatrix.needsUpdate = true;
-    this.rainMesh.visible = false;
-    this.group.add(this.rainMesh);
-
-    // -------------------------------------------------------------------------
-    // 2. Ground Raindrop Splash Ripple Rings (1 Draw Call when raining)
-    // -------------------------------------------------------------------------
-    const splashGeo = new THREE.PlaneGeometry(0.46, 0.46);
-    splashGeo.rotateX(-Math.PI / 2);
-    const splashSeed = new Float32Array(MAX_SPLASH_RINGS * 4);
-    for (let i = 0; i < MAX_SPLASH_RINGS; i++) {
-      splashSeed[i * 4 + 0] = (rand() - 0.5) * 30.0;
-      splashSeed[i * 4 + 1] = rand();
-      splashSeed[i * 4 + 2] = (rand() - 0.5) * 30.0;
-      splashSeed[i * 4 + 3] = 0.7 + rand() * 0.6;
-    }
-    splashGeo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(splashSeed, 4));
-
-    this.splashMat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      uniforms: {
-        uTime: { value: 0 },
-        uFocus: { value: new THREE.Vector3(0, 0, 0) },
-        uOpacity: { value: 0 },
-        uColor: { value: new THREE.Color(0xd8eeff) },
-      },
-      vertexShader: /* glsl */ `
-        attribute vec4 aSeed;
-        uniform float uTime;
-        uniform vec3 uFocus;
-        varying vec2 vUv;
-        varying float vLife;
-        varying float vDistFade;
-
-        void main() {
-          vUv = uv;
-          float span = 30.0;
-          float cycle = fract(aSeed.y + uTime * (1.75 * aSeed.w));
-          vLife = cycle;
-
-          // Quantize cycle id so each ring pops up at a slightly shifted spot
-          float id = floor(aSeed.y + uTime * (1.75 * aSeed.w));
-          float ox = aSeed.x + sin(id * 12.7 + aSeed.z) * 2.5;
-          float oz = aSeed.z + cos(id * 9.3 + aSeed.x) * 2.5;
-
-          float rx = mod(ox - uFocus.x + span * 0.5, span) - span * 0.5;
-          float rz = mod(oz - uFocus.z + span * 0.5, span) - span * 0.5;
-          vDistFade = 1.0 - smoothstep(10.0, 15.0, length(vec2(rx, rz)));
-
-          float radiusScale = 0.3 + cycle * 1.1;
-          vec3 worldPos = vec3(
-            uFocus.x + rx + position.x * radiusScale,
-            max(0.11, uFocus.y * 0.0 + 0.14),
-            uFocus.z + rz + position.z * radiusScale
-          );
-          gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        uniform float uOpacity;
-        uniform vec3 uColor;
-        varying vec2 vUv;
-        varying float vLife;
-        varying float vDistFade;
-
-        void main() {
-          vec2 p = vUv * 2.0 - 1.0;
-          float r = length(p);
-          float ring = smoothstep(0.55, 0.78, r) * (1.0 - smoothstep(0.82, 1.0, r));
-          float fade = (1.0 - vLife) * smoothstep(0.0, 0.14, vLife);
-          float a = ring * fade * vDistFade * uOpacity;
-          if (a < 0.01) discard;
-          gl_FragColor = vec4(uColor, a);
-        }
-      `,
-    });
-
-    this.splashMesh = new THREE.InstancedMesh(splashGeo, this.splashMat, MAX_SPLASH_RINGS);
-    this.splashMesh.frustumCulled = false;
-    this.splashMesh.renderOrder = 15;
-    this.splashMesh.userData.visualRole = 'skip-enhancer';
-    this.splashMesh.userData.skipCsm = true;
-    for (let i = 0; i < MAX_SPLASH_RINGS; i++) {
-      this.splashMesh.setMatrixAt(i, dummy.matrix);
-    }
-    this.splashMesh.instanceMatrix.needsUpdate = true;
-    this.splashMesh.visible = false;
-    this.group.add(this.splashMesh);
+    this.particles = new THREE.Mesh(geometry, material);
+    this.particles.frustumCulled = false;
+    this.particles.renderOrder = 16;
+    this.particles.userData.visualRole = 'skip-enhancer';
+    this.particles.userData.skipCsm = true;
+    this.particles.visible = false;
+    this.group.add(this.particles);
   }
 
   public attachToScene(scene: THREE.Scene): void {
     this.detachFromScene();
     this.attachedScene = scene;
+    const map: RainMap | undefined = scene.userData.rainMap;
+    const uniforms = this.particles.material.uniforms;
+    uniforms.uRainMap.value = map?.texture ?? null;
+    uniforms.uRainBounds.value.copy(map?.bounds ?? new THREE.Vector4(1e6, 1e6, 1, 1));
     scene.add(this.group);
   }
 
@@ -229,6 +186,7 @@ export class WeatherFxLayer {
     if (this.attachedScene) {
       this.attachedScene.remove(this.group);
       this.attachedScene = null;
+      this.particles.material.uniforms.uRainMap.value = null;
     }
   }
 
@@ -240,63 +198,34 @@ export class WeatherFxLayer {
     suppressed = false
   ): void {
     const rain = suppressed ? 0 : atmosphere.rainIntensity;
-    if (rain <= 0.02) {
-      this.rainMesh.visible = false;
-      this.splashMesh.visible = false;
-      return;
-    }
-
-    this.timeSec += Math.min(dt, 0.05);
-
-    const tierScale =
-      quality.tier === 'ultra'
-        ? 1.0
-        : quality.tier === 'balanced'
-          ? 0.65
-          : quality.tier === 'mobile-60'
-            ? 0.36
-            : 0.18;
-
-    const dropCount = Math.max(
-      120,
-      Math.min(MAX_RAIN_DROPS, Math.round(MAX_RAIN_DROPS * tierScale * (0.28 + rain * 0.72)))
-    );
-    this.rainMesh.count = dropCount;
-    this.rainMesh.visible = true;
-
-    this.rainMat.uniforms.uTime.value = this.timeSec;
-    this.rainMat.uniforms.uFocus.value.set(focusPos[0], focusPos[1], focusPos[2]);
-    this.rainMat.uniforms.uOpacity.value = Math.min(0.74, 0.24 + rain * 0.42 + atmosphere.lightningPulse * 0.22);
-    this.rainMat.uniforms.uWind.value.set(
-      1.2 + atmosphere.windStrength * 1.45,
-      0.5 + atmosphere.windStrength * 0.65
-    );
-    this.rainMat.uniforms.uSpeed.value = 21.0 + rain * 9.5;
-    // Tint rain softly cooler at night, crisp silver-white in daylight
-    this.rainMat.uniforms.uColor.value
+    this.particles.visible = rain > .02;
+    if (!this.particles.visible) return;
+    this.timeSec += Math.min(dt, .05);
+    const scale = quality.tier === 'ultra' ? 1 : quality.tier === 'balanced' ? .65 :
+      quality.tier === 'mobile-60' ? .36 : .18;
+    this.particles.geometry.instanceCount = Math.round(MAX_PARTICLES * scale * (.28 + rain * .72));
+    const uniforms = this.particles.material.uniforms;
+    uniforms.uFocus.value.set(...focusPos);
+    uniforms.uTime.value = this.timeSec;
+    uniforms.uSplash.value = quality.tier === 'battery' ? 0 : Math.min(.42, rain * .55);
+    // 积分位移，风向和雨速渐变时不会让整片雨丝突然跳动。
+    const speed = 12 + rain * 6;
+    const x = atmosphere.windStrength * (1.22 + .32 * Math.sin(this.timeSec * .47));
+    const z = atmosphere.windStrength * (.44 + .21 * Math.cos(this.timeSec * .33));
+    const step = Math.min(dt, .05);
+    this.travel.x += x * step;
+    this.travel.y -= speed * step;
+    this.travel.z += z * step;
+    uniforms.uOpacity.value = Math.min(.66, rain * 1.04 + atmosphere.lightningPulse * .14);
+    uniforms.uWind.value.set(x / speed, z / speed);
+    uniforms.uColor.value
       .setHex(atmosphere.nightFactor > 0.5 ? 0x8bb8e8 : 0xdaf0ff)
-      .lerp(new THREE.Color(0xffffff), atmosphere.lightningPulse * 0.6);
-
-    if (quality.tier === 'battery') {
-      this.splashMesh.visible = false;
-    } else {
-      const splashCount = Math.max(
-        36,
-        Math.min(MAX_SPLASH_RINGS, Math.round(MAX_SPLASH_RINGS * tierScale * rain))
-      );
-      this.splashMesh.count = splashCount;
-      this.splashMesh.visible = true;
-      this.splashMat.uniforms.uTime.value = this.timeSec;
-      this.splashMat.uniforms.uFocus.value.set(focusPos[0], focusPos[1], focusPos[2]);
-      this.splashMat.uniforms.uOpacity.value = Math.min(0.42, 0.12 + rain * 0.26);
-    }
+      .lerp(WHITE, atmosphere.lightningPulse * 0.6);
   }
 
   public dispose(): void {
     this.detachFromScene();
-    this.rainMesh.geometry.dispose();
-    this.rainMat.dispose();
-    this.splashMesh.geometry.dispose();
-    this.splashMat.dispose();
+    this.particles.geometry.dispose();
+    this.particles.material.dispose();
   }
 }

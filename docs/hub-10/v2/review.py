@@ -1,0 +1,53 @@
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+root=Path(__file__).resolve().parent
+with sync_playwright() as p:
+ b=p.chromium.launch(args=['--use-gl=angle','--ignore-gpu-blocklist'])
+ t=b.new_page(viewport={'width':1366,'height':768})
+ t.set_default_timeout(8000)
+ t.goto((root/'index.html').as_uri())
+ for btn in t.locator('nav button').all():
+  btn.click()
+  t.eval_on_selector('img','img=>img.decode()')
+  if t.locator('#compare').is_enabled():
+   t.locator('#compare').click()
+   t.eval_on_selector('img','img=>img.decode()')
+ print('图集',t.locator('nav button').count())
+ t.goto('http://127.0.0.1:5322/?skipOnboarding=1',wait_until='domcontentloaded')
+ t.wait_for_selector('.bg-compass',timeout=60000)
+ t.wait_for_timeout(2000)
+ for _ in range(2):
+  t.keyboard.press('p')
+  t.wait_for_selector('.studio')
+  t.wait_for_timeout(1000)
+  t.locator('.studio nav button').nth(3).click()
+  t.locator('.studio aside button').first.click()
+  print('九宫格',t.locator('.thirds').count())
+  if _:
+   t.locator('.studio nav button').last.click()
+   t.locator('.studio aside button').nth(1).click()
+  with t.expect_download() as download:t.keyboard.press('Enter')
+  print(download.value.suggested_filename)
+  t.wait_for_timeout(700)
+  t.keyboard.press('Escape')
+  t.wait_for_timeout(550)
+ t.reload(wait_until='domcontentloaded')
+ t.wait_for_selector('.bg-compass',timeout=60000)
+ t.keyboard.press('p')
+ t.locator('.studio>footer button').first.click()
+ t.wait_for_selector('.studio aside a')
+ print('重载后照片',t.locator('.studio aside a').count())
+ assert t.locator('.studio aside a').count()>=2
+ t.keyboard.press('Escape')
+ t.wait_for_timeout(400)
+ t.keyboard.press('m')
+ t.locator('.atlas-zoom button').first.click()
+ t.wait_for_timeout(850)
+ t.screenshot(path=root/'zoom.jpg')
+ t.keyboard.press('Escape')
+ t.locator('.bg-tools').click()
+ t.locator('.travel-menu button:has-text("大字")').click()
+ t.locator('.travel-menu button:has-text("精简")').click()
+ t.locator('.bg-tools').click()
+ assert not t.locator('.bagui nav').is_visible()
+ print('缩放、大字与精简通过')

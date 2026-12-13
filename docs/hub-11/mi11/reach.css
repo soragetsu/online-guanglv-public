@@ -1,0 +1,35 @@
+/* 横屏主操作中心统一在屏幕高度的 72%，保持摇杆按下后的动态锚点。 */
+@media (orientation:landscape) and (max-height:560px) {
+  .fixed.select-none > .bottom-0.left-0.touch-none > .absolute.h-28:not([style*="top:"]) {
+    left:calc(13.25vw - 56px)!important;
+    bottom:calc(28vh - 56px)!important;
+  }
+  [data-testid="mobile-drive-steer-pad"] {
+    left:13.25vw!important;
+    bottom:28vh!important;
+    transform:translate(-50%,50%);
+  }
+  .fixed.select-none > .fixed.flex-col.items-end.pointer-events-none {
+    right:calc(13vw - 34px)!important;
+    bottom:calc(28vh - 34px)!important;
+  }
+  .fixed.select-none > .fixed.flex-col.items-end.pointer-events-none > .flex.items-end {
+    align-items:center;
+    height:68px;
+  }
+  .fixed.select-none > .fixed.flex-col.items-end.pointer-events-none > .flex.items-end > button {
+    margin-bottom:0;
+  }
+  .fixed.select-none > .fixed.flex.items-end.pointer-events-auto:not(.flex-col) {
+    right:calc(13vw - 41px)!important;
+    bottom:28vh!important;
+    transform:translateY(50%);
+    align-items:center;
+  }
+  .fixed.select-none > .fixed.flex.items-end.pointer-events-auto:not(.flex-col) > button {
+    margin-bottom:0;
+  }
+  @media (max-width:760px) {
+    [data-testid="mobile-drive-steer-pad"] {left:8px!important;transform:translateY(50%)}
+  }
+}

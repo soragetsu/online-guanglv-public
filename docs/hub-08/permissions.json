@@ -1,0 +1,87 @@
+{
+  "before": {
+    "ok": true,
+    "service": "online-guanglv-game-server",
+    "onlineTotal": 2,
+    "rooms": {
+      "world-hub-port": 2
+    },
+    "environment": {
+      "serverNowMs": 1797146294483,
+      "epochMs": 1797145131179,
+      "cycleDurationSec": 1440,
+      "timeHours": 19.3884,
+      "timeScale": 1,
+      "paused": false,
+      "weather": "clear",
+      "targetWeather": "clear",
+      "weatherStartedAtMs": 1797145761179,
+      "weatherTransitionSec": 32,
+      "weatherTransitionProgress": 1,
+      "nextWeatherAtMs": 1797146848179,
+      "seed": 892080306,
+      "revision": 1
+    },
+    "uptimeSec": 533
+  },
+  "original": "晴朗",
+  "dev": {
+    "timeHours": 19.526,
+    "timeFormatted": "19:31",
+    "phaseId": "dusk",
+    "phaseLabel": "蓝调暮色",
+    "phaseIcon": "🌆",
+    "legacyTimeOfDay": "sunset",
+    "sunElevationDeg": -22.9,
+    "isNight": true,
+    "nightFactor": 0.82,
+    "warmGlowFactor": 1,
+    "headlightsRecommended": true,
+    "weather": "storm",
+    "targetWeather": "storm",
+    "weatherLabel": "雷阵雨",
+    "weatherIcon": "⛈️",
+    "weatherTransition": 1,
+    "rainIntensity": 1,
+    "wetness": 1,
+    "cloudCoverage": 0.96,
+    "fogDensityFactor": 1.95,
+    "windStrength": 2.35,
+    "lightningPulse": 0,
+    "timeMode": "server",
+    "timeScale": 1,
+    "weatherMode": "manual",
+    "authority": "local-override",
+    "cycleDurationSec": 1440,
+    "serverSynced": false,
+    "serverNowMs": 1797146302757
+  },
+  "player": "🌙\n19:31\n晴朗",
+  "after": {
+    "ok": true,
+    "service": "online-guanglv-game-server",
+    "onlineTotal": 2,
+    "rooms": {
+      "world-hub-port": 2
+    },
+    "environment": {
+      "serverNowMs": 1797146302854,
+      "epochMs": 1797145131179,
+      "cycleDurationSec": 1440,
+      "timeHours": 19.5279,
+      "timeScale": 1,
+      "paused": false,
+      "weather": "clear",
+      "targetWeather": "clear",
+      "weatherStartedAtMs": 1797145761179,
+      "weatherTransitionSec": 32,
+      "weatherTransitionProgress": 1,
+      "nextWeatherAtMs": 1797146848179,
+      "seed": 892080306,
+      "revision": 1
+    },
+    "uptimeSec": 542
+  },
+  "5308": "邕城行者20\n1人在线\n✕\n快捷功能\n🎣\n游乐/图鉴\n👕\n八桂换装\n📷\n拍明信片\n🎟️\n钱包/护照\n⛶\n横屏全屏\n🏛️\n回总部广场\n联机互动表情\n挥手\n点赞\n合影\n兜风\n八桂\n八桂直达 · 世界切换\n广旅出发城\n广旅出发城\n样板世界\n古龙山\n猫儿山\n南宁饭店\n画质档位 & 光影音效\n高清 60 帧\n60帧清晰\n推荐\n均衡\n影院\n省电\n直出硬件 MSAA + 高清 DPR + 近景实时影 + 轻量着色器（iPhone 12 及主流手机推荐）\n🌙 19:37 · 晴朗\n🔊 音效开启\n📊 性能浮标 OFF\n🎞️ 移轴景深 （均衡/影院可用）\n🎵\n青绿漫步\n切歌 ⏭\n手游操控偏好\n驾驶操控方式\n自动巡航 · 仅2大键\n极简双键荐\n三键踏板\n经典摇杆\n点「起步」自动巡航，按住喷氮气；弯道按「漂移/刹」丝滑横滑，直行长按刹停/倒车。\n视角滑动灵敏度\n1.0×\n📳 震动 开\n🕹️ 虚拟按键 显",
+  "5318": "邕城追光客71\n1人在线\n✕\n快捷功能\n🎣\n游乐/图鉴\n👕\n八桂换装\n📷\n拍明信片\n🎟️\n钱包/护照\n⛶\n横屏全屏\n🏛️\n回总部广场\n联机互动表情\n挥手\n点赞\n合影\n兜风\n八桂\n八桂直达 · 世界切换\n广旅出发城\n广旅出发城\n样板世界\n古龙山\n猫儿山\n南宁饭店\n画质档位 & 光影音效\n高清 60 帧\n60帧清晰\n推荐\n均衡\n影院\n省电\n直出硬件 MSAA + 高清 DPR + 近景实时影 + 轻量着色器（iPhone 12 及主流手机推荐）\n🌙\n19:42\n蓝调暮色\n· 晴朗\n🌐 全局同步\n昼夜时刻（24 小时连续天色）\n19:42\n🌅\n晨曦\n☀️\n晴昼\n🌤️\n暖金\n🌇\n日落\n🌆\n暮色\n🌙\n星夜\n自动 1×\n快进 3×\n暂停\n现实\n南宁亚热带气象\n自动演变 ON\n☀️\n晴朗\n⛅\n多云\n🌫️\n晨雾\n🌦️\n细雨\n⛈️\n暴雨\n🔊 音效开启\n📊 性能浮标 OFF\n🎞️ 移轴景深 （均衡/影院可用）\n🎵\n青绿漫步\n切歌 ⏭\n手游操控偏好\n驾驶操控方式\n自动巡航 · 仅2大键\n极简双键荐\n三键踏板\n经典摇杆\n点「起步」自动巡航，按住喷氮气；弯道按「漂移/刹」丝滑横滑，直行长按刹停/倒车。\n视角滑动灵敏度\n1.0×\n📳 震动 开\n🕹️ 虚拟按键 显"
+}

@@ -876,6 +876,10 @@ export class PlayerAvatarActor {
     };
   }
 
+  public isRestingOnGround(): boolean {
+    return this.grounded && !this.movementFrozen && this.body?.isSleeping() === true;
+  }
+
   public syncVisual(dt: number, alpha: number): void {
     const clampedDt = Math.min(dt, 0.05);
     const t = Math.max(0, Math.min(1, alpha));

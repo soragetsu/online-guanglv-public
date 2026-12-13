@@ -315,6 +315,8 @@ export class VehicleEffectsLayer {
 
   public dispose(): void {
     this.root.parent?.remove(this.root);
+    this.smokeMesh.dispose();
+    this.skidMesh.dispose();
     this.smokeGeo.dispose();
     this.smokeMat.dispose();
     this.skidGeo.dispose();

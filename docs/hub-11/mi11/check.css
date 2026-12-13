@@ -1,0 +1,30 @@
+@supports not (top:max(1px,2px)){
+.handheld .bagui{top:0;right:0;bottom:0;left:0;--edge:8px}
+.handheld .bg-compass{top:6px}
+.handheld .bg-time,.touch-trip{left:84px}
+.handheld .bg-time{top:50px}
+.touch-trip{top:8px}
+.touch-trip .walk-sheet{width:290px}
+.handheld .bagui nav{right:104px;top:8px}
+.handheld .bg-guide{top:64px}
+.handheld .bg-atlas{grid-template-columns:30% 1fr}
+.handheld .bg-atlas aside{padding:6px 10px}
+.handheld .bg-atlas .bg-close,.handheld .atlas-zoom{right:8px}
+.handheld .bg-atlas .bg-close{top:6px}
+.handheld .atlas-zoom{bottom:6px}
+.handheld .bg-atlas main>svg{left:0;top:0}
+.touch-drive{top:58px;left:10px}
+.touch-speed{top:8px}
+.touch-camera{left:0;top:0;right:0;bottom:0}
+@media(orientation:portrait){.handheld .bg-atlas{grid-template-columns:1fr}.touch-drive{top:164px}.touch-speed{top:56px}}
+@media(max-width:440px){.handheld .bagui nav{right:10px;top:53px}.handheld .bg-guide{top:104px}}
+}
+@supports not (top:max(1px,2px)){
+.touch-camera>.fixed.touch-none{left:14px!important;bottom:110px!important}
+.touch-camera>.fixed.flex-col{right:14px!important;bottom:110px!important}
+.touch-camera>.bottom-0{padding:0 10px 8px!important}
+.touch-camera>.bottom-0 button{padding:5px 10px;margin:2px;color:var(--ink)}
+.touch-camera>.bottom-0 .bg-teal-600,.touch-camera>.bottom-0 .bg-amber-500{background:#17665c;color:white}
+.touch-camera>.bottom-0>div:first-child{max-width:100%;overflow-x:auto}
+.touch-camera>.top-0>div{padding:5px}
+}

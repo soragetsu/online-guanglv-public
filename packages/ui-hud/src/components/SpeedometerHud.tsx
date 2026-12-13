@@ -77,7 +77,7 @@ export const SpeedometerHud: React.FC = () => {
 
     return (
       <div
-        className="pointer-events-none fixed inset-x-0 z-30 flex flex-col items-center"
+        className="touch-speed pointer-events-none fixed inset-x-0 z-30 flex flex-col items-center"
         style={{
           top: isPortrait ? 'calc(max(8px, var(--sat)) + 48px)' : 'max(8px, var(--sat))',
         }}
@@ -183,10 +183,10 @@ export const SpeedometerHud: React.FC = () => {
       ? '#ef4444'
       : isDrifting
         ? '#ea580c'
-        : '#0d9488';
+        : '#f1c779';
 
   return (
-    <div className={`pointer-events-none fixed z-30 ${positionClass}`}>
+    <div className={`travel-speed pointer-events-none fixed z-30 ${positionClass}`}>
       <div className="w-56 rounded-3xl border border-teal-900/14 bg-[#fbfdf9]/88 px-3.5 pb-2.5 pt-2.5 text-[#0f2926] shadow-[0_12px_32px_rgba(15,41,38,0.18)] backdrop-blur-md">
         {/* Top Row: Vehicle Name + Compass */}
         <div className="flex items-center justify-between gap-1 text-[10px]">

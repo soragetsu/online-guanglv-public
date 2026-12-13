@@ -30,6 +30,7 @@ export class MultiplayerClient {
   private token: string | null = null;
   private currentWorldId = 'world-hub-port';
   private lastPose: LocalPosePacket | undefined;
+  private lastPoseSentAt = -Infinity;
   private disposed = false;
   private reconnectTimer: number | null = null;
   private pingTimer: number | null = null;
@@ -167,7 +168,20 @@ export class MultiplayerClient {
   }
 
   public sendPose(pose: LocalPosePacket): void {
+    const previous = this.lastPose;
+    const now = performance.now();
+    // 按服务端广播精度比较。静止时每秒校准，漂流仍逐包同步划桨相位。
+    if (
+      previous && now - this.lastPoseSentAt < 1000 &&
+      !pose.raft && !previous.raft &&
+      pose.mode === previous.mode && pose.vehicleKind === previous.vehicleKind &&
+      pose.anim === previous.anim && pose.speedKmh === 0 && previous.speedKmh === 0 &&
+      Math.round(pose.yaw * 1000) === Math.round(previous.yaw * 1000) &&
+      pose.position.every((value, i) => Math.round(value * 100) === Math.round(previous.position[i] * 100))
+    ) return;
+
     this.lastPose = pose;
+    this.lastPoseSentAt = now;
     this.send({ type: 'pose', pose });
   }
 

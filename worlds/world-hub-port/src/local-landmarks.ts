@@ -7,7 +7,7 @@ const brass = 0xe59839, amber = 0xffdf92, rose = 0xde2356;
 const { cos, sin, PI } = Math;
 
 export function marketStreet() {
-  const { add, cube, leaf, twig, finish } = districtBatch([0xff381b, 0xff941d]);
+  const { add, cube, leaf, twig, finish } = districtBatch([0xff381b, 0xff941d, 0xe7a85c, 0xbc8040], 64);
   const silk = new T.SphereGeometry(1, 10, 6);
   for (const block of qilouBlocks) {
     for (let i = 0; i < block.bayCount; i++) {
@@ -56,6 +56,80 @@ export function marketStreet() {
       }
     }
   }
+  // 五间南洋木铺。外侧木格扇、内侧吊灯、后柜分三层，侧看能读出进深。
+  for (let i = 0; i < 5; i++) {
+    const z = 8 + i * 8;
+    const lacquer = [0x723526, 0x235045, 0x74442e, 0x244055, 0x873a28][i];
+    const wood = 0x503124;
+    for (const edge of [-1, 1])
+      add(cube, wood, 136.31, 2.15, z + edge * 3.81, 2.19, 3.96, .1);
+    add(cube, 0x392722, 135.25, 2.14, z, .08, 3.87, 7.65);
+    add(cube, lacquer, 137.74, 3.62, z, .28, 1.06, 7.97);
+    add(cube, wood, 137.81, 3.06, z, .36, .14, 7.96);
+    add(cube, brass, 137.99, 3.09, z, .04, .036, 7.96);
+    add(cube, wood, 137.57, 1.11, z, .72, .1, 7.96);
+    for (let k = -3; k <= 3; k++) {
+      add(cube, lacquer, 137.82, .66, z + k, .06, .71, .91);
+      add(cube, brass, 137.86, .66, z + k, .04, .15, .15, PI / 4);
+      add(cube, wood, 135.52, 2, z + k, .53, 2.75, .07);
+    }
+    for (const side of [-1, 1]) {
+      const edge = z + side * 3.58;
+      add(cube, wood, 137.61, 2.12, edge, .46, 1.94, .75);
+      for (let k = 0; k < 10; k++)
+        add(cube, lacquer, 137.89, 1.3 + k * .174, edge, .12, .125, .71, 0, 0, -.26);
+      for (const dz of [1.84, 3.14])
+        add(cube, wood, 137.73, 2.1, z + side * dz, .19, 1.98, .13);
+      for (let k = 0; k < 4; k++) {
+        const u = z + side * (2 + k * .32);
+        add(cube, brass, 137.78, 2.8, u, .075, .23, .23, PI / 4);
+        add(cube, lacquer, 137.83, 2.8, u, .05, .15, .15, PI / 4);
+      }
+      const u = z + side * 2.44;
+      add(cube, wood, 136.74, 3.6, u, .045, 1.2, .045);
+      add(silk, amber, 136.74, 2.77, u, .26, .38, .26);
+      for (const dy of [-.3, .3]) add(cube, brass, 136.74, 2.77 + dy, u, .34, .07, .34);
+    }
+    for (let row = 0; row < 3; row++) {
+      const y = 1.1 + row * .65;
+      add(cube, timber, 135.6, y, z, .75, .085, 7.54);
+      add(cube, 0xe7a85c, 135.99, y, z, .04, .027, 7.54);
+      for (let k = -7; k < 7; k++) {
+        const u = z + k * .5 + .25;
+        const color = [0xcc7837, 0x8da488, 0xc24d30, 0x497c8c, 0xe3b66e][(i + row + (k & 1)) % 5];
+        const h = .27 + .12 * (1 + sin(k + row));
+        if (i === 3) {
+          for (let l = 0; l < 4; l++)
+            add(cube, l % 2 ? color : cream, 135.75, y + .1 + l * .1, u, .42, .085, .43);
+        } else {
+          add(silk, color, 135.74, y + .04 + h / 2, u, .18, h / 2, .18);
+          add(cube, brass, 135.74, y + h, u, .21, .05, .21);
+          add(cube, 0xbc8040, 135.916, y + .04 + h / 2, u, .013, h * .35, .1);
+        }
+      }
+    }
+  }
+  // 侧墙格窗与青砖勒脚，在东行视角框住转角店招。
+  for (const x of [131.34, 133.7, 136.42]) {
+    if (x !== 133.7) {
+      add(cube, timber, x, 1.89, 44.12, 2.22, 2.18, .22);
+      add(cube, 0xe7a85c, x, 1.89, 44.25, 1.92, 1.87, .06);
+    }
+    for (let j = -2; j <= 2; j++)
+      add(cube, timber, x + j * .38, 1.91, 44.31, .055, 1.85, .07);
+    for (const y of [1.28, 2.35, 2.59])
+      add(cube, timber, x, y, 44.32, 2.03, .055, .07);
+    add(cube, tile, x, .82, 44.25, 2.36, .18, .53);
+    for (let j = -4; j <= 4; j++) {
+      add(leaf, j % 2 ? 0x48804a : 0x235d40, x + j * .25, .98, 44.46, .24, .18, .21);
+      if (j % 2) add(leaf, rose, x + j * .25, 1.12, 44.52, .11, .13, .13);
+    }
+  }
+  // 南山墙的瓦檐与木托，转过街角后延续到廊内。
+  for (let i = 0; i < 42; i++)
+    add(twig, tile, 129.86 + i * .3, 4.25, 44.51, .15, 1.3, .15, PI / 2 + .21);
+  for (let j = 0; j < 6; j++)
+    add(cube, timber, 130.1 + j * 2.36, 3.89, 44.35, .14, .16, 1.03, -.53);
   // 三个摊位沿用原有朝向，灯箱和织锦边沿留出招牌与交互标记。
   for (const [x, z, side, fabric] of [[139.5, 8, 1, 0xb92320], [172.5, 0, -1, 0x297446], [139.5, -32, 1, tile]]) {
     for (const end of [-1, 1]) {
@@ -73,7 +147,7 @@ export function marketStreet() {
 }
 
 export function riverGarden(shadeTree: (x: number, z: number, y: number, standard: boolean) => void) {
-  const { add, cube, twig, leaf, finish } = districtBatch();
+  const { add, cube, twig, leaf, finish } = districtBatch([], 128);
   // 侗式桥楼逐层收分，四隅以斜脊连接翘角。
   const roof = new T.CylinderGeometry(.44, 1, 1, 4);
   roof.rotateY(PI / 4);
@@ -131,14 +205,6 @@ export function riverGarden(shadeTree: (x: number, z: number, y: number, standar
         if (i % 3 === 1) add(leaf, k % 2 ? 0xff6740 : 0xdb3230, px, h + 1.75 + sin(a), pz, 2.1, 1, 2.16);
       }
       add(leaf, 0x589138, x, h + 1.78, z, 3.72, 2.3, 3.65);
-    }
-    for (const bridge of [-148, 66, 265]) {
-      const z = bridge + side * (bridge === 66 ? 10.65 : 9.65);
-      add(cube, amber, -195, 1.28, z, 96, .1, .86);
-      for (let j = 0; j < 32; j++) {
-        const a = (j + .5) * PI / 32;
-        add(cube, amber, -195 + 37 * cos(a), .3 + 37 * sin(a), z + side * .78, 3.65, .24, .12, 0, 0, a - PI / 2);
-      }
     }
   }
   const garden = finish('邕江两岸与八桂风雨桥');

@@ -1,0 +1,34 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>八桂行旅 · 邕城实景对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f1e7;color:#143e38;font:16px/1.6 "Microsoft Yahei",sans-serif}main{max-width:1420px;margin:auto;padding:3vw}h1{font:700 clamp(30px,4vw,57px) serif;margin:8px 0 18px}small{letter-spacing:.17em;color:#99632b}a{color:inherit}nav{display:flex;flex-wrap:wrap;gap:8px;margin:17px 0}button{font:inherit;color:inherit;padding:6px 15px;border:1px solid #b7c6bc;background:none;border-radius:24px;cursor:pointer}button[aria-pressed=true]{background:#14584f;color:white;border-color:transparent}section{position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:14px;background:#103e38}img,section input{width:100%;height:100%;position:absolute;inset:0;margin:0}section input{opacity:0;cursor:ew-resize}section span{position:absolute;top:14px;background:#082d29db;color:white;padding:4px 15px;border-radius:20px}#line{position:absolute;height:100%;width:3px;left:50%;background:white;box-shadow:0 0 4px #0006}#line:before{content:"↔";position:absolute;top:49%;left:-18px;text-align:center;width:39px;line-height:39px;background:white;border-radius:50%}article{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:20px}video{width:100%;border-radius:12px}footer{margin:30px 0}p{font-size:14px}
+</style>
+<main><small>网上广旅　/　HUB-07　　2026.12.13</small>
+<h1>从骑楼老街走到邕江</h1>
+<a href="http://127.0.0.1:5307/?skipOnboarding=1">进入主城试玩 ↗</a>　<a href="#films">查看实走与驾驶录像 ↓</a>
+<nav id="places"></nav><nav id="hours"></nav>
+<section><img id="next" alt="本轮实景"><img id="prev" alt="上轮实景"><span style="left:14px">改造前</span><span style="right:14px">改造后</span><div id="line"></div><input aria-label="左右拖动对比" type="range" value="50"></section>
+<p>拖动中线比较同一机位。<a id="old">原图 · 改造前</a>　<a id="current">原图 · 改造后</a>　动态行人、车辆与云层位置会变化。</p>
+<article id="films"><div><h2>老友粉摊至北码头</h2><video controls preload="metadata" poster="after/15_route.jpg" src="walk.webm"></video><p>起点定位后，沿街步行、跑步，穿过广场到达江边。</p></div><div><h2>三桥双向驾驶与通行回归</h2><video controls preload="metadata" poster="after/15_south.jpg" src="drive.webm"></video><p>分段定位后实际驾驶，后半段复测步道、文化园和两座码头。</p></div></article>
+<footer><a href="after/cams.json">本轮单帧数据</a>　<a href="before/cams.json">基线数据</a>　<a href="routes.json">游单和跨世界记录</a></footer></main>
+<script>
+const $=id=>document.getElementById(id);
+let place='south',hour='15';
+function change(){
+ for(const [k,dir,a] of [['next','after','current'],['prev','before','old']]){
+   $(a).href=$(k).src=dir+'/'+hour+'_'+place+'.jpg';
+ }
+}
+function choices(id,items,apply){
+ for(const [key,title] of Object.entries(items)){
+  const b=document.createElement('button');b.textContent=title;
+  b.onclick=()=>{for(const el of $(id).children)el.setAttribute('aria-pressed',String(el===b));apply(key);change()};
+  $(id).append(b);if(key===place||key===hour)b.click();
+ }
+}
+choices('places',{street:'骑楼',route:'步道',hq:'总部',gate:'雨棚',cbd:'商务区',park:'文化园',east:'东岸',west:'西岸',north:'北桥',pier:'中桥',south:'南桥'},k=>place=k);
+choices('hours',{15:'午后',21:'夜景'},k=>hour=k);
+const slider=document.querySelector('input');
+slider.oninput=()=>{$('line').style.left=slider.value+'%';$('prev').style.clipPath='inset(0 '+(100-slider.value)+'% 0 0)'};
+slider.oninput();
+</script></html>

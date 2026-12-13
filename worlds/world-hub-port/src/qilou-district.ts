@@ -140,25 +140,33 @@ export function buildEastQilouDistrict(
       const frontOuterX = side === -1 ? 142.52 : 169.48;
       const upperDepth = Math.abs(frontOuterX - rearOuterX);
       const upperCenterX = (frontOuterX + rearOuterX) * 0.5;
-      const rearBackDepth = Math.abs(shopWallX - rearOuterX);
       const rearGroundCenterX = (shopWallX + rearOuterX) * 0.5;
       const faceYaw = side === -1 ? Math.PI / 2 : -Math.PI / 2;
 
-      // 1. Solid Ground-Floor Shopfront Building Core (strictly y = 0.20..4.38, zero coplanar seam with 2F at y=4.40!)
-      urbanBatcher.addBox(rearBackDepth, 4.18, segLen, qilouCreamMat, [rearGroundCenterX, 2.29, zMid], {
-        castShadow: true,
-      });
-      physics.addStaticBox(
-        [rearGroundCenterX, 2.35, zMid],
-        [rearBackDepth * 0.5, 2.25, segLen * 0.5]
-      );
-      spatial.registerBox(
-        `qilou-shopwall-${blk.id}-${side}`,
-        'qilou-wall',
-        [rearGroundCenterX, 2.35, zMid],
-        [rearBackDepth, 4.3, segLen],
-        { hasCollider: true, hardBlocker: true }
-      );
+      // 西列五间铺面共用后墙。橱窗下沿是实体矮柜，保持原有通行界线。
+      const sample = side === -1 && blk.id === 'north';
+      const wall = (id: string, x1: number, x2: number, z1: number, z2: number, h = 4.18) => {
+        const x = (x1 + x2) / 2, z = (z1 + z2) / 2, w = x2 - x1, d = z2 - z1;
+        urbanBatcher.addBox(w, h, d, h < 1 ? qilouTimberMat : qilouCreamMat,
+          [x, .2 + h / 2, z], { castShadow: true });
+        const centerY = h < 1 ? .2 + h / 2 : 2.35;
+        physics.addStaticBox([x, centerY, z], [w / 2, h < 1 ? h / 2 : 2.25, d / 2]);
+        spatial.registerBox(id, 'qilou-wall', [x, centerY, z], [w, h < 1 ? h : 4.3, d],
+          { hasCollider: true, hardBlocker: true });
+      };
+      const id = `qilou-shopwall-${blk.id}-${side}`;
+      if (sample) {
+        wall(id, rearOuterX, shopWallX, blk.zStart, 4);
+        wall('sample-back', rearOuterX, shopWallX - 2.6, 4, 44);
+        wall('sample-sill', shopWallX - .45, shopWallX, 4, 44, .87);
+        urbanBatcher.addBox(2.6, .22, 40, qilouTimberMat, [136.5, 4.27, 24]);
+        for (let j = 0; j <= 5; j++) {
+          const z = Math.max(4.16, Math.min(43.84, 4 + j * 8));
+          wall(`sample-divider-${j}`, 135.2, 137.35, z - .16, z + .16);
+        }
+      } else {
+        wall(id, Math.min(rearOuterX, shopWallX), Math.max(rearOuterX, shopWallX), blk.zStart, blk.zEnd);
+      }
 
       // 2. Integrated 2F & 3F Overhanging Qilou Mass resting FLUSH atop the columns (y = 4.4..11.8m)!
       for (let i = 0; i < blk.bayCount; i++) {
@@ -213,13 +221,15 @@ export function buildEastQilouDistrict(
         }
 
         // Ground-floor warm shopfront window & dark timber doorframe recessed cleanly onto shopWallX
-        const shopFaceX = shopWallX + (side === -1 ? 0.12 : -0.12);
-        urbanBatcher.addBox(0.16, 2.35, 3.6, qilouTimberMat, [shopFaceX, 1.9, bayZMid - 1.2]);
-        urbanBatcher.addBox(0.22, 1.95, 3.2, qilouWindowMat, [shopFaceX, 1.9, bayZMid - 1.2]);
-        urbanBatcher.addBox(0.18, 2.6, 1.5, mats.darkMetalMat, [shopFaceX, 1.52, bayZMid + 2.1]);
+        if (!sample || bayZMid < 4) {
+          const shopFaceX = shopWallX + (side === -1 ? 0.12 : -0.12);
+          urbanBatcher.addBox(0.16, 2.35, 3.6, qilouTimberMat, [shopFaceX, 1.9, bayZMid - 1.2]);
+          urbanBatcher.addBox(0.22, 1.95, 3.2, qilouWindowMat, [shopFaceX, 1.9, bayZMid - 1.2]);
+          urbanBatcher.addBox(0.18, 2.6, 1.5, mats.darkMetalMat, [shopFaceX, 1.52, bayZMid + 2.1]);
+        }
 
         // Warm red lantern centered strictly at the bay midpoint between columns
-        lanternPositions.push([colX + (side === -1 ? 0.45 : -0.45), 3.72, bayZMid]);
+        lanternPositions.push([colX + (side === -1 ? 0.45 : -0.45), 3.72, sample && bayZMid >= 4 ? bayZMid + 2.7 : bayZMid]);
       }
 
       // 2B. Clean End-Wall Corner Articulation (North & South block ends facing Minzu Blvd & Ring Roads!)
@@ -452,11 +462,21 @@ export function buildEastQilouDistrict(
   }
   const sGeo = new THREE.BufferGeometry();
   sGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
+  // 渐隐水汽，避免近看出现方形白块。
+  const puff = document.createElement('canvas');
+  puff.width = puff.height = 64;
+  const ctx = puff.getContext('2d')!;
+  const mist = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  mist.addColorStop(0, '#ffffffcc');
+  mist.addColorStop(1, '#ffffff00');
+  ctx.fillStyle = mist;
+  ctx.fillRect(0, 0, 64, 64);
   const steamPoints = new THREE.Points(
     sGeo,
     new THREE.PointsMaterial({
       color: 0xf8fafc,
-      size: 0.34,
+      map: new THREE.CanvasTexture(puff),
+      size: 0.52,
       transparent: true,
       opacity: 0.48,
       depthWrite: false,
@@ -470,7 +490,7 @@ export function buildEastQilouDistrict(
       const s = steamState[i];
       s.phase = (s.phase + dt * 0.55) % 1.4;
       const u = s.phase / 1.4;
-      posAttr.setXYZ(i, s.x0 + Math.sin(elapsed * 2.4 + i) * 0.16 * u, 1.32 + u * 1.65, s.z0);
+      posAttr.setXYZ(i, s.x0 + Math.sin(elapsed * 2.4 + i) * 0.16 * u, 1.4 + u * 1.16, s.z0 - .26 + .1 * Math.sin(i + elapsed));
     }
     posAttr.needsUpdate = true;
   };

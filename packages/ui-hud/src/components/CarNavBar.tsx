@@ -22,7 +22,7 @@ export const CarNavBar: React.FC<CarNavBarProps> = ({ onSelectWorld }) => {
   if (transition.active && transition.phase !== 'bloom-fade') return null;
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-3 z-30 flex justify-center px-3 sm:bottom-4">
+    <div className="travel-worlds pointer-events-none fixed inset-x-0 bottom-3 z-30 flex justify-center px-3 sm:bottom-4">
       <div className="pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-teal-900/12 bg-[#fbfdf9]/82 px-2 py-1 text-[#0f2926] shadow-[0_8px_28px_rgba(15,41,38,0.14)] backdrop-blur-md">
         <div className="hidden items-center gap-1.5 border-r border-teal-900/10 pl-2 pr-2.5 sm:flex">
           <span className="h-2 w-2 rounded-full bg-emerald-500" />

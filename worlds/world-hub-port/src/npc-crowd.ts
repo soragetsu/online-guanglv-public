@@ -1,3 +1,5 @@
+import { marketLife } from './market-life';
+import type { AiCruiserAgent } from './ai-traffic';
 import * as THREE from 'three';
 import {
   applyNpcSubtleTint,
@@ -65,6 +67,7 @@ export interface AnimatedCrowdNpc {
 }
 
 export interface NpcCrowdTelemetry {
+  market?: { id: string; stage: string; x: number; z: number }[];
   totalCount: number;
   byDistrict: Record<string, number>;
   hornEventsTriggered: number;
@@ -80,7 +83,7 @@ export interface NpcCrowdController {
     dt: number,
     elapsed: number,
     actorPos: [number, number, number],
-    cullDistOverride?: number
+    cullDistOverride: number, hour: number, rain: number, cars: AiCruiserAgent[]
   ) => void;
   getTelemetry: () => NpcCrowdTelemetry;
   dispose: () => void;
@@ -102,11 +105,11 @@ function drawSpeechBubbleCanvas(canvas: HTMLCanvasElement, text: string, isHornR
   const padX = 18;
   const boxH = 82;
   const boxY = 12;
-  const r = 24;
+  const r = 10;
 
   ctx.save();
-  ctx.fillStyle = isHornReply ? 'rgba(15, 118, 110, 0.94)' : 'rgba(255, 253, 245, 0.95)';
-  ctx.strokeStyle = isHornReply ? '#fde047' : '#0f766e';
+  ctx.fillStyle = isHornReply ? 'rgba(15, 118, 110, 0.94)' : 'rgba(6, 46, 43, 0.88)';
+  ctx.strokeStyle = isHornReply ? '#fde047' : '#e3bd76';
   ctx.lineWidth = 5;
 
   ctx.beginPath();
@@ -126,7 +129,7 @@ function drawSpeechBubbleCanvas(canvas: HTMLCanvasElement, text: string, isHornR
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = isHornReply ? '#ffffff' : '#134e4a';
+  ctx.fillStyle = isHornReply ? '#ffffff' : '#fff1ca';
   ctx.font = '800 30px "Microsoft YaHei", "PingFang SC", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -224,8 +227,8 @@ const HUB_NPC_SPECS: NpcSpec[] = [
     role: 'stall-vendor',
     district: 'qilou',
     gender: 'male',
-    x: 139.6,
-    z: 10.1,
+    x: 138.48,
+    z: 8.45,
     yaw: -Math.PI * 0.39,
     tintHex: 0xffe4d6,
     phrases: ['新鲜爆炒老友粉出锅咯！', '加酸笋加豆豉才正宗！'],
@@ -236,8 +239,8 @@ const HUB_NPC_SPECS: NpcSpec[] = [
     role: 'stall-vendor',
     district: 'qilou',
     gender: 'female',
-    x: 172.4,
-    z: 2.1,
+    x: 173.52,
+    z: 0.45,
     yaw: Math.PI * 0.39,
     tintHex: 0xe0ffe8,
     phrases: ['广西酸嘢现切现拌，甜脆！', '青芒木瓜芭乐加辣椒盐绝了！'],
@@ -248,12 +251,18 @@ const HUB_NPC_SPECS: NpcSpec[] = [
     role: 'stall-vendor',
     district: 'qilou',
     gender: 'female',
-    x: 139.6,
-    z: -29.9,
+    x: 138.48,
+    z: -31.55,
     yaw: -Math.PI * 0.39,
     tintHex: 0xdff7f2,
     phrases: ['梧州六堡茶，红浓陈醇~', '逛累了进骑楼歇脚品茶！'],
     hornReply: '慢走！有空常来喝六堡茶~',
+  },
+  {
+    id: 'npc-qilou-crossing',
+    role: 'qilou-diner', district: 'qilou', gender: 'female',
+    x: 145, z: 12, yaw: -Math.PI/2,
+    phrases: ['先看看来车。'], hornReply: '慢行呀！',
   },
   {
     id: 'npc-qilou-diner-1',
@@ -581,6 +590,11 @@ export async function spawnHubNpcCrowd(
       const baseY = spec.y ?? 0.18;
       inst.root.position.set(spec.x, baseY, spec.z);
       inst.root.rotation.y = spec.yaw;
+      // 保留场景挂接，让画质切换和卸载仍能遍历远处角色。
+      const updateWorld = inst.root.updateMatrixWorld.bind(inst.root);
+      inst.root.updateMatrixWorld = force => {
+        if (inst.root.visible) updateWorld(force);
+      };
       scene.add(inst.root);
 
       let mixer: THREE.AnimationMixer | null = null;
@@ -588,7 +602,8 @@ export async function spawnHubNpcCrowd(
       let idle: THREE.AnimationAction | undefined;
       if (inst.animations.length > 0) {
         mixer = new THREE.AnimationMixer(inst.root);
-        const wanted = spec.patrol
+        const mobile = spec.patrol || spec.role === 'qilou-diner';
+        const wanted = mobile
           ? ['walk', 'characterarmature|walk', 'idle']
           : ['idle', 'characterarmature|idle_neutral', 'wave', 'static'];
         let clip: THREE.AnimationClip | undefined;
@@ -598,7 +613,7 @@ export async function spawnHubNpcCrowd(
         }
         if (!clip) clip = inst.animations[0];
         const action = mixer.clipAction(clip);
-        if (spec.patrol) {
+        if (mobile) {
           walk = action;
           const rest = inst.animations.find(c => c !== clip && /idle/i.test(c.name));
           if (rest) idle = mixer.clipAction(rest);
@@ -709,13 +724,14 @@ export async function spawnHubNpcCrowd(
     window.addEventListener('guanglv:horn', onCustomHorn);
   }
 
+  const market = marketLife(npcs,scene);
   let activeBubblesCount = 0;
 
   const update = (
     dt: number,
     elapsed: number,
     actorPos: [number, number, number],
-    cullDistOverride?: number
+    cullDistOverride: number, hour: number, rain: number, cars: AiCruiserAgent[]
   ) => {
     latestActorPos = actorPos;
     const effectiveCullDist = cullDistOverride ?? NPC_CULL_DIST;
@@ -727,94 +743,107 @@ export async function spawnHubNpcCrowd(
     const cullOriginX = camPos ? camPos.x : actorPos[0];
     const cullOriginZ = camPos ? camPos.z : actorPos[2];
 
+    // 可见性先于行为决策，远处只推进路线，跳过骨骼运算。
+    for (const [npc, actor] of market.actors) {
+      const p = npc.root.position;
+      npc.root.visible = Math.hypot(p.x-cullOriginX,p.z-cullOriginZ)<=effectiveCullDist;
+      if (npc.root.visible) {
+        for (const j of actor.joints) j.bone.quaternion.copy(j.rest);
+        npc.mixer?.update(dt);
+      }
+    }
+    market.update(dt,hour,rain,actorPos,cars);
     for (const npc of npcs) {
       const camDist = Math.hypot(
         npc.root.position.x - cullOriginX,
         npc.root.position.z - cullOriginZ
       );
-      const shouldShow = camDist <= effectiveCullDist;
+      const managed = market.actors.has(npc);
+      const shouldShow = managed ? npc.root.visible : camDist <= effectiveCullDist;
       npc.root.visible = shouldShow;
       if (!shouldShow && npc.hornReactTimer <= 0) {
         continue;
       }
 
-      npc.mixer?.update(dt);
+      if (!managed) npc.mixer?.update(dt);
 
       const reacting = npc.hornReactTimer > 0;
       if (reacting) {
         npc.hornReactTimer = Math.max(0, npc.hornReactTimer - dt);
       }
 
-      if (npc.patrol && !reacting) {
-        const p = npc.patrol;
-        const dist = Math.hypot(p.bx - p.ax, p.bz - p.az) || 1;
-        // 抵达摊位或观景点后停留，鸣笛反应结束再恢复行程。
-        const before = Math.floor(p.phase);
-        if (npc.pause > 0) {
-          npc.pause = Math.max(0, npc.pause - dt);
-          if (!npc.pause) {
-            npc.idle?.fadeOut(0.25);
-            npc.walk?.reset().fadeIn(0.25).play();
+      if (!managed) {
+        if (npc.patrol && !reacting) {
+          const p = npc.patrol;
+          const dist = Math.hypot(p.bx - p.ax, p.bz - p.az) || 1;
+          // 抵达摊位或观景点后停留，鸣笛反应结束再恢复行程。
+          const before = Math.floor(p.phase);
+          if (npc.pause > 0) {
+            npc.pause = Math.max(0, npc.pause - dt);
+            if (!npc.pause) {
+              npc.idle?.fadeOut(0.25);
+              npc.walk?.reset().fadeIn(0.25).play();
+            }
+          } else {
+            p.phase += (dt * p.speed) / dist;
+            if (Math.floor(p.phase) > before) {
+              p.phase = before + 1;
+              npc.pause = 3 + npc.wavePhase % 2;
+              if (npc.idle) {
+                npc.walk?.fadeOut(0.25);
+                npc.idle.reset().fadeIn(0.25).play();
+              } else npc.walk?.stop();
+              npc.bubbleTimer = npc.pause;
+              npc.activeText = npc.spec.phrases[p.phase % npc.spec.phrases.length];
+            }
+          }
+          const cycle = p.phase % 2;
+          const t = cycle <= 1 ? cycle : 2 - cycle;
+          const forward = cycle <= 1;
+          npc.root.position.x = p.ax + (p.bx - p.ax) * t;
+          npc.root.position.z = p.az + (p.bz - p.az) * t;
+          npc.root.position.y = npc.baseY;
+          const dx = forward ? p.bx - p.ax : p.ax - p.bx;
+          const dz = forward ? p.bz - p.az : p.az - p.bz;
+          const target = npc.pause && npc.spec.district === 'qilou'
+            ? (p.ax < 156 ? 1 : -1) * Math.PI / 2
+            : Math.atan2(-dx, -dz);
+          const turn = target - npc.root.rotation.y;
+          npc.root.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 9);
+          npc.root.rotation.z = 0;
+        } else if (reacting) {
+          // Turn briskly to face honking player + slight sidestep + friendly wave/hop lean!
+          const yawDiff = Math.atan2(
+            Math.sin(npc.hornTargetYaw - npc.root.rotation.y),
+            Math.cos(npc.hornTargetYaw - npc.root.rotation.y)
+          );
+          npc.root.rotation.y += yawDiff * Math.min(1, dt * 10);
+          const hop = Math.abs(Math.sin(elapsed * 9.5 + npc.wavePhase)) * 0.14;
+          npc.root.position.y = npc.baseY + hop;
+          // Friendly lateral lean/wave motion
+          npc.root.rotation.z = Math.sin(elapsed * 11 + npc.wavePhase) * 0.12;
+          if (!npc.patrol) {
+            const blend = Math.sin(Math.min(1, npc.hornReactTimer / 3.0) * Math.PI);
+            npc.root.position.x = npc.spec.x + npc.hornSidestepX * blend;
+            npc.root.position.z = npc.spec.z + npc.hornSidestepZ * blend;
           }
         } else {
-          p.phase += (dt * p.speed) / dist;
-          if (Math.floor(p.phase) > before) {
-            p.phase = before + 1;
-            npc.pause = 3 + npc.wavePhase % 2;
-            if (npc.idle) {
-              npc.walk?.fadeOut(0.25);
-              npc.idle.reset().fadeIn(0.25).play();
-            } else npc.walk?.stop();
-            npc.bubbleTimer = npc.pause;
-            npc.activeText = npc.spec.phrases[p.phase % npc.spec.phrases.length];
+          npc.root.position.y = npc.baseY;
+          npc.root.rotation.z = 0;
+          if (!npc.patrol) {
+            npc.root.position.x += (npc.spec.x - npc.root.position.x) * Math.min(1, dt * 4);
+            npc.root.position.z += (npc.spec.z - npc.root.position.z) * Math.min(1, dt * 4);
+            const dx = actorPos[0] - npc.spec.x;
+            const dz = actorPos[2] - npc.spec.z;
+            const greeting = npc.spec.role === 'stall-vendor' && dx * dx + dz * dz < 49;
+            const target = greeting ? Math.atan2(-dx, -dz)
+              : npc.baseYaw + Math.sin(elapsed * 0.85 + npc.wavePhase) * 0.24;
+            const delta = target - npc.root.rotation.y;
+            npc.root.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * Math.min(1, dt * 7);
           }
         }
-        const cycle = p.phase % 2;
-        const t = cycle <= 1 ? cycle : 2 - cycle;
-        const forward = cycle <= 1;
-        npc.root.position.x = p.ax + (p.bx - p.ax) * t;
-        npc.root.position.z = p.az + (p.bz - p.az) * t;
-        npc.root.position.y = npc.baseY;
-        const dx = forward ? p.bx - p.ax : p.ax - p.bx;
-        const dz = forward ? p.bz - p.az : p.az - p.bz;
-        const target = npc.pause && npc.spec.district === 'qilou'
-          ? (p.ax < 156 ? 1 : -1) * Math.PI / 2
-          : Math.atan2(-dx, -dz);
-        const turn = target - npc.root.rotation.y;
-        npc.root.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 9);
-        npc.root.rotation.z = 0;
-      } else if (reacting) {
-        // Turn briskly to face honking player + slight sidestep + friendly wave/hop lean!
-        const yawDiff = Math.atan2(
-          Math.sin(npc.hornTargetYaw - npc.root.rotation.y),
-          Math.cos(npc.hornTargetYaw - npc.root.rotation.y)
-        );
-        npc.root.rotation.y += yawDiff * Math.min(1, dt * 10);
-        const hop = Math.abs(Math.sin(elapsed * 9.5 + npc.wavePhase)) * 0.14;
-        npc.root.position.y = npc.baseY + hop;
-        // Friendly lateral lean/wave motion
-        npc.root.rotation.z = Math.sin(elapsed * 11 + npc.wavePhase) * 0.12;
-        if (!npc.patrol) {
-          const blend = Math.sin(Math.min(1, npc.hornReactTimer / 3.0) * Math.PI);
-          npc.root.position.x = npc.spec.x + npc.hornSidestepX * blend;
-          npc.root.position.z = npc.spec.z + npc.hornSidestepZ * blend;
-        }
-      } else {
-        npc.root.position.y = npc.baseY;
-        npc.root.rotation.z = 0;
-        if (!npc.patrol) {
-          npc.root.position.x += (npc.spec.x - npc.root.position.x) * Math.min(1, dt * 4);
-          npc.root.position.z += (npc.spec.z - npc.root.position.z) * Math.min(1, dt * 4);
-          const dx = actorPos[0] - npc.spec.x;
-          const dz = actorPos[2] - npc.spec.z;
-          const greeting = npc.spec.role === 'stall-vendor' && dx * dx + dz * dz < 49;
-          const target = greeting ? Math.atan2(-dx, -dz)
-            : npc.baseYaw + Math.sin(elapsed * 0.85 + npc.wavePhase) * 0.24;
-          const delta = target - npc.root.rotation.y;
-          npc.root.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * Math.min(1, dt * 7);
-        }
-      }
 
+      }
       // Periodic speech bubble rotation
       if (npc.bubbleTimer > 0) {
         npc.bubbleTimer = Math.max(0, npc.bubbleTimer - dt);
@@ -831,7 +860,7 @@ export async function spawnHubNpcCrowd(
         }
       }
 
-      if (npc.activeText) {
+      if (npc.activeText && shouldShow) {
         const dist = Math.hypot(
           npc.root.position.x - actorPos[0],
           npc.root.position.z - actorPos[2]
@@ -848,11 +877,12 @@ export async function spawnHubNpcCrowd(
       return a.dist - b.dist;
     });
 
-    activeBubblesCount = Math.min(BUBBLE_POOL_SIZE, bubbleCandidates.length);
+    // 进入摄影净屏时，场景里的对白也要退出取景器。
+    activeBubblesCount = options?.camera?.userData.travelPhotography ? 0 : Math.min(BUBBLE_POOL_SIZE, bubbleCandidates.length);
     for (let i = 0; i < BUBBLE_POOL_SIZE; i++) {
       const slot = bubblePool[i];
       const cand = bubbleCandidates[i];
-      if (!cand || !cand.npc.activeText) {
+      if (i>=activeBubblesCount || !cand || !cand.npc.activeText) {
         slot.sprite.visible = false;
         continue;
       }
@@ -862,6 +892,8 @@ export async function spawnHubNpcCrowd(
         slot.tex.needsUpdate = true;
         slot.lastKey = key;
       }
+      const size = camPos ? Math.min(3.2,camPos.distanceTo(cand.npc.root.position)*.27) : 3.2;
+      slot.sprite.scale.set(size,size/4,1);
       slot.sprite.position.set(
         cand.npc.root.position.x,
         cand.npc.root.position.y + 2.38,
@@ -877,6 +909,7 @@ export async function spawnHubNpcCrowd(
       byDistrict[n.spec.district] = (byDistrict[n.spec.district] ?? 0) + 1;
     }
     return {
+      market: Array.from(market.actors.values(), a=>({id:a.n.spec.id,stage:a.n.spec.role==='stall-vendor' ? a.trading ? '营业' : '休息' : a.stage,x:a.n.root.position.x,z:a.n.root.position.z})),
       totalCount: npcs.length,
       byDistrict,
       hornEventsTriggered,
@@ -887,15 +920,18 @@ export async function spawnHubNpcCrowd(
   };
 
   const dispose = () => {
+    market.dispose();
     unsubHorn?.();
     if (typeof window !== 'undefined') {
       window.removeEventListener('guanglv:horn', onCustomHorn);
     }
     for (const npc of npcs) {
       npc.mixer?.stopAllAction();
+      npc.root.removeFromParent();
       StyleUnifier.disposeSubtree(npc.root);
     }
     for (const slot of bubblePool) {
+      slot.sprite.removeFromParent();
       slot.tex.dispose();
       slot.sprite.material.dispose();
     }

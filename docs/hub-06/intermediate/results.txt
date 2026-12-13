@@ -1,0 +1,4 @@
+solo 0
+walk 1
+bridges 1
+routes 0

@@ -480,7 +480,8 @@ export function buildYongjiangWaterfront(
       });
       physics.addStaticBox([riverCenterX, 0.9, railZ], [48, 0.9, 0.45]);
 
-      // Iconic white steel arch rising 37m over Yongjiang River
+      // 中桥保留白拱，南北两桥的上部结构由沿江批次统一绘制。
+      if (bz !== 66) continue;
       urbanBatcher.add(archGeo, mats.curbMat, { position: [riverCenterX, 0.3, railZ] }, { cast: true });
 
       // Slender vertical suspender cables tying the arch to the bridge deck

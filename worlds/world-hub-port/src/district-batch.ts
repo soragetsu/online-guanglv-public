@@ -1,11 +1,14 @@
 import * as T from 'three';
 
 // 以区域为单位合并静态饰件，把自发光部分放入第二个绘制组。
-export function districtBatch(glowColors: number[] = []) {
-  const positions: number[] = [],
-    normals: number[] = [],
-    colors: number[] = [],
-    indices: number[] = [];
+export function districtBatch(glowColors: number[] = [], sectionLength?: number) {
+  function createSection() {
+    return {
+      positions: [] as number[], normals: [] as number[], colors: [] as number[],
+      indices: [] as number[], accents: [] as number[],
+    };
+  }
+  const sections = new Map<number, ReturnType<typeof createSection>>();
   const cube = new T.BoxGeometry(),
     disk = new T.CylinderGeometry(1, 1, 1, 48);
   const twig = new T.CylinderGeometry(0.65, 1, 1, 7),
@@ -16,7 +19,6 @@ export function districtBatch(glowColors: number[] = []) {
     col = new T.Color();
   const q = new T.Quaternion(),
     axis = new T.Vector3(0, 1, 0);
-  const accents: number[] = [];
   function add(
     g: T.BufferGeometry,
     color: number,
@@ -31,6 +33,14 @@ export function districtBatch(glowColors: number[] = []) {
     rz = 0,
     rotation?: T.Quaternion,
   ) {
+    // 按构件中心归段，包围球按完整顶点计算，跨界的灯串、屋檐不会被切断。
+    const key = sectionLength ? Math.floor(z / sectionLength) : 0;
+    let section = sections.get(key);
+    if (!section) {
+      section = createSection();
+      sections.set(key, section);
+    }
+    const { positions, normals, colors, indices, accents } = section;
     m.compose(v.set(x, y, z), rotation ?? q.setFromEuler(new T.Euler(rx, ry, rz)), new T.Vector3(w, h, d));
     n.getNormalMatrix(m);
     col.setHex(color);
@@ -51,22 +61,33 @@ export function districtBatch(glowColors: number[] = []) {
     for (let i = 0; i < (g.index?.count ?? g.attributes.position.count); i++)
       target.push(base + (g.index?.getX(i) ?? i));
   }
-  function finish(name: string) {
-    for (const g of [cube, disk, twig, leaf]) g.dispose();
+  function buildGeometry({ positions, normals, colors, indices, accents }: ReturnType<typeof createSection>) {
     const geometry = new T.BufferGeometry();
     geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
     geometry.setAttribute('normal', new T.Float32BufferAttribute(normals, 3));
     geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
     geometry.setIndex(indices.concat(accents));
-    geometry.addGroup(0, indices.length, 0);
-    geometry.addGroup(indices.length, accents.length, 1);
-    const mesh = new T.Mesh(geometry, [
+    if (indices.length) geometry.addGroup(0, indices.length, 0);
+    if (accents.length) geometry.addGroup(indices.length, accents.length, 1);
+    return geometry;
+  }
+  function finish(name: string) {
+    for (const g of [cube, disk, twig, leaf]) g.dispose();
+    const materials = [
       new T.MeshLambertMaterial({ vertexColors: true, emissive: 0x19160f }),
       new T.MeshBasicMaterial({ vertexColors: true }),
-    ]);
-    mesh.name = name;
-    mesh.castShadow = mesh.receiveShadow = true;
-    return mesh;
+    ];
+    // 空区域仍返回可设置材质的网格。
+    if (!sections.size) sections.set(0, createSection());
+    const parts = Array.from(sections.values(), section => {
+      const mesh = new T.Mesh(buildGeometry(section), materials);
+      mesh.name = name;
+      mesh.castShadow = mesh.receiveShadow = true;
+      return mesh;
+    });
+    const [root, ...rest] = parts;
+    for (const part of rest) root.add(part);
+    return root;
   }
   return { add, cube, disk, twig, leaf, q, axis, finish };
 }

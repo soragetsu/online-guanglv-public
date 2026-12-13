@@ -7,7 +7,6 @@ import type {
   MiniGameRecordRequest,
   RewardActionRequest,
   UpdateProfilePayload,
-  WorldEnvironmentControlPatch,
 } from '@guanglv/shared-protocol';
 import { canyonDashboard } from './canyon-dashboard';
 import { GameDatabase } from './db';
@@ -50,10 +49,6 @@ app.get('/api/health', async () => ({
 }));
 
 app.get('/api/environment', async () => envService.getSnapshot());
-
-app.post<{ Body: WorldEnvironmentControlPatch }>('/api/admin/environment', async (req) => {
-  return envService.applyPatch(req.body ?? {});
-});
 
 app.post<{ Body: { token?: string | null } }>('/api/auth/bootstrap', async (req) => {
   const incomingToken = req.body?.token ?? extractBearerToken(req);

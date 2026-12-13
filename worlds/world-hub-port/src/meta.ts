@@ -19,9 +19,9 @@ export const HUB_PORT_META: WorldMeta = {
   colyseusRoomName: 'room_hub_port',
   passportStampId: 'stamp_hub_port',
   spawnPoint: {
-    // Spawn ON FOOT right in front of the Guanglv HQ Grand Plaza facing North!
+    // 朝向东侧步道，保留总部和铜鼓作为参照。
     position: [0, 0, 50],
-    yaw: 0,
+    yaw: -0.22,
     entrySpeed: 0,
   },
 };

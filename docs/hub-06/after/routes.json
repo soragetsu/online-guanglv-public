@@ -1,0 +1,107 @@
+{
+  "space": [],
+  "noodle-hint": {
+    "id": "qilou-stall-laoyoufen",
+    "kind": "activity",
+    "label": "骑楼街 · 老友粉风物摊",
+    "sublabel": "按 [F] 玩《八桂风物叠层三消》赢广旅币",
+    "distanceM": 3.6
+  },
+  "noodle": [
+    "bagui-match3",
+    [],
+    "已传送至「老友粉」，走近按 [F] 即可开玩！"
+  ],
+  "fruit-hint": {
+    "id": "qilou-stall-suanye",
+    "kind": "activity",
+    "label": "三街两巷 · 广西酸嘢水果摊",
+    "sublabel": "按 [F] 玩《合成广西大水果》赢广旅币",
+    "distanceM": 3.9
+  },
+  "fruit": [
+    "fruit-merge",
+    [],
+    "已传送至「酸嘢铺」，走近按 [F] 即可开玩！"
+  ],
+  "tea-hint": {
+    "id": "qilou-stall-liubao-tea",
+    "kind": "landmark",
+    "label": "打卡 · 八桂非遗六堡茗茶品鉴",
+    "sublabel": "骑楼六堡茶摊位 · 领广旅币",
+    "distanceM": 3.4
+  },
+  "tea": [
+    null,
+    [
+      {
+        "stampId": "qilou-stall-liubao-tea",
+        "worldId": "world-hub-port",
+        "worldName": "广旅总部活力城",
+        "label": "六堡茶坊",
+        "collectedAt": 1797144805060
+      }
+    ],
+    "已点亮「骑楼六堡茶摊位 · 领广旅币」（1/11）· 广旅币 +60！"
+  ],
+  "shops": [
+    [
+      "npc-plaza-barista-5",
+      -1.528665671327128
+    ],
+    [
+      "npc-qilou-tea-vendor",
+      -1.1999050291414104
+    ],
+    [
+      "npc-qilou-laoyoufen-vendor",
+      -0.9868048702888637
+    ],
+    [
+      "npc-qilou-suanye-vendor",
+      1.366363170290006
+    ],
+    [
+      "npc-park-market-2",
+      0
+    ]
+  ],
+  "busNear": {
+    "vehicleId": "hub-bus-1",
+    "name": "广旅文旅接驳车",
+    "kind": "bus",
+    "distanceM": 2.2
+  },
+  "busEnter": "bus",
+  "bus": [
+    152,
+    0,
+    -112.36806018066414
+  ],
+  "drive": "邕城漫游\n4 / 5\n收起\n三味骑楼 · 一路向东\n\n本次游玩记录 · 到摊互动即算到访\n\n✓ 老友粉\n进店玩三消\n下车后前往\n✓ 酸嘢铺\n合成大水果\n下车后前往\n✓ 六堡茶\n品茶盖章\n下车后前往\n✓ 自驾游　100 / 100 米\n\n沿东西主路向东行驶，经过骑楼十字路口。\n\n○ 古龙山　东口直线 279 米\n\n驾车穿过古龙山门架，返城后查看记录。",
+  "gate": [
+    26.299999237060547,
+    0.15854193854331966,
+    39
+  ],
+  "world-gulongshan": [
+    "driving",
+    [
+      -6.354269166308847e-08,
+      0.13886514377593995,
+      156.15960058593748
+    ],
+    "bus"
+  ],
+  "world-hub-port": [
+    "driving",
+    [
+      -1.473605349747221e-05,
+      0,
+      -252.16215417480467
+    ],
+    "bus"
+  ],
+  "done": "邕城漫游\n5 / 5\n收起\n五站走遍，欢迎回城！\n\n本次游玩记录 · 到摊互动即算到访\n\n✓ 老友粉\n进店玩三消\n下车后前往\n✓ 酸嘢铺\n合成大水果\n下车后前往\n✓ 六堡茶\n品茶盖章\n下车后前往\n✓ 自驾游　100 / 100 米\n\n沿东西主路向东行驶，经过骑楼十字路口。\n\n✓ 古龙山　东口直线 483 米\n\n驾车穿过古龙山门架，返城后查看记录。",
+  "returnSpace": []
+}

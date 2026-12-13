@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>邕城晴雨 · HUB-08</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:4vw 5vw 8vw;max-width:1550px;background:#f6f4ec;color:#153e38;font:16px/1.65 system-ui,sans-serif}h1,h2{font-family:STSong,SimSun,serif;line-height:1.25}h1{font-size:clamp(32px,5vw,70px);margin:12px 0}h2{margin:40px 0 12px}header,nav,section{display:flex;flex-wrap:wrap;align-items:center;gap:10px}header{justify-content:space-between}small{letter-spacing:.15em}a,button{font:inherit;color:inherit;text-decoration:none}button,nav a{border:1px solid #aabcb4;padding:6px 14px;border-radius:20px;background:none;cursor:pointer}button[aria-pressed=true],nav a:first-child{background:#145d52;color:white;border-color:transparent}figure{margin:16px 0 0;position:relative;overflow:hidden;border-radius:12px;aspect-ratio:16/9;background:#233e3a}figure img{position:absolute;inset:0;width:100%}#sun{clip-path:inset(0 50% 0 0)}#line{position:absolute;left:50%;top:0;bottom:0;border-left:2px solid white;pointer-events:none}#line:after{content:"↔";position:absolute;top:50%;transform:translate(-50%,-50%);border-radius:50%;background:white;padding:6px 12px}input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:ew-resize;margin:0}figcaption{display:flex;justify-content:space-between;position:absolute;inset:12px 12px auto;pointer-events:none}b{background:#112821d9;color:white;border-radius:6px;padding:4px 10px;font-weight:500}video{width:100%;border-radius:12px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.pair img{width:100%;border-radius:8px;display:block}p{color:#49685e}footer{margin-top:30px;border-top:1px solid #bac9bd;padding-top:12px}footer a{text-decoration:underline} @media(max-width:650px){.pair{grid-template-columns:1fr}button,nav a{font-size:13px;padding:5px 10px}figcaption{font-size:11px}}
+</style>
+<header><div><small>网上广旅　/　HUB-08　天气样段</small><h1>邕城晴雨</h1></div><nav><a href="http://127.0.0.1:5308/?skipOnboarding=1">玩家试玩</a><a href="http://127.0.0.1:5318/?skipOnboarding=1">开发调试</a></nav></header>
+<p>下午 3 点，同一机位。拖动分界线观察楼影、铺装和檐外雨丝。行人和车流随游戏时间变化。</p>
+<section id="views"></section>
+<figure><img id="wet" alt="雨景"><img id="sun" alt="晴景"><div id="line"></div><input aria-label="晴雨分界线" id="split" type="range" min="0" max="100" value="50"><figcaption><b>晴朗</b><b id="label">绿城细雨</b></figcaption></figure>
+<section style="margin-top:12px" id="weather"></section>
+<h2>从铜鼓广场走进骑楼</h2>
+<p>使用步行输入连续实录，经过街角、老友粉摊，出檐再返回，按 F 触发三消。</p>
+<video controls preload="metadata" src="film.webm" poster="outside.jpg"></video>
+<h2>同一服务器，两种权限</h2>
+<p>左侧为玩家版，右侧为开发版。开发者在本地切换雷雨，玩家仍跟随服务器。手机画面为浏览器触控模拟。</p>
+<div class="pair">
+<a href="player.jpg"><img src="player.jpg" alt="玩家版只读天气"></a><a href="debug.jpg"><img src="debug.jpg" alt="开发版天气面板"></a>
+<a href="mobile-5308.jpg"><img src="mobile-5308.jpg" alt="玩家版抽屉"></a><a href="mobile-5318.jpg"><img src="mobile-5318.jpg" alt="开发版抽屉"></a>
+</div>
+<footer><a href="photo.jpg">玩家版摄影</a>　<a href="README.md">复测说明</a>　<a href="timing.json">步行性能</a>　<a href="cams.json">机位数据</a>　<a href="sim.jsonl">天气模拟</a></footer>
+<script>
+const get=id=>document.getElementById(id)
+let view='square',rain='light-rain'
+function draw(){
+ get('sun').src='clear_'+view+'.jpg'
+ get('wet').src=rain+'_'+view+'.jpg'
+ get('label').textContent=rain==='storm'?'雷阵雨':'绿城细雨'
+ document.querySelectorAll('button').forEach(el=>el.setAttribute('aria-pressed',el.value===view||el.value===rain))
+}
+function menu(id,items){for(const [key,title] of Object.entries(items)){
+ const el=document.createElement('button')
+ el.value=key
+ el.textContent=title
+ el.onclick=()=>{if(id==='views')view=key;else rain=key;draw()}
+ get(id).append(el)
+}}
+menu('views',{square:'铜鼓广场',street:'骑楼街口',shelter:'檐下向外',cam06:'试驾广场',cam01:'机位一',cam02:'机位二',cam03:'机位三',cam04:'机位四',cam05:'机位五'})
+menu('weather',{'light-rain':'绿城细雨',storm:'雷阵雨'})
+get('split').oninput=e=>{get('sun').style.clipPath='inset(0 '+(100-e.target.value)+'% 0 0)';get('line').style.left=e.target.value+'%'}
+draw()
+</script>
+</html>

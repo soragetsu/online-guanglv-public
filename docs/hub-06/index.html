@@ -1,0 +1,19 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>铜鼓广场至骑楼老街 · HUB-06</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#102725;color:#f5eedc;font:16px/1.7 system-ui}main{width:min(1160px,92%);margin:5vh auto}header,nav{display:flex;align-items:center;gap:14px;flex-wrap:wrap}header{justify-content:space-between}small,a{color:#e1bc7c;letter-spacing:.06em}h1,h2{font-family:STSong,SimSun,serif;font-weight:500;margin:.5em 0}h1{font-size:clamp(28px,4vw,52px)}a,button{cursor:pointer}button{background:none;color:inherit;font:inherit;border:0;border-bottom:2px solid transparent;padding:.4em 0}button.active{color:#ffce88;border-color:currentColor}figure{margin:16px 0;position:relative;aspect-ratio:16/9;background:#1b3734}img,video{width:100%;display:block}figure img,figure input{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}figure input{margin:0;opacity:0;cursor:ew-resize}#cut{position:absolute;top:0;bottom:0;width:2px;background:white;left:50%}#cut:after{content:'↔';position:absolute;top:50%;transform:translate(-50%,-50%);border:1px solid white;background:#102725;border-radius:50%;padding:4px 10px}p{color:#c9d9ce}section{margin:3em 0;border-top:1px solid #51716b;padding-top:1em}.pair{display:grid;grid-template-columns:1fr 1fr;gap:1em}@media(max-width:700px){.pair{grid-template-columns:1fr}}
+</style><main><header><small>网上广旅　／　南宁　·　HUB-06</small><a href="http://127.0.0.1:5310/?skipOnboarding=1">进入本地试玩 ↗</a></header>
+<h1>从铜鼓广场，走进骑楼老街</h1>
+<nav id="tabs"></nav>
+<figure><img id="newer" alt="改后"><img id="older" alt="改前"><div id="cut"></div><input aria-label="调整改前与改后的分界" type="range" value="50" id="slider"></figure>
+<header><small>左侧为改前　／　右侧为改后</small><span id="caption"></span></header>
+<section><h2>转角与橱窗</h2><div class="pair"><img src="after/turn.jpg" alt="老街入口与格窗"><img src="after/store.jpg" alt="檐下的香料店"></div><p>沿地面铜嵌片向东，过斑马线，在三街两巷牌匾前左转。沿骑楼走到老友粉摊，靠近后按 F。</p></section>
+<section><h2>连续步行实录</h2><video controls preload="metadata" poster="after/door.jpg" src="after/film.webm"></video><p>从自然出生点出发。测试脚本只调整视角、按住 W 步行并按 F 互动，途中没有传送。晴天固定在下午三点。</p>
+<a href="README.md">测试条件、结果与交接说明</a>　<a href="after/solo.json">机位数据</a>　<a href="after/timing.json">步行采样</a></section></main>
+<script>
+const entries=[['stall','摊前','固定机位 · 老友粉摊'],['arcade','骑楼','固定机位 · 廊下'],['cam01','广场','固定机位 · 总部'],['spawn','出生视角','出生位置相同，朝向有调整'],['cam02','街区','固定机位 · 街景']];
+function slide(){older.style.clipPath='inset(0 '+(100-slider.value)+'% 0 0)';cut.style.left=slider.value+'%'}
+slider.oninput=slide;slide();
+for(const [key,title,note] of entries){let b=document.createElement('button');b.textContent=title;tabs.append(b);b.onclick=()=>{for(let t of tabs.children)t.classList.toggle('active',t===b);older.src='before/'+key+'.jpg';newer.src='after/'+key+'.jpg';caption.textContent=note}}
+tabs.firstChild.click()
+</script></html>

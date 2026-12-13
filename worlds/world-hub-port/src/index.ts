@@ -1,8 +1,11 @@
+import { serving } from './market-life';
+import { cityWalk, riverside, shopWindows, skyline } from './city-architecture';
 import { installArcadeOcclusion } from './arcade-occlusion';
 import { marketStreet, riverGarden } from './local-landmarks';
-import { civicSquare, paving, treeRows } from './civic-square';
+import { civicSquare, paving, plazaTrees } from './civic-square';
 import { buildFoothills, insideFoothills } from './foothills';
 import { SignAtlas, ArcadeDetails } from './street-detail';
+import { createCityRainMap } from './city-rain-map';
 import { roadDefs, type RoadDef, fountainX, walkZ, exits } from './circulation';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -29,6 +32,7 @@ import {
   buildBatchedCC0Group,
   cloneMaterialSafely,
   createArchitecturalSignTexture,
+  addWetPaving,
   createAsphaltTexture,
   createBougainvilleaBeds,
   createGranitePlazaTexture,
@@ -213,6 +217,43 @@ function createOfficialLightboxTexture(
   return tex;
 }
 
+// 仅合并同一光照参数、同一阴影设置的静态纯色件。保留分区裁剪和雨天动态材质。
+function batchStreetColors(group: THREE.Group, style: WorldRuntimeContext['styleUnifier']) {
+  const sets = new Map<string, THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[]>();
+  for (const mesh of group.children) {
+    if (!(mesh instanceof THREE.Mesh) || mesh.name || mesh.geometry.attributes.color) continue;
+    const mat = mesh.material;
+    if (!(mat instanceof THREE.MeshStandardMaterial) || mat.map || mat.transparent ||
+        mat !== style.getToonMaterial(mat.color.getHex())) continue;
+    const key = [mat.roughness, mat.metalness, mat.envMapIntensity, mesh.castShadow, mesh.receiveShadow].join('/');
+    const set = sets.get(key) ?? [];
+    set.push(mesh);
+    sets.set(key, set);
+  }
+  for (const set of sets.values()) {
+    if (set.length < 2) continue;
+    const geometries = set.map(({ geometry, material }) => {
+      const colors = new Float32Array(geometry.attributes.position.count * 3);
+      for (let i = 0; i < colors.length; i += 3) material.color.toArray(colors, i);
+      return geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    });
+    const merged = mergeGeometries(geometries, false);
+    if (!merged) {
+      for (const g of geometries) g.deleteAttribute('color');
+      continue;
+    }
+    const first = set[0];
+    const material = cloneMaterialSafely(first.material);
+    material.vertexColors = true;
+    material.color.setHex(0xffffff);
+    first.geometry = merged;
+    first.material = material;
+    for (const mesh of set.slice(1)) group.remove(mesh);
+    for (const g of geometries) g.dispose();
+  }
+  return group;
+}
+
 class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
   public readonly meta = HUB_PORT_META;
 
@@ -227,6 +268,7 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
   private seatSystem: CitySeatController | null = null;
   private aiCruisers: AiCruiserAgent[] = [];
   private cloudsMesh: THREE.Object3D | null = null;
+  private rainTexture?: THREE.DataTexture;
   private updateSurfaces?: (wet: number, night: number, clouds: number) => void;
   private updateFlagsFn: ((elapsedSec: number) => void) | null = null;
   private fountainPoints: THREE.Points | null = null;
@@ -641,7 +683,9 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
     // Visual ceremonial axial stone runner (+3cm decorative relief — no extra vertical snag collider!)
     urbanBatcher.addBox(14, 0.19, 78, axialStoneMat, [0, 0.095, 16], { worldUvScale: 0.22 });
     const square = civicSquare();
+    axialStoneMat.name = 'hub-promenade-stone';
     const market = marketStreet();
+    square.userData.walkToNoodles = [[0, 50], [66, walkZ], [86, walkZ], [143.8, walkZ], [143.8, 8], [141.7, 8]];
     scene.add(square, market);
     for (const bx of [-7.3, 7.3]) {
       urbanBatcher.addBox(0.5, 0.21, 78, curbMat, [bx, 0.105, 16]);
@@ -669,8 +713,11 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
     const promenade = (left: number, right: number, z: number, top: number) => {
       const mid = (left + right) / 2;
       urbanBatcher.addBox(right - left, 0.06, 5, axialStoneMat, [mid, top - 0.03, z], { worldUvScale: 0.22 });
-      for (const side of [-1, 1]) {
-        urbanBatcher.addBox(right - left, 0.02, 0.14, tealMat, [mid, top, z + side * 2.15]);
+      // 东行步道用错缝石材连续铺设，保留西岸原有收边。
+      if (right <= -66) {
+        for (const side of [-1, 1]) {
+          urbanBatcher.addBox(right - left, .02, .14, tealMat, [mid, top, z + side * 2.15]);
+        }
       }
     };
     for (const z of [walkZ, -36]) {
@@ -762,8 +809,8 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
       -16,
       3.4,
       30.8,
-      5.4,
-      1.65,
+      3.6,
+      1.12,
       0,
       createCleanSignTexture('南宁共享小电驴', '走近按 [F] 立即骑行 · 绿城漫游', '#0f766e', '#fde047'),
       true,
@@ -781,8 +828,8 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
       20,
       3.4,
       27.8,
-      6.0,
-      1.65,
+      3.9,
+      1.12,
       0,
       createArchitecturalSignTexture(
         '广旅名车试驾广场',
@@ -886,12 +933,17 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
       { url: CC0_ASSETS.buildings.skyscraperB, x: -46, z: 226, yaw: Math.PI / 2, height: 73 },
     ];
 
+    const towers = skyline();
     const cc0BuildingPlacements: StaticCC0Placement[] = buildingSpecs.map((bp, idx) => ({
       url: bp.url,
       position: [bp.x, 0.22, bp.z],
       yaw: bp.yaw,
       targetHeightMeters: bp.height,
       onCalibrated: (size) => {
+        if (bp.height >= 38 || Math.abs(bp.x) === 112) {
+          const turned = Math.abs(bp.yaw) > 1;
+          towers.fit(bp.x, bp.z, bp.height, turned ? size.z : size.x, turned ? size.x : size.z);
+        }
         const hx = Math.max(4, size.x * 0.46);
         const hz = Math.max(4, size.z * 0.46);
         physics.addStaticBox([bp.x, bp.height * 0.5, bp.z], [hx, bp.height * 0.5, hz], bp.yaw);
@@ -969,6 +1021,14 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
 
     for (const lb of officialLightboxes) {
       const tex = createOfficialLightboxTexture(lb.url, lb.caption, Boolean(lb.dark));
+      // 两块广场灯箱移至凉亭外沿，取消步行区的落地支柱。
+      if (lb.id.startsWith('lb-plaza-')) {
+        const west = lb.x < 0;
+        const yaw = west ? .25 : -.25;
+        addFramedSign(lb.id, (west ? -48 : 52) + Math.sin(yaw) * 2.56, 3.04,
+          (west ? 32 : 34) + Math.cos(yaw) * 2.56, 2.8, 1.06, yaw, tex, false);
+        continue;
+      }
       addFramedSign(lb.id, lb.x, 3.15, lb.z, lb.w ?? 4.6, lb.h ?? 2.6, lb.yaw, tex, true, 2.1, true);
     }
 
@@ -1269,6 +1329,12 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
       [-142, -2, CC0_ASSETS.props.parasolB],
       [-142, -38, CC0_ASSETS.props.parasolA],
     ];
+    const rainMap = createCityRainMap(eastBlocks, parasolCoords);
+    this.rainTexture = rainMap.texture;
+    scene.userData.rainMap = rainMap;
+    for (const surface of [axialStoneMat, sidewalkMat, asphaltMat, granitePlazaMat]) {
+      addWetPaving(surface, rainMap);
+    }
     parasolCoords.forEach(([px, pz, url], idx) => {
       cc0PropPlacements.push({
         url,
@@ -1440,7 +1506,7 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
         id: 'east-escooter-1',
         kind: 'escooter',
         name: '骑楼街共享电驴',
-        position: [144.4, 0.22, 44],
+        position: [146.2, 0.22, 44],
         yaw: 0,
         bodyColor: 0x38bdf8,
         accentColor: GUANGLV_PALETTE.brandGold,
@@ -1539,7 +1605,6 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
       [52, 45],
       [-48, 22],
       [50, 22],
-      [134, 46],
       [178, 51],
     ];
     plazaPalms.forEach(([tx, tz], idx) => {
@@ -1579,14 +1644,12 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
         hasCollider: true, hardBlocker: true,
       });
     };
+    for (const [x, z, , radius, rim] of plazaTrees) {
+      shadeTree(x, z, .16, false);
+      urbanBatcher.addCylinder(radius, radius * .96, rim, 24, plazaWarmMat, [x, .16 + rim / 2, z]);
+      physics.addStaticCylinder([x, .16 + rim / 2, z], rim / 2, radius);
+    }
     for (const side of [-1, 1]) {
-      for (const z of treeRows) {
-        const x = side * 8.9;
-        shadeTree(x, z, 0.35, false);
-        urbanBatcher.addCylinder(1.45, 1.32, 0.37, 16, plazaWarmMat, [x, 0.34, z]);
-        physics.addStaticCylinder([x, 0.31, z], 0.24, 1.39);
-
-      }
       for (const x of [60, 89, 101, 116, 125]) {
         shadeTree(side * x, 46, x === 60 ? 0.16 : side === 1 ? 0.22 : 0);
       }
@@ -1607,8 +1670,6 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
     );
 
     for (const [fx, fy, fz] of [
-      [-9, 0.16, 39],
-      [9, 0.16, 39],
       [-10, 0.16, 2],
       [10, 0.16, 2],
       [-146, 0.16, 48],
@@ -1618,7 +1679,8 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
     }
 
     const garden = riverGarden(shadeTree);
-    scene.add(garden);
+    const districts = [cityWalk(), riverside(), towers.finish('邕城·商务天际线'), shopWindows()];
+    scene.add(garden, ...districts);
     // 仅调整主城独占材质，不覆盖跨世界共享的色板。湿度随天气系统缓动。
     this.updateSurfaces = (wet, night, clouds) => {
       asphaltMat.color.setRGB(1 - wet * .36, 1 - wet * .31, 1 - wet * .22);
@@ -1631,6 +1693,7 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
       const light = Math.min(1, night + clouds * .16);
       square.material[1].color.setScalar(.86 + .72 * light);
       market.material[1].color.setRGB(.93 + .55 * light, .82 + .69 * light, .76 + .54 * light);
+      for (const part of districts) part.material[1].color.setScalar(.74 + 1.08 * light);
       garden.material[1].color.setScalar(.85 + .8 * light);
     };
     buildFoothills(ctx, treePositions);
@@ -1830,12 +1893,34 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
     details.addLevel(new THREE.Group(), 130, 0.08);
     scene.add(details, createGroundDecalLayer());
     installArcadeOcclusion(scene);
+    // 转角导向与后柜匾额复用原图集，不占人行道。
+    addFramedSign('sample-corner', 136, 3.49, 44.32, 5.6, 1, 0,
+      createCleanSignTexture('三 街 两 巷   →', '骑 楼 老 街    ·    南 宁 老 友 粉', '#184844', '#e4bf80'), false);
+    ['邕城茶行', '八桂香料', '壮锦织坊', '桂味饼家'].forEach((name, i) => {
+      addFramedSign('shop-' + i, 137.96, 3.56, 16 + 8 * i, 3.6, .84, Math.PI / 2,
+        createCleanSignTexture(name, '三 街 两 巷', i % 2 ? '#234841' : '#732e22', '#deb979'), false);
+    });
+    addFramedSign('garden-weave', -105, 4.04, -39.34, 3.8, .72, 0,
+      createCleanSignTexture('八 桂 文 旅 园', '风 雨 桥   ·   花 廊', '#144839'), false);
+    for (const side of [-1, 1]) {
+      ['西津茶社', '绣球小馆', '邕州银铺', '桂香米糕', '南风书局', '竹编工坊'].forEach((name, i) => {
+        const z = [-104,-64,96,128,200,232][i];
+        addFramedSign('lane-' + side + '-' + i, 156 + side * 17.68, 3.61, z, 3.24, .66, -side * Math.PI / 2,
+          createCleanSignTexture(name, '邕 州   ·   骑 楼', i % 2 ? '#723427' : '#184844'), false);
+      });
+    }
+    // 面向西行游客，地面路标沿用店招图集，避开斑马线与车道。
+    for (const [x, y] of [[137, .266], [48, .239], [-58, .239], [-117, .152]]) {
+      signs.add(new THREE.PlaneGeometry(2.54, 1.18).rotateX(-Math.PI / 2),
+        createCleanSignTexture('邕 江 码 头  ↑', '滨 江 步 道', '#164b47', '#ffdf92'),
+        x, y, walkZ, Math.PI / 2);
+    }
     signs.flush(urbanBatcher);
 
     // Spawn smooth AI Traffic Fleet with full detailed Nanning E-Scooters + riders!
     this.aiCruisers = await spawnAiTrafficFleet(scene, assetKit, styleUnifier);
 
-    scene.add(urbanBatcher.flush('hub-urban-batched'));
+    scene.add(batchStreetColors(urbanBatcher.flush('hub-urban-batched'), styleUnifier));
 
     scene.add(
       createKarstMountainRing(styleUnifier, {
@@ -1932,16 +2017,21 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
     const env = ctx.getEnvironmentSnapshot();
     this.updateSurfaces?.(env.wetness, env.nightFactor, env.cloudCoverage);
     this.waterfront?.update(dt, this.elapsed, env.warmGlowFactor, env.nightFactor, env.rainIntensity, env.cloudCoverage);
-    this.qilou?.update(dt, this.elapsed);
+    if (this.qilou) {
+      this.qilou.steamPoints.visible = serving(0, env.timeHours);
+      if (this.qilou.steamPoints.visible) this.qilou.update(dt, this.elapsed);
+    }
     this.westbank?.update(dt, this.elapsed);
     this.plazaSky?.update(dt, this.elapsed);
 
     const activePos = ctx.getActiveActorPosition ? ctx.getActiveActorPosition() : ctx.player.getPosition();
-    updateAiTrafficFleet(this.aiCruisers, dt, activePos, this.ewRedActive, this.nsRedActive);
-    this.npcCrowd?.update(dt, this.elapsed, activePos, ctx.quality.npcCullDistance);
+    this.npcCrowd?.update(dt, this.elapsed, activePos, ctx.quality.npcCullDistance, env.timeHours, env.rainIntensity, this.aiCruisers);
+    updateAiTrafficFleet(this.aiCruisers, dt, activePos, this.ewRedActive, this.nsRedActive, this.npcCrowd?.npcs, env.rainIntensity);
   }
 
   public unmount(): void {
+    this.rainTexture?.dispose();
+    this.rainTexture = undefined;
     this.updateSurfaces = undefined;
     if (this.videoElement) {
       this.videoElement.pause();

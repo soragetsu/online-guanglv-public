@@ -1,0 +1,13 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>八桂行旅 · 移动端验收</title>
+<style>
+body{max-width:1120px;margin:auto;padding:4vw;background:#082e2c;color:#fff5d9;font:16px/1.7 system-ui}h1{font-family:KaiTi,serif;font-size:clamp(26px,5vw,50px);margin:0}a,small{color:#f1ca88}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:24px}figure{margin:0}img{width:100%;display:block;max-height:540px;object-fit:contain;background:#04211f}figcaption{padding:8px 0}a{margin-right:12px}
+</style>
+<small>网上广旅　 /　 HUB-11</small><h1>八桂行旅 · 掌上邕城</h1>
+<a href="http://127.0.0.1:5325/?skipOnboarding=1">本地玩家版</a><a href="README.md">复测记录</a>
+<p>电脑 Chromium 触控模拟。点击画面查看原图。真机性能与浏览器安全区仍需实测。</p>
+<main></main><script>
+for(const [name,title] of Object.entries({'day':'日间漫游','player-walk':'玩家版漫游','player-map':'邕城导览图','player-route':'西岸营地引路','player-book':'旅行护照','player-linked':'护照跳转地图','player-photo':'自由摄影','end':'明信片下载后返回','player-portrait':'竖屏漫游','player-vertical-map':'竖屏地图','pedal':'接驳车加速','drive-p':'竖屏驾驶','map-s':'小屏导览','player-desktop':'电脑端回归'})){
+document.querySelector('main').insertAdjacentHTML('beforeend','<figure><a href="'+name+'.jpg"><img src="'+name+'.jpg" alt="'+title+'"></a><figcaption>'+title+'</figcaption></figure>')
+}
+</script></html>

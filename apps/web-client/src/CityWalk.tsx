@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { getLandmarkById } from '@guanglv/shared-protocol';
 import { useHudStore } from '@guanglv/ui-hud';
 import './CityWalk.css';
+import './Travel.css';
+import './Handheld.css';
 
 export const cityShops = [
   ['qilou-stall-laoyoufen', '老友粉', '进店玩三消'],
@@ -23,6 +25,7 @@ export function CityWalk({ visits, jump }: Props) {
     !s.miniGameHubOpen && !s.activeMiniGame && !s.photoMode && !s.fishing.active &&
     !s.mobileUi.menuDrawerOpen && !s.colliderDebugVisible && !s.debugVisible && !s.perfOverlayVisible);
   const driving = useHudStore(s => s.telemetry.mode === 'driving');
+  const compact = useHudStore(s => s.mobileUi.isCompactViewport);
   const gate = useHudStore(s => open && driving && s.currentWorld?.isHub
     ? Math.round(Math.hypot(s.telemetry.position[0] - 365, s.telemetry.position[2] - 66)) : 0);
 
@@ -44,9 +47,10 @@ export function CityWalk({ visits, jump }: Props) {
 
   if (!visible) return null;
   const count = visits.size + Number(meters >= 100) + Number(arrived);
-  return <aside className="city-walk" onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>
+  return <aside className={compact ? driving ? 'city-walk touch-drive' : 'city-walk touch-trip' : driving ? 'city-walk' : 'city-walk city-trip'} onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>
     <button className="walk-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
-      <span>邕城漫游</span><b>{count} / 5</b>{open ? '收起' : '游单'}
+      {compact && !driving ? <><i className="sun-medal"/>游单 {count}/5</> : driving ? <><span>邕城漫游</span><b>{count} / 5</b>{open ? '收起' : '游单'}</> :
+        <><i className="sun-medal"/>邕城游单 <span aria-label={count+' / 5'}>{[0,1,2,3,4].map(i=><i key={i} data-done={i<count}/>)}</span>{open?'⌄':'›'}</>}
     </button>
     {open && <div className="walk-sheet">
       <strong>{count === 5 ? '五站走遍，欢迎回城！' : '三味骑楼 · 一路向东'}</strong>
