@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>广旅出发城 · 总部广场实景</title>
+<style>
+body{margin:auto;max-width:1220px;padding:3vw;background:#f5f3ea;color:#123737;font:16px/1.65 system-ui}
+header,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+a{color:#046d66}header a,button{background:#115954;color:white;padding:10px 20px;border-radius:30px;text-decoration:none;border:0;font:inherit;cursor:pointer}
+h1{font-size:clamp(28px,5vw,54px);margin:0}img{display:block;width:100%;border-radius:12px}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(430px,100%),1fr));gap:22px}
+figure{margin:0}figcaption{margin:8px 0 18px}nav{margin:14px 0 28px}small{letter-spacing:3px;color:#735125}
+</style>
+<header><small>网上广旅　／　HUB-02</small><a href="http://127.0.0.1:5310/?skipOnboarding=1">进入主世界 ↗</a></header>
+<h1>从铜鼓广场走向广旅总部</h1>
+<p>出生点实机画面 · 1920 × 1080 · 极高画质</p>
+<img id="view" src="spawn.jpg" alt="出生点实景">
+<nav><button id="toggle">查看 HUB-01 原景</button><a href="../hub-00/concept.png">查看美术参考</a><a href="README.md">复测说明</a><a href="data.json">机位数据</a><a href="single.json">环线数据</a></nav>
+<main></main>
+<script>
+const toggle=document.querySelector('#toggle'), view=document.querySelector('#view');
+let old=false;
+toggle.onclick=()=>{old=!old;view.src=old?'../hub-01/spawn.jpg':'spawn.jpg';toggle.textContent=old?'返回 HUB-02 实景':'查看 HUB-01 原景'};
+for(const [id,title] of Object.entries({drum:'西侧铜鼓喷泉',crown:'总部斜顶与商务组团',walk:'中轴步行',entry:'门厅与展厅打卡柱',arrival:'从出生点步行抵达',night:'总部夜景',south:'南向商务大道',sky:'广场与外围路网',cam01:'总部标准机位',cam02:'骑楼',cam03:'江边',cam04:'营地',cam05:'文旅园',cam06:'试驾区'})){
+ document.querySelector('main').insertAdjacentHTML('beforeend','<figure><a href="'+id+'.jpg"><img loading="lazy" src="'+id+'.jpg" alt="'+title+'"></a><figcaption>'+title+'</figcaption></figure>')
+}
+</script></html>

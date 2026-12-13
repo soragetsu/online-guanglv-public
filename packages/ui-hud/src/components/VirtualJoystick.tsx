@@ -685,14 +685,16 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
   const showDriftHighlight = vehicleDriftCapable && (speedKmh >= 16 || isDrifting);
   const showReverseHint = !showDriftHighlight && speedKmh < 2;
 
-  const bottomSafe = 'max(14px, var(--sab))';
-  const leftSafe = 'max(14px, var(--sal))';
-  const rightSafe = 'max(14px, var(--sar))';
+  // 旧安卓版浏览器会丢弃含 max() 的整条定位规则。
+  const safeArea = typeof CSS !== 'undefined' && CSS.supports('bottom', 'max(1px, 2px)');
+  const bottomSafe = safeArea ? 'max(14px, var(--sab))' : '14px';
+  const leftSafe = safeArea ? 'max(14px, var(--sal))' : '14px';
+  const rightSafe = safeArea ? 'max(14px, var(--sar))' : '14px';
   const utilityTopSafe = mobileUi.isPortrait
-    ? 'calc(max(8px, var(--sat)) + 156px)'
+    ? safeArea ? 'calc(max(8px, var(--sat)) + 156px)' : '164px'
     : mobileUi.isCompactViewport
-      ? 'calc(max(8px, var(--sat)) + 52px)'
-      : 'calc(max(16px, var(--sat)) + 58px)';
+      ? safeArea ? 'calc(max(8px, var(--sat)) + 52px)' : '60px'
+      : safeArea ? 'calc(max(16px, var(--sat)) + 58px)' : '74px';
 
   return (
     <div className="pointer-events-none fixed inset-0 z-30 select-none">
@@ -771,8 +773,8 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
                     top: `${stickAnchor.y - 56}px`,
                   }
                 : {
-                    left: 'max(18px, var(--sal))',
-                    bottom: 'max(16px, var(--sab))',
+                    left: safeArea ? 'max(18px, var(--sal))' : '18px',
+                    bottom: safeArea ? 'max(16px, var(--sab))' : '16px',
                   }
             }
           >
@@ -844,8 +846,8 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
               }}
               className="pointer-events-auto absolute flex items-center gap-1.5 rounded-full border border-emerald-300/70 bg-emerald-600/90 px-3 py-1.5 text-[11px] font-black text-white shadow-lg backdrop-blur-md active:scale-95"
               style={{
-                left: 'max(18px, var(--sal))',
-                bottom: 'calc(max(16px, var(--sab)) + 124px)',
+                left: safeArea ? 'max(18px, var(--sal))' : '18px',
+                bottom: safeArea ? 'calc(max(16px, var(--sab)) + 124px)' : '140px',
               }}
             >
               <span>🔒 自动奔跑中</span>

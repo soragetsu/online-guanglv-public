@@ -1,3 +1,4 @@
+import { isHubRoad, walkZ } from './circulation';
 import type {
   AcousticZoneDef,
   Vec3Tuple,
@@ -39,22 +40,12 @@ export function queryHubPortSurface(pos: Vec3Tuple, groundSlopeRad = 0): Vehicle
   }
 
   // 4. Hub Port Main Asphalt Road Network
-  const onAsphaltRoad =
-    (Math.abs(z - 66) <= 10.2 && x >= -330 && x <= 330) || // minzu-blvd (incl. bridge deck)
-    (Math.abs(z + 148) <= 9.2 && x >= -330 && x <= 330) || // north-ring
-    (Math.abs(z - 265) <= 9.2 && x >= -330 && x <= 330) || // south-ring
-    (Math.abs(z - 165) <= 7.2 && x >= 79 && x <= 321) || // qilou-cross
-    (Math.abs(x) <= 10.2 && z >= 64 && z <= 266) || // south-axis
-    (Math.abs(x) <= 9.2 && z >= -350 && z <= -144) || // north-express
-    (Math.abs(x + 76) <= 7.2 && z >= -151 && z <= 69) || // hq-west-lane
-    (Math.abs(x - 76) <= 7.2 && z >= -151 && z <= 69) || // hq-east-lane
-    (Math.abs(x - 156) <= 8.2 && z >= -152 && z <= 268) || // qilou-ave
-    (Math.abs(x + 320) <= 9.2 && z >= -158 && z <= 274) || // west-ring
-    (Math.abs(x - 320) <= 9.2 && z >= -158 && z <= 274); // east-ring
-
-  if (onAsphaltRoad) {
+  if (isHubRoad(x, z)) {
     return 'asphalt';
   }
+
+  if ((Math.abs(z - walkZ) <= 2.5 && x >= -135 && x <= 145) ||
+      (Math.abs(z + 36) <= 2.5 && x >= -135 && x <= -66)) return 'granite';
 
   // 5. HQ Granite Plaza & Qilou Stone Arcades
   if (
@@ -111,7 +102,7 @@ export const HUB_PORT_ACOUSTIC_ZONES: readonly AcousticZoneDef[] = [
     kind: 'highway-corridor',
     shape: 'box',
     center: [0, 0, 66],
-    halfExtents: [330, 14],
+    halfExtents: [402, 14],
     falloffM: 10,
   },
 ];

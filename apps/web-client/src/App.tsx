@@ -1,3 +1,4 @@
+import { CityWalk, cityShops } from './CityWalk';
 import React, { useCallback, useEffect, useRef } from 'react';
 import { GuanglvEngine, type FishingHookedTarget } from '@guanglv/engine-core';
 import {
@@ -78,6 +79,7 @@ function resolveInitialWorldId(): string {
 
 export const App: React.FC = () => {
   const canvasContainerRef = useRef<HTMLDivElement | null>(null);
+  const [visits, setVisits] = React.useState(() => new Set<string>());
   const engineRef = useRef<GuanglvEngine | null>(null);
   const bridgeRef = useRef<HybridGuanglvBridge | null>(null);
   const mpRef = useRef<MultiplayerClient | null>(null);
@@ -374,6 +376,9 @@ export const App: React.FC = () => {
           }
         },
         onInteractableTriggered: (interactable) => {
+          if (cityShops.some(([id]) => id === interactable.id)) {
+            setVisits(prev => prev.has(interactable.id) ? prev : new Set(prev).add(interactable.id));
+          }
           const gulongAction = interactable.payload?.gulongAction;
           if (gulongAction === 'start-rafting') {
             engine.audio.playUiConfirm();
@@ -1180,6 +1185,7 @@ export const App: React.FC = () => {
         className="h-full w-full transition-[filter] duration-200"
         style={{ filter: photoMode ? PHOTO_FILTER_CSS[photoFilter] : 'none' }}
       />
+      <CityWalk visits={visits} jump={handleTeleportToLandmark} />
       <HudOverlay
         onSelectWorld={handleSelectWorld}
         onStickChange={handleStickChange}

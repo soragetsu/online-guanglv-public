@@ -18,6 +18,9 @@ const HERO_YONGJIANG_WATER_FRAG = /* glsl */ `
   uniform float uTime;
   uniform float uSunsetFactor;
   uniform float uRiverCenterX;
+  #ifdef GLV_RIVER_CLIMATE
+    uniform vec3 uClimate;
+  #endif
   uniform float uRiverHalfW;
   uniform vec3 uGlvSunDir;
   uniform vec3 uGlvFogColor;
@@ -129,6 +132,18 @@ const HERO_YONGJIANG_WATER_FRAG = /* glsl */ `
     float foam = 1.0 - smoothstep(0.12, 1.85 + foamJitter, bankDist);
     vec3 foamCol = mix(vec3(0.90, 0.97, 0.98), vec3(0.98, 0.78, 0.62), uSunsetFactor * 0.65);
     waterCol = mix(waterCol, foamCol, foam * 0.52);
+
+    #ifdef GLV_RIVER_CLIMATE
+      // 在雾合成前压低阴雨天反射，保留桥灯沿波峰破碎的倒影。
+      float night = uClimate.x;
+      waterCol = mix(waterCol, vec3(.23,.35,.41), .32 * uClimate.z);
+      waterCol = mix(waterCol, vec3(.013,.039,.083) + waterCol * vec3(.06,.13,.22), night);
+      float bridge = min(abs(vWorldPos.z + 148.), min(abs(vWorldPos.z - 66.), abs(vWorldPos.z - 265.)));
+      float lamp = pow(max(0., cos((vWorldPos.x + hC * 2.4) * .78)), 6.);
+      float crest = smoothstep(.38, .68, hC);
+      waterCol += vec3(1.,.54,.18) * night * exp(-bridge * .09) * lamp * (.06 + crest * .68);
+      waterCol += vec3(.08,.13,.17) * uClimate.y * crest * (.95 - night * .55);
+    #endif
 
     // World-space Aerial Perspective Fog matching Stylized PBR terrain
     float fogT = smoothstep(uGlvFogStart, uGlvFogFar, viewDist);
@@ -285,6 +300,7 @@ export function enhanceMountedWorld(
       mat.uniforms.uGlvFogStart = GLOBAL_VISUAL_UNIFORMS.uFogStart;
       mat.uniforms.uGlvFogFar = GLOBAL_VISUAL_UNIFORMS.uFogFar;
       mat.uniforms.uGlvShaderLod = GLOBAL_VISUAL_UNIFORMS.uShaderLod;
+      if (mat.uniforms.uClimate) mat.defines.GLV_RIVER_CLIMATE = 1;
       mat.fragmentShader = HERO_YONGJIANG_WATER_FRAG;
       mat.needsUpdate = true;
       return;

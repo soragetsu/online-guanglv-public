@@ -1,0 +1,26 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>邕城漫游 · 实机游记</title>
+<style>
+body{margin:0;background:#f3f1e6;color:#173a34;font:16px/1.65 system-ui,sans-serif}main,header{width:min(1320px,94%);margin:32px auto}small{letter-spacing:.12em;color:#127161;font-weight:700}h1{font-size:clamp(30px,4vw,62px);line-height:1.2;letter-spacing:-.03em;margin:16px 0}a{color:#106756;text-underline-offset:5px}nav{display:flex;gap:20px;flex-wrap:wrap}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:24px}figure{margin:0;background:#fffef8;border-radius:14px;overflow:hidden}img{display:block;width:100%;aspect-ratio:16/9}figcaption{padding:15px 20px 20px}b{display:block;font-size:19px}p{max-width:56em}h2{margin:36px 0 12px}
+</style>
+<header><small>网上广旅　/　主世界　/　HUB-04</small>
+<h1>骑楼尝三味，驱车去古龙山</h1>
+<p>在总部广场点开左上角「邕城漫游」。三个摊位可任意顺序到访，按 F 互动。找一辆车开满 100 米，沿主路向东驶入古龙山，回来看看游单。</p>
+<nav><a href="http://127.0.0.1:5310/?skipOnboarding=1">进入出发城 ↗</a><a href="routes.json">交互记录</a><a href="data.json">机位与模拟</a><a href="single.json">环线数据</a><a href="README.md">复测说明</a></nav></header>
+<main></main>
+<script>
+const groups=[
+['01　从广场到骑楼',[['walk','总部广场','游单只保留本次会话进度，不额外发币。'],['noodle-door','南宁老友粉','从步道看向柜台，靠近后摊主转向顾客。'],['noodle','八桂风物叠层三消','从老友粉摊按 F 进入。'],['fruit','合成广西大水果','在骑楼对面的酸嘢铺按 F 进入。'],['tea','六堡茶坊','初次打卡获得茶坊印章与 60 广旅币。'],['bus','骑楼北段','接驳车完成百米试驾。']]],
+['02　穿过东口再返城',[['world-gulongshan','古龙山','通过东口门架后仍驾驶接驳车。'],['world-hub-port','回到出发城','返回主世界，核对五项到访及驾驶记录。']]],
+['03　性能复测机位',[['cam01','总部'],['cam02','骑楼'],['cam03','江边'],['cam04','营地'],['cam05','文旅园'],['cam06','试驾场'],['arcade','补充机位 · 檐下'],['stall','补充机位 · 摊前']]]];
+for(const [title,shots] of groups){
+ const h=document.createElement('h2');h.textContent=title;
+ const section=document.createElement('section');
+ for(const [key,name,detail=''] of shots){
+  const fig=document.createElement('figure');
+  fig.innerHTML='<a href="'+key+'.jpg"><img loading="lazy" src="'+key+'.jpg" alt="'+name+'"></a><figcaption><b>'+name+'</b>'+detail+'</figcaption>';
+  section.append(fig);
+ }
+ document.querySelector('main').append(h,section);
+}
+</script></html>

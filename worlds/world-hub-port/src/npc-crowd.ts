@@ -38,6 +38,9 @@ export interface AnimatedCrowdNpc {
   spec: NpcSpec;
   root: THREE.Object3D;
   mixer: THREE.AnimationMixer | null;
+  walk?: THREE.AnimationAction;
+  idle?: THREE.AnimationAction;
+  pause: number;
   baseYaw: number;
   baseY: number;
   wavePhase: number;
@@ -162,7 +165,7 @@ const HUB_NPC_SPECS: NpcSpec[] = [
     z: 32,
     yaw: -0.65,
     tintHex: 0xd8f3ec,
-    phrases: ['欢迎体验广旅名车试驾！', '开SUV去邕江西岸土坡试试！'],
+    phrases: ['欢迎体验广旅名车试驾！', '沿主路往东开去古龙山！'],
     hornReply: '走起！去西岸试驾场飙两圈~',
   },
   {
@@ -223,7 +226,7 @@ const HUB_NPC_SPECS: NpcSpec[] = [
     gender: 'male',
     x: 139.6,
     z: 10.1,
-    yaw: Math.PI * 0.65,
+    yaw: -Math.PI * 0.39,
     tintHex: 0xffe4d6,
     phrases: ['新鲜爆炒老友粉出锅咯！', '加酸笋加豆豉才正宗！'],
     hornReply: '靓仔停好车来嗦碗老友粉！',
@@ -235,7 +238,7 @@ const HUB_NPC_SPECS: NpcSpec[] = [
     gender: 'female',
     x: 172.4,
     z: 2.1,
-    yaw: -Math.PI * 0.65,
+    yaw: Math.PI * 0.39,
     tintHex: 0xe0ffe8,
     phrases: ['广西酸嘢现切现拌，甜脆！', '青芒木瓜芭乐加辣椒盐绝了！'],
     hornReply: '来一盒冰爽酸嘢路上吃呀！',
@@ -247,7 +250,7 @@ const HUB_NPC_SPECS: NpcSpec[] = [
     gender: 'female',
     x: 139.6,
     z: -29.9,
-    yaw: Math.PI * 0.65,
+    yaw: -Math.PI * 0.39,
     tintHex: 0xdff7f2,
     phrases: ['梧州六堡茶，红浓陈醇~', '逛累了进骑楼歇脚品茶！'],
     hornReply: '慢走！有空常来喝六堡茶~',
@@ -259,7 +262,7 @@ const HUB_NPC_SPECS: NpcSpec[] = [
     gender: 'male',
     x: 144.4,
     z: 10.5,
-    yaw: -Math.PI / 2,
+    yaw: Math.PI / 2,
     tintHex: 0xfff8e1,
     phrases: ['老板来碗加料老友粉！', '这锅气隔着骑楼都闻到了！'],
     hornReply: '哈哈老友！骑楼街慢行呀！',
@@ -273,8 +276,8 @@ const HUB_NPC_SPECS: NpcSpec[] = [
     z: 30,
     yaw: 0,
     tintHex: 0xe8eefc,
-    patrol: { ax: 144.4, az: 36, bx: 144.4, bz: -16, speed: 1.55 },
-    phrases: ['三街两巷的骑楼灯笼真好看', '老南宁烟火气拉满了！'],
+    patrol: { ax: 145.6, az: 8, bx: 145.6, bz: -32, speed: 1.55 },
+    phrases: ['老板，来碗老友粉！', '吃饱再喝杯六堡茶。'],
     hornReply: '借过借过~ 鸣笛好响亮！',
   },
   {
@@ -286,8 +289,8 @@ const HUB_NPC_SPECS: NpcSpec[] = [
     z: 10,
     yaw: Math.PI,
     tintHex: 0xfce7f3,
-    patrol: { ax: 167.6, az: -18, bx: 167.6, bz: 34, speed: 1.5 },
-    phrases: ['酸嘢摊前面排了好多人呀', '拍组岭南骑楼复古大片~'],
+    patrol: { ax: 167.6, az: 0, bx: 167.6, bz: 34, speed: 1.5 },
+    phrases: ['青芒多撒点辣椒盐！', '拍组岭南骑楼复古大片~'],
     hornReply: '挥挥手~ 注意路口斑马线哦！',
   },
 
@@ -581,6 +584,8 @@ export async function spawnHubNpcCrowd(
       scene.add(inst.root);
 
       let mixer: THREE.AnimationMixer | null = null;
+      let walk: THREE.AnimationAction | undefined;
+      let idle: THREE.AnimationAction | undefined;
       if (inst.animations.length > 0) {
         mixer = new THREE.AnimationMixer(inst.root);
         const wanted = spec.patrol
@@ -593,6 +598,11 @@ export async function spawnHubNpcCrowd(
         }
         if (!clip) clip = inst.animations[0];
         const action = mixer.clipAction(clip);
+        if (spec.patrol) {
+          walk = action;
+          const rest = inst.animations.find(c => c !== clip && /idle/i.test(c.name));
+          if (rest) idle = mixer.clipAction(rest);
+        }
         action.time = idx * 0.37;
         action.play();
         // Evaluate animated idle pose before mounting hand-held props (e.g. angler fishing rod)
@@ -608,6 +618,7 @@ export async function spawnHubNpcCrowd(
         spec,
         root: inst.root,
         mixer,
+        walk, idle, pause: 0,
         baseYaw: spec.yaw,
         baseY,
         wavePhase: idx * 0.92,
@@ -737,7 +748,27 @@ export async function spawnHubNpcCrowd(
       if (npc.patrol && !reacting) {
         const p = npc.patrol;
         const dist = Math.hypot(p.bx - p.ax, p.bz - p.az) || 1;
-        p.phase += (dt * p.speed) / dist;
+        // 抵达摊位或观景点后停留，鸣笛反应结束再恢复行程。
+        const before = Math.floor(p.phase);
+        if (npc.pause > 0) {
+          npc.pause = Math.max(0, npc.pause - dt);
+          if (!npc.pause) {
+            npc.idle?.fadeOut(0.25);
+            npc.walk?.reset().fadeIn(0.25).play();
+          }
+        } else {
+          p.phase += (dt * p.speed) / dist;
+          if (Math.floor(p.phase) > before) {
+            p.phase = before + 1;
+            npc.pause = 3 + npc.wavePhase % 2;
+            if (npc.idle) {
+              npc.walk?.fadeOut(0.25);
+              npc.idle.reset().fadeIn(0.25).play();
+            } else npc.walk?.stop();
+            npc.bubbleTimer = npc.pause;
+            npc.activeText = npc.spec.phrases[p.phase % npc.spec.phrases.length];
+          }
+        }
         const cycle = p.phase % 2;
         const t = cycle <= 1 ? cycle : 2 - cycle;
         const forward = cycle <= 1;
@@ -746,7 +777,11 @@ export async function spawnHubNpcCrowd(
         npc.root.position.y = npc.baseY;
         const dx = forward ? p.bx - p.ax : p.ax - p.bx;
         const dz = forward ? p.bz - p.az : p.az - p.bz;
-        npc.root.rotation.y = Math.atan2(-dx, -dz);
+        const target = npc.pause && npc.spec.district === 'qilou'
+          ? (p.ax < 156 ? 1 : -1) * Math.PI / 2
+          : Math.atan2(-dx, -dz);
+        const turn = target - npc.root.rotation.y;
+        npc.root.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 9);
         npc.root.rotation.z = 0;
       } else if (reacting) {
         // Turn briskly to face honking player + slight sidestep + friendly wave/hop lean!
@@ -770,7 +805,13 @@ export async function spawnHubNpcCrowd(
         if (!npc.patrol) {
           npc.root.position.x += (npc.spec.x - npc.root.position.x) * Math.min(1, dt * 4);
           npc.root.position.z += (npc.spec.z - npc.root.position.z) * Math.min(1, dt * 4);
-          npc.root.rotation.y = npc.baseYaw + Math.sin(elapsed * 0.85 + npc.wavePhase) * 0.24;
+          const dx = actorPos[0] - npc.spec.x;
+          const dz = actorPos[2] - npc.spec.z;
+          const greeting = npc.spec.role === 'stall-vendor' && dx * dx + dz * dz < 49;
+          const target = greeting ? Math.atan2(-dx, -dz)
+            : npc.baseYaw + Math.sin(elapsed * 0.85 + npc.wavePhase) * 0.24;
+          const delta = target - npc.root.rotation.y;
+          npc.root.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * Math.min(1, dt * 7);
         }
       }
 

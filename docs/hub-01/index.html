@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>广旅出发城 ｜ HUB-01 实景对照</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1180px;padding:32px 4%;font:16px/1.65 "Microsoft YaHei",sans-serif;color:#153d40;background:#f5f5ee}
+header,nav,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{justify-content:space-between;border-bottom:1px solid #c5d5cd;padding-bottom:15px}
+small{color:#246b63;letter-spacing:2px;font-weight:700}a{color:#006a60}h1{font-size:clamp(24px,4vw,42px);margin:24px 0 0}p{margin:6px 0 18px}
+button,.play{font:inherit;color:#17504b;background:#e2ebe5;border:0;border-radius:8px;padding:7px 15px;cursor:pointer;text-decoration:none}
+button[aria-pressed=true],.play{background:#006b60;color:white}
+figure{position:relative;margin:14px 0 0;aspect-ratio:16/9;overflow:hidden;border-radius:12px;background:#123e3f;--x:50%}
+img{width:100%;display:block}figure img{position:absolute;inset:0}
+#old{clip-path:inset(0 calc(100% - var(--x)) 0 0)}
+#bar{position:absolute;left:var(--x);height:100%;border-left:2px solid #fff;pointer-events:none}
+figure label{position:absolute;bottom:10%;padding:3px 12px;color:white;background:#0d353be6;border-radius:5px;pointer-events:none}
+input{width:100%;accent-color:#007568;margin:13px 0;cursor:ew-resize}
+#grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(236px,1fr));gap:18px}
+#grid img{border-radius:8px;margin-bottom:6px}#grid a{text-decoration:none}footer{border-top:1px solid #c5d5cd;margin-top:26px;padding:20px 0}
+</style>
+<header><small>网上广旅　 /　 主世界　 /　 HUB–01</small><a class="play" href="http://127.0.0.1:5310/?skipOnboarding=1">进入主世界 ↗</a></header>
+<h1>从总部广场走到邕江</h1>
+<p>拖动滑杆比较同一机位的改造前后实景。先看入口视线，再看车辆朝向与过街标线。</p>
+<nav id="tabs"></nav>
+<figure id="scene"><img id="current" alt="本轮实景"><img id="old" alt="原始主世界"><div id="bar"></div>
+<label style="left:2%">原版</label><label style="right:2%">HUB-01</label></figure>
+<input type="range" aria-label="原版显示比例" value="50" id="slider">
+<p id="note"></p>
+<h2>路网与步行走查</h2>
+<div id="grid"></div>
+<footer class="row"><a href="README.md">验收说明</a> · <a href="data.json">机位数据</a> · <a href="routes.json">路线记录</a> · <a href="loop.json">连续驾驶</a> · <a href="../hub-00/plan.html">规划总图</a> · <a href="../hub-00/concept.png">后续美术参考</a></footer>
+<script>
+const $=id=>document.getElementById(id)
+const views=[
+ ['spawn','出生点','喷泉移往西侧，总部入口与步行轴之间保持通畅。树池只用于确认尺度，精细植物和建筑留到后续阶段。'],
+ ['cam01','广场','共享小电驴和汽车从两侧驶入民族大道，中间留给步行。'],
+ ['cam06','试驾场','敞篷、越野、巴士和出租车并排朝南。驾驶到过街线后应先让行，再转入主路。'],
+ ['cam02','骑楼','检查近处的骑楼细部与招牌清晰度。街巷立面改造尚未开始。'],
+ ['cam03','邕江','保留现有河道、夕照和三座拱桥，广场南缘步道接入江边木栈道。'],
+ ['night','夜景','核对总部与标识的夜间可读性。地面照明仍需后续精修。']]
+for(const [key,name,note] of views){
+ const b=document.createElement('button');b.textContent=name
+ b.onclick=()=>{for(const t of $('tabs').children)t.setAttribute('aria-pressed',String(t===b))
+ $('old').src='../hub-00/'+key+'.jpg';$('current').src=key+'.jpg';$('note').textContent=note}
+ $('tabs').append(b)}
+$('tabs').firstChild.click()
+$('slider').oninput=()=> $('scene').style.setProperty('--x',$('slider').value+'%')
+for(const [key,text] of Object.entries({sky:'总部与两侧街区',north:'北环与返城口',ridge:'山麓坡地',hill:'步行上山',west:'广场西行',toWest:'接入木栈道',park:'穿过文旅园',toEast:'到达骑楼口','exit-escooter':'小电驴出库','exit-convertible':'敞篷车出库','exit-bus':'巴士出库','world-gulongshan':'古龙山抵达','world-hub-port':'返回总部',pierNorth:'北码头',pierSouth:'南码头'})){
+ const a=document.createElement('a');a.href=key+'.jpg';a.innerHTML='<img loading="lazy" src="'+a.href+'" alt="'+text+'">'+text;$('grid').append(a)}
+</script></html>

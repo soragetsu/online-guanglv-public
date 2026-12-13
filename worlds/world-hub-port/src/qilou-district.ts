@@ -7,6 +7,14 @@ import {
 } from '@guanglv/engine-core';
 import type { CitySeatController } from './seat-system';
 
+export const qilouBlocks: Array<{ id: string; zStart: number; zEnd: number; bayCount: number }> = [
+  { id: 'north', zStart: -116, zEnd: 44, bayCount: 20 }, // 160m = 20 bays of 8m
+  { id: 'mid', zStart: 88, zEnd: 144, bayCount: 7 },     // 56m  = 7 bays of 8m
+  { id: 'south', zStart: 188, zEnd: 244, bayCount: 7 },  // 56m  = 7 bays of 8m
+];
+
+export const bayHeightAt = (i: number) => [7.8, 6.6, 7.2][i % 3];
+
 export interface QilouSignSpec {
   x: number;
   y: number;
@@ -106,12 +114,6 @@ export function buildEastQilouDistrict(
   });
 
   // Three crisp city blocks cleanly framed between North Ring (-148), Minzu Blvd (66), Cross St (165) & South Ring (265)
-  const qilouBlocks: Array<{ id: string; zStart: number; zEnd: number; bayCount: number }> = [
-    { id: 'north', zStart: -116, zEnd: 44, bayCount: 20 }, // 160m = 20 bays of 8m
-    { id: 'mid', zStart: 88, zEnd: 144, bayCount: 7 },     // 56m  = 7 bays of 8m
-    { id: 'south', zStart: 188, zEnd: 244, bayCount: 7 },  // 56m  = 7 bays of 8m
-  ];
-
   const baySize = 8.0;
   const lanternPositions: Array<[number, number, number]> = [];
   const furnishingLampCoords: Array<[number, number, number]> = [];
@@ -162,7 +164,7 @@ export function buildEastQilouDistrict(
       for (let i = 0; i < blk.bayCount; i++) {
         const bayZ0 = blk.zStart + i * baySize;
         const bayZMid = bayZ0 + baySize * 0.5;
-        const bayHeight = i % 3 === 0 ? 7.8 : i % 3 === 1 ? 6.6 : 7.2;
+        const bayHeight = bayHeightAt(i);
         const plasterMat = i % 2 === 0 ? qilouCreamMat : qilouOchreMat;
 
         // Upper overhanging Qilou story aligned cleanly to front column outer face & rear wall
@@ -286,12 +288,14 @@ export function buildEastQilouDistrict(
           castShadow: true,
         });
         urbanBatcher.addBox(0.84, 0.42, 0.84, qilouTimberMat, [colX, 0.42, pz]);
-        physics.addStaticBox([colX, 2.2, pz], [0.38, 2.2, 0.38]);
+        physics.addStaticBox([colX, 2.2, pz], [0.32, 2.2, 0.32]);
+        // 柱脚比柱身宽，低处单独阻挡，避免肩部被整根加宽的柱体卡住。
+        physics.addStaticBox([colX, 0.42, pz], [0.42, 0.21, 0.42]);
         spatial.registerBox(
           `qilou-col-${blk.id}-${side}-${k}`,
           'qilou-column',
           [colX, 2.2, pz],
-          [0.76, 4.4, 0.76],
+          [0.84, 4.4, 0.84],
           { hasCollider: true, hardBlocker: true }
         );
       }
@@ -421,7 +425,8 @@ export function buildEastQilouDistrict(
     addFramedSign(sx + sin * 0.42, 3.12, bayMidZ + cos * 0.42, 2.7, 0.72, yaw, title, sub, bgHex, false);
 
     // Exact Rapier counter collider + SpatialRegistry entry
-    physics.addStaticBox([sx, 1.1, bayMidZ], [0.68, 1.1, 1.55]);
+    physics.addStaticBox([sx, 0.7, bayMidZ], [0.6, 0.475, 1.5]);
+    physics.addStaticBox([sx, 2.7, bayMidZ], [0.75, 0.11, 1.6]);
     spatial.registerBox(`qilou-stall-${id}`, 'stall', [sx, 1.4, bayMidZ], [1.4, 2.8, 3.2], {
       hasCollider: true,
       hardBlocker: true,

@@ -285,13 +285,23 @@ export function updateAiTrafficFleet(
       }
     }
 
-    const targetSpeed = shouldStop ? 0 : car.maxSpeed;
+    // 骑楼摊前和广场斑马线提前减速，离开后渐进提速。
+    const crossing = Math.abs(car.z - 66) < 10 && Math.abs(car.x) < 22;
+    const market = Math.abs(car.x - 156) < 10 && car.z > -48 && car.z < 90;
+    const limit = crossing || market ? 5.5 : car.maxSpeed;
+    const targetSpeed = shouldStop ? 0 : limit;
     car.curSpeed += (targetSpeed - car.curSpeed) * Math.min(1, dt * (shouldStop ? 6.5 : 3.2));
-    car.segProgress += (car.curSpeed * dt) / segLen;
-    while (car.segProgress >= 1) {
-      car.segProgress -= 1;
+    // 弯道分段长短不一，用米数传递余量，避免从短弧驶入直路时跳跃。
+    let travel = car.segProgress * segLen + car.curSpeed * dt;
+    let length = segLen;
+    while (travel >= length) {
+      travel -= length;
       car.segIdx = (car.segIdx + 1) % car.path.length;
+      const start = car.path[car.segIdx];
+      const end = car.path[(car.segIdx + 1) % car.path.length];
+      length = Math.hypot(end[0] - start[0], end[1] - start[1]) || 1;
     }
+    car.segProgress = travel / length;
 
     const na = car.path[car.segIdx];
     const nb = car.path[(car.segIdx + 1) % car.path.length];

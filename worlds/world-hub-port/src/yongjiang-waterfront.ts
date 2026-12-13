@@ -1,3 +1,4 @@
+import { walkZ } from './circulation';
 import * as THREE from 'three';
 import {
   GUANGLV_PALETTE,
@@ -23,9 +24,10 @@ export interface WaterfrontBuildResult {
   waterUniforms: {
     uTime: { value: number };
     uSunsetFactor: { value: number };
+    uClimate: { value: THREE.Vector3 };
   };
   boats: AnimatedRiverBoat[];
-  update: (dt: number, elapsed: number, sunsetFactor: number) => void;
+  update: (dt: number, elapsed: number, sunsetFactor: number, night: number, rain: number, cloud: number) => void;
 }
 
 /**
@@ -40,11 +42,12 @@ function createYongjiangWaterMaterial(
   riverHalfWidth: number
 ): {
   material: THREE.ShaderMaterial;
-  uniforms: { uTime: { value: number }; uSunsetFactor: { value: number } };
+  uniforms: WaterfrontBuildResult['waterUniforms'];
 } {
   const uniforms = {
     uTime: { value: 0 },
     uSunsetFactor: { value: 0.15 },
+    uClimate: { value: new THREE.Vector3() },
     uRiverCenterX: { value: riverCenterX },
     uRiverHalfW: { value: riverHalfWidth },
   };
@@ -72,6 +75,7 @@ function createYongjiangWaterMaterial(
     fragmentShader: `
       uniform float uTime;
       uniform float uSunsetFactor;
+      uniform vec3 uClimate;
       uniform float uRiverCenterX;
       uniform float uRiverHalfW;
       varying vec3 vWorldPos;
@@ -145,6 +149,15 @@ function createYongjiangWaterMaterial(
         float foam = 1.0 - smoothstep(0.15, 2.1 + foamEdge, bankDist);
         waterCol = mix(waterCol, vec3(0.93, 0.99, 0.99), foam * 0.55);
 
+        // 雨幕压低天光，晚间只保留桥灯在水波上的断续暖色倒影。
+        float night = uClimate.x;
+        float rain = uClimate.y;
+        waterCol = mix(waterCol, vec3(0.32, 0.46, 0.51), uClimate.z * 0.34);
+        waterCol *= mix(vec3(1.0), vec3(0.13, 0.21, 0.33), night);
+        float bridge = min(abs(vWorldPos.z + 148.), min(abs(vWorldPos.z - 66.), abs(vWorldPos.z - 265.)));
+        float lamp = pow(max(0., cos((vWorldPos.x + n2 * 1.6) * 0.78)), 6.);
+        waterCol += vec3(1., .58, .23) * night * exp(-bridge * .092) * lamp * (.08 + rippleLine * .64);
+        waterCol += vec3(.12,.18,.2) * rain * smoothstep(.68,.93,n2) * (.8 - night * .48);
         gl_FragColor = vec4(waterCol, 1.0);
       }
     `,
@@ -379,7 +392,7 @@ export function buildYongjiangWaterfront(
 
   // 4. East Waterfront Wooden Promenade Decks — STOP strictly before Minzu Blvd (z ∈ [56, 76]) & North Ring!
   const promenadeSegments: Array<{ id: string; z0: number; z1: number }> = [
-    { id: 'north-deck', z0: -126, z1: 48 },
+    { id: 'north-deck', z0: -126, z1: walkZ + 2.5 },
     { id: 'south-deck', z0: 84, z1: 238 },
   ];
   for (const seg of promenadeSegments) {
@@ -571,9 +584,10 @@ export function buildYongjiangWaterfront(
     );
   }
 
-  const update = (dt: number, elapsed: number, sunsetFactor: number) => {
+  const update = (dt: number, elapsed: number, sunsetFactor: number, night: number, rain: number, cloud: number) => {
     waterUniforms.uTime.value = elapsed;
     waterUniforms.uSunsetFactor.value = sunsetFactor;
+    waterUniforms.uClimate.value.set(night, rain, cloud);
 
     for (const boat of boats) {
       const nextZ = boat.obj.position.z + boat.dir * boat.speed * dt;

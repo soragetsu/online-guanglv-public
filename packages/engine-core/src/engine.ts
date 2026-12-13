@@ -412,7 +412,7 @@ export class GuanglvEngine {
     this.input.alignCameraTo(spawn.yaw);
     this.syncWorldLighting(0, spawn.position);
     // Warm up all shaders once at boot with constant NUM_POINT_LIGHTS & NUM_SPOT_LIGHTS -> 0 runtime stutters!
-    if (mod.meta.id === 'world-gulongshan') this.renderPipeline.compileWorld(scene, this.camera);
+    if (mod.meta.isHub || mod.meta.id === 'world-gulongshan') this.renderPipeline.compileWorld(scene, this.camera);
     else this.renderer.compile(scene, this.camera);
 
     this.callbacks.onWorldChanged?.(mod.meta);
@@ -1246,7 +1246,7 @@ export class GuanglvEngine {
     await nextAnimationFrame();
     // Attach constant PointLight + SpotLight pools BEFORE compile so world arrival has 0 shader recompiles!
     this.lighting.attachToScene(nextScene, this.qualityProfile);
-    if (nextModule.meta.id === 'world-gulongshan') this.renderPipeline.compileWorld(nextScene, this.camera);
+    if (nextModule.meta.isHub || nextModule.meta.id === 'world-gulongshan') this.renderPipeline.compileWorld(nextScene, this.camera);
     else this.renderer.compile(nextScene, this.camera);
 
     this.stagedScene = nextScene;

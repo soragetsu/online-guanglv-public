@@ -1,0 +1,13 @@
+.city-walk {position:absolute;left:16px;top:142px;z-index:32;color:#164842;font:13px/1.5 system-ui,sans-serif;pointer-events:none}
+.city-walk button,.walk-sheet {pointer-events:auto}
+.walk-toggle,.walk-sheet {background:#fffdf4f5;border:1px solid #ffffffad;box-shadow:0 5px 22px #042e3330;border-radius:18px}
+.walk-toggle {display:flex;align-items:center;gap:12px;padding:7px 14px;font-weight:700}
+.walk-toggle b {background:#106957;color:white;padding:1px 9px;border-radius:14px}
+.walk-sheet {margin-top:6px;width:min(318px,90vw);padding:16px;max-height:calc(var(--app-height, 100vh) - 202px);overflow:auto}
+.walk-sheet strong {font-size:17px}
+.walk-sheet p {margin:3px 0 10px;color:#516a64;font-size:12px}
+.walk-sheet button,.walk-sheet div {padding:10px 0;border-top:1px dashed #bdcbc1;width:100%}
+.walk-sheet button {display:flex;justify-content:space-between;align-items:center}
+.walk-sheet button span {color:#096953;background:#d8efe3;padding:3px 7px;border-radius:9px}
+.walk-sheet button:hover:enabled span {background:#126955;color:white}
+@media(max-height:560px),(max-width:720px){.city-walk{top:62px;left:14px;font-size:12px}.walk-sheet{max-height:calc(var(--app-height, 100vh) - 116px)}}

@@ -706,27 +706,30 @@ export function buildPlazaSkyAndCorridors(
   // =========================================================================
   for (const side of [-1, 1]) {
     const gx = side * 11.2;
-    urbanBatcher.addBox(0.24, 0.42, 146, mats.curbMat, [gx, 0.78, -240], { castShadow: true });
-    for (let gz = -310; gz <= -170; gz += 10) {
-      urbanBatcher.addBox(0.16, 0.95, 0.16, mats.darkMetalMat, [gx, 0.48, gz]);
+    // 山麓路口两侧各留出转弯余量，实体护栏和绿篱共用断面。
+    for (const [start, end] of [[-313, -250], [-222, -167]]) {
+      const length = end - start;
+      const mid = (start + end) / 2;
+      urbanBatcher.addBox(0.24, 0.42, length, mats.curbMat, [gx, 0.78, mid], { castShadow: true });
+      for (let gz = start + 1; gz < end; gz += 8) {
+        urbanBatcher.addBox(0.16, 0.95, 0.16, mats.darkMetalMat, [gx, 0.48, gz]);
+      }
+      physics.addStaticBox([gx, 0.65, mid], [0.25, 0.65, length / 2]);
+      spatial.registerBox(`north-exp-rail-${side}-${start}`, 'planter', [gx, 0.65, mid], [0.5, 1.3, length], {
+        hasCollider: true,
+        hardBlocker: true,
+      });
+      urbanBatcher.addBox(9.5, 0.9, length, hedgeGreenMat, [side * 18.5, 0.42, mid]);
     }
-    physics.addStaticBox([gx, 0.65, -240], [0.25, 0.65, 73]);
-    spatial.registerBox(`north-exp-rail-${side}`, 'planter', [gx, 0.65, -240], [0.5, 1.3, 146], {
-      hasCollider: true,
-      hardBlocker: true,
-    });
-
-    urbanBatcher.addBox(9.5, 0.9, 142, hedgeGreenMat, [side * 18.5, 0.42, -240]);
-
     for (let tz = -308; tz <= -172; tz += 18) {
-      corridorTrees.push([side * 22.5, 0, tz]);
-      corridorTrees.push([side * 34, 0, tz + 8]);
+      if (Math.abs(tz + 236) > 14) corridorTrees.push([side * 22.5, 0, tz]);
+      if (Math.abs(tz + 244) > 14) corridorTrees.push([side * 34, 0, tz + 8]);
     }
   }
 
   const milestones: Array<{ z: number; km: string; sub: string }> = [
     { z: -186, km: 'G75 · 1.5 KM', sub: '广旅八桂山水快线' },
-    { z: -242, km: 'G75 · 1.0 KM', sub: '前方进入景区隧道' },
+    { z: -258, km: 'G75 · 1.0 KM', sub: '前方进入景区隧道' },
     { z: -294, km: 'G75 · 0.5 KM', sub: '桂林喀斯特 · 程阳八寨' },
   ];
   milestones.forEach((ms, idx) => {
