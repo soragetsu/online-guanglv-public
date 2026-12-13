@@ -1,3 +1,4 @@
+declare const __WEATHER_DEBUG__: boolean;
 import * as THREE from 'three';
 import {
   DEFAULT_GAME_DAY_CYCLE_SEC,
@@ -15,6 +16,7 @@ import {
   type TimeFlowMode,
   type WeatherControlMode,
   type WeatherKind,
+  nextWeather, isRain, weatherDurationSec,
   type WorldEnvironmentControlPatch,
   type WorldEnvironmentSnapshot,
 } from '@guanglv/shared-protocol';
@@ -209,8 +211,8 @@ const DAY_KEYFRAMES: readonly DayKeyframe[] = [
   {
     hour: 15.75,
     zenithColor: 0x1c4b85,
-    midColor: 0x76a0ba,
-    horizonColor: 0xf8c882,
+    midColor: 0x68b0d9,
+    horizonColor: 0xf3dfbd,
     sunGlowColor: 0xffb84d,
     cloudColor: 0xffebd0,
     cloudShadowColor: 0x627794,
@@ -220,7 +222,7 @@ const DAY_KEYFRAMES: readonly DayKeyframe[] = [
     fogFar: 700,
     fogHeightFalloff: 0.03,
     fogHeightDensity: 0.28,
-    lightColor: 0xffb85e,
+    lightColor: 0xffda9c,
     lightIntensity: 2.75,
     hemiSkyColor: 0xffcf94,
     hemiGroundColor: 0x2c423c,
@@ -360,8 +362,8 @@ export class EnvironmentCycleController implements IEnvironmentStateController {
   private serverClockOffsetMs = 0;
 
   // Offline local weather scheduler (used only when server is absent or weatherMode === 'auto')
-  private localNextWeatherSec = 220;
-  private localRngSeed = 20260711;
+  private localNextWeatherSec = weatherDurationSec('clear', Math.random());
+  private rainCooldownSec = 0;
 
   // Lightning flash state
   private lightningPulse = 0;
@@ -431,6 +433,7 @@ export class EnvironmentCycleController implements IEnvironmentStateController {
   public applyControlPatch(patch: WorldEnvironmentControlPatch): WorldEnvironmentSnapshot {
     const now = Date.now();
 
+    if (typeof __WEATHER_DEBUG__ === 'undefined' || !__WEATHER_DEBUG__) return this.currentSnapshot;
     if (patch.syncToServer) {
       this.timeMode = 'server';
       this.weatherMode = 'server';
@@ -488,7 +491,7 @@ export class EnvironmentCycleController implements IEnvironmentStateController {
         this.targetWeather = this.serverState.targetWeather;
         this.weatherTransition = clamp(this.serverState.weatherTransitionProgress, 0, 1);
       } else if (patch.weatherMode === 'auto') {
-        this.localNextWeatherSec = 180;
+        this.localNextWeatherSec = weatherDurationSec(this.targetWeather, Math.random());
       }
     }
 
@@ -560,14 +563,16 @@ export class EnvironmentCycleController implements IEnvironmentStateController {
         }
       }
       if (this.weatherMode === 'auto' || (this.weatherMode === 'server' && !this.serverState)) {
+        this.rainCooldownSec = Math.max(0, this.rainCooldownSec - safeDt);
         this.localNextWeatherSec -= safeDt;
         if (this.localNextWeatherSec <= 0) {
-          const next = this.pickOfflineWeather(this.targetWeather, this.timeHours);
+          const next = nextWeather(this.targetWeather, this.timeHours, !this.rainCooldownSec, Math.random());
+          if (isRain(this.targetWeather)) this.rainCooldownSec = 1800 + 28;
           this.weather = this.targetWeather;
           this.targetWeather = next;
           this.weatherTransition = 0;
           this.weatherTransitionSec = 28;
-          this.localNextWeatherSec = 200 + this.nextLocalRng() * 120;
+          this.localNextWeatherSec = weatherDurationSec(next, Math.random());
         }
       }
     }
@@ -579,7 +584,7 @@ export class EnvironmentCycleController implements IEnvironmentStateController {
       const rate = blendedRain > 0.05 ? 0.08 + blendedRain * 0.14 : 0.04;
       this.wetness = Math.min(targetWet, this.wetness + rate * safeDt);
     } else if (this.wetness > targetWet) {
-      const dryRate = this.timeHours >= 9 && this.timeHours <= 17 ? 0.045 : 0.025;
+      const dryRate = this.timeHours >= 9 && this.timeHours <= 17 ? 0.009 : 0.005;
       this.wetness = Math.max(targetWet, this.wetness - dryRate * safeDt);
     }
 
@@ -757,7 +762,7 @@ export class EnvironmentCycleController implements IEnvironmentStateController {
       rawLight[2],
     ];
 
-    const overcastTintDay = 0x7e94a8;
+    const overcastTintDay = 0x64788c;
     const overcastTintNight = 0x182538;
     const overcastRef = this.lerpHex(overcastTintDay, overcastTintNight, nightFactor);
     const stormDesat = clamp((cloudCoverage - 0.3) * 0.75 + rainIntensity * 0.35, 0, 0.78);
@@ -766,17 +771,17 @@ export class EnvironmentCycleController implements IEnvironmentStateController {
     let zenithColor = this.tintTowards(
       this.lerpHex(a.zenithColor, b.zenithColor, t),
       overcastRef,
-      stormDesat * 0.85
+      stormDesat * 1.14
     );
     let midColor = this.tintTowards(
       this.lerpHex(a.midColor, b.midColor, t),
       overcastRef,
-      stormDesat * 0.8
+      stormDesat * 1.26
     );
     let horizonColor = this.tintTowards(
       this.lerpHex(a.horizonColor, b.horizonColor, t),
       overcastRef,
-      Math.max(stormDesat * 0.72, mistDesat * 0.65)
+      Math.max(stormDesat * 1.05, mistDesat * 0.65)
     );
     const sunGlowColor = this.lerpHex(a.sunGlowColor, b.sunGlowColor, t);
     const cloudColor = this.scaleHex(this.lerpHex(a.cloudColor, b.cloudColor, t), cloudTintMult);
@@ -788,16 +793,16 @@ export class EnvironmentCycleController implements IEnvironmentStateController {
     const fogColor = this.tintTowards(
       this.lerpHex(a.fogColor, b.fogColor, t),
       overcastRef,
-      Math.max(stormDesat * 0.65, mistDesat * 0.5)
+      Math.max(stormDesat * 1.04, mistDesat * 0.5)
     );
     const fogHorizonColor = this.tintTowards(
       this.lerpHex(a.fogHorizonColor, b.fogHorizonColor, t),
       overcastRef,
-      Math.max(stormDesat * 0.65, mistDesat * 0.5)
+      Math.max(stormDesat * 1.04, mistDesat * 0.5)
     );
 
-    const fogNear = Math.max(42, lerp(a.fogNear, b.fogNear, t) / Math.pow(fogMultiplier, 0.62));
-    const fogFar = Math.max(210, lerp(a.fogFar, b.fogFar, t) / Math.pow(fogMultiplier, 0.48));
+    const fogNear = Math.max(20, lerp(a.fogNear, b.fogNear, t) * (1 - rainIntensity * .71) / Math.pow(fogMultiplier, 0.62));
+    const fogFar = Math.max(175, lerp(a.fogFar, b.fogFar, t) * (1 - rainIntensity * .61) / Math.pow(fogMultiplier, 0.48));
     const fogHeightFalloff = lerp(a.fogHeightFalloff, b.fogHeightFalloff, t);
     const fogHeightDensity = clamp(
       lerp(a.fogHeightDensity, b.fogHeightDensity, t) * fogMultiplier,
@@ -814,7 +819,9 @@ export class EnvironmentCycleController implements IEnvironmentStateController {
     }
 
     const baseLightIntensity = lerp(a.lightIntensity, b.lightIntensity, t);
-    const lightIntensity = baseLightIntensity * sunAttenuation + flash * 2.8;
+    // 阴雨时把直射光换成天光，减弱建筑边缘的硬阴影。
+    const diffuse = smoothstep(0.03, 0.64, rainIntensity);
+    const lightIntensity = baseLightIntensity * sunAttenuation * (1 - 0.76 * diffuse) + flash * 2.8;
     const lightColor =
       flash > 0.05
         ? this.tintTowards(this.lerpHex(a.lightColor, b.lightColor, t), 0xdbeeff, flash * 0.75)
@@ -827,7 +834,7 @@ export class EnvironmentCycleController implements IEnvironmentStateController {
     );
     const hemiGroundColor = this.lerpHex(a.hemiGroundColor, b.hemiGroundColor, t);
     const hemiIntensity =
-      lerp(a.hemiIntensity, b.hemiIntensity, t) * ambientAttenuation + flash * 0.45;
+      lerp(a.hemiIntensity, b.hemiIntensity, t) * ambientAttenuation + diffuse * (1 - nightFactor) * 0.36 + flash * 0.45;
 
     const shadowTint = this.lerpHex(a.shadowTint, b.shadowTint, t);
     const warmLift = this.lerpHex(a.warmLift, b.warmLift, t);
@@ -950,30 +957,5 @@ export class EnvironmentCycleController implements IEnvironmentStateController {
       serverSynced: authority === 'server',
       serverNowMs,
     };
-  }
-
-  private nextLocalRng(): number {
-    this.localRngSeed = (this.localRngSeed * 1664525 + 1013904223) >>> 0;
-    return this.localRngSeed / 4294967296;
-  }
-
-  private pickOfflineWeather(current: WeatherKind, timeHours: number): WeatherKind {
-    const isDawn = timeHours >= 4.5 && timeHours <= 8.5;
-    const weights: Record<WeatherKind, number> = {
-      clear: 0.42,
-      cloudy: 0.26,
-      misty: isDawn ? 0.22 : 0.08,
-      'light-rain': 0.15,
-      storm: 0.09,
-    };
-    weights[current] *= 0.25;
-    let total = 0;
-    for (const k of WEATHER_KIND_ORDER) total += weights[k];
-    let r = this.nextLocalRng() * total;
-    for (const k of WEATHER_KIND_ORDER) {
-      r -= weights[k];
-      if (r <= 0) return k;
-    }
-    return 'clear';
   }
 }

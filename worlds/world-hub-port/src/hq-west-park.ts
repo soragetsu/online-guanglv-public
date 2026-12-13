@@ -110,10 +110,17 @@ export function buildHqWestCulturalPark(
 
   // Bridge raised timber walkway deck (playable gentle walk-on bridge along Z!)
   urbanBatcher.addBox(4.8, 0.28, 11.4, mats.woodMat, [brX, 0.36, brZ], { castShadow: true });
-  // Smooth entry/exit wooden ramps
-  const rampGeo = new THREE.BoxGeometry(4.8, 0.16, 2.4);
-  urbanBatcher.add(rampGeo, mats.woodMat, { position: [brX, 0.24, brZ - 6.7], rotation: [0.14, 0, 0] });
-  urbanBatcher.add(rampGeo, mats.woodMat, { position: [brX, 0.24, brZ + 6.7], rotation: [-0.14, 0, 0] });
+  // 桥面与两端缓坡共用渲染和碰撞尺寸，避免角色穿入桥板。
+  physics.addStaticBox([brX, 0.36, brZ], [2.4, 0.14, 5.7]);
+  const run = 2.8;
+  const length = Math.hypot(run, 0.5);
+  const rampGeo = new THREE.BoxGeometry(4.8, 0.16, length);
+  for (const side of [-1, 1]) {
+    const pitch = side * Math.atan2(0.5, run);
+    const position: [number, number, number] = [brX, 0.17, brZ + side * (5.7 + run / 2)];
+    urbanBatcher.add(rampGeo, mats.woodMat, { position, rotation: [pitch, 0, 0] });
+    physics.addStaticBox(position, [2.4, 0.08, length / 2], 0, pitch);
+  }
   rampGeo.dispose();
 
   // Bridge side pillars + red/wood railings + 3-tier Dong drum-tower pagoda roofs!
@@ -133,15 +140,7 @@ export function buildHqWestCulturalPark(
   }
   // Covered bridge main tiled roof + central 2-tier mini Dong pagoda spire
   urbanBatcher.addBox(5.8, 0.34, 12.2, mats.qilouEaveMat, [brX, 4.18, brZ], { castShadow: true });
-  const tier1Geo = new THREE.ConeGeometry(3.4, 1.4, 4);
-  tier1Geo.rotateY(Math.PI / 4);
-  urbanBatcher.add(tier1Geo, mats.qilouEaveMat, { position: [brX, 5.15, brZ] }, { cast: true });
-  tier1Geo.dispose();
-  const tier2Geo = new THREE.ConeGeometry(2.2, 1.35, 4);
-  tier2Geo.rotateY(Math.PI / 4);
-  urbanBatcher.add(tier2Geo, mats.qilouEaveMat, { position: [brX, 6.45, brZ] }, { cast: true });
-  tier2Geo.dispose();
-  urbanBatcher.addCylinder(0.08, 0.14, 1.1, 6, mats.goldMat, [brX, 7.55, brZ]);
+  // 桥楼挑檐与花廊统一由滨江景观批次绘制。
 
   // 3. Sculpted Mini Guilin Karst Rockery Garden North of the Bridge (z ∈ [-122, -104])
   const rockGeo = new THREE.DodecahedronGeometry(1.0, 0);

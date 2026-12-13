@@ -230,7 +230,8 @@ export class RemotePlayerManager {
     const entry = this.entries.get(sessionId);
     if (!entry) return;
 
-    const prevNick = entry.state.nickname;
+    const previous = entry.state;
+    const prevNick = previous.nickname;
     const prevColor = entry.state.avatar.primaryColor;
     entry.state = { ...entry.state, ...patch };
 
@@ -248,9 +249,9 @@ export class RemotePlayerManager {
       void this.syncVisualModel(entry);
     }
     if (
-      patch.mode !== undefined ||
-      patch.vehicleKind !== undefined ||
-      patch.raft !== undefined ||
+      entry.state.mode !== previous.mode ||
+      entry.state.vehicleKind !== previous.vehicleKind ||
+      Boolean(entry.state.raft) !== Boolean(previous.raft) ||
       (this.scene?.userData.raftFactory && (patch.anim || patch.position)) ||
       patch.avatar
     ) {
@@ -295,6 +296,8 @@ export class RemotePlayerManager {
     if (!entry) return;
     entry.mixer?.stopAllAction();
     this.scene?.remove(entry.root);
+    // 使尚在加载的配饰失效，避免离线后重新挂到旧角色。
+    entry.avatarHolder.userData.__appearanceGen = undefined;
     StyleUnifier.disposeSubtree(entry.avatarHolder);
     StyleUnifier.disposeSubtree(entry.vehicleShell);
     const mat = entry.nameplate.material as THREE.SpriteMaterial;
@@ -442,7 +445,12 @@ export class RemotePlayerManager {
         castShadow: true,
         receiveShadow: true,
       });
-      if (!inst || !this.entries.has(entry.sessionId)) return;
+      if (!inst) return;
+      // 加载期间可能已换房、离线或更换形象。
+      if (this.entries.get(entry.sessionId) !== entry || entry.loadedGender !== gender) {
+        StyleUnifier.disposeSubtree(inst.root);
+        return;
+      }
 
       entry.mixer?.stopAllAction();
       StyleUnifier.disposeSubtree(entry.avatarHolder);

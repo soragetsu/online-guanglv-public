@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import {
   BloomEffect,
+  DepthOfFieldEffect,
   EffectComposer,
   EffectPass,
   HueSaturationEffect,
@@ -109,6 +110,30 @@ export class RenderPipeline {
     return this.tiltShiftEnabled;
   }
 
+  private lens: { aperture: number; focus: number; subject: THREE.Vector3 | null } | null = null;
+  private depthEffect: DepthOfFieldEffect | null = null;
+
+  // 景深只在摄影时创建，拖动光圈不重复分配渲染目标。
+  public setPhotoDepth(lens: typeof this.lens): void {
+    if (this.disposed) return;
+    const rebuild = !!this.lens !== !!lens;
+    this.lens = lens;
+    if (rebuild && this.activeScene && this.activeCamera && !this.isDirectMsaaPath()) {
+      this.rebuildComposer(this.activeScene, this.activeCamera);
+    }
+    this.syncPhotoDepth();
+  }
+
+  private syncPhotoDepth(): void {
+    const d = this.depthEffect;
+    if (!d || !this.lens) return;
+    const { aperture, focus, subject } = this.lens;
+    d.target = subject;
+    d.circleOfConfusionMaterial.focusDistance = focus;
+    d.circleOfConfusionMaterial.focusRange = aperture * 1.6;
+    d.bokehScale = 5 / aperture;
+  }
+
   public setTiltShiftEnabled(enabled: boolean): void {
     if (this.tiltShiftEnabled === enabled) return;
     this.tiltShiftEnabled = enabled;
@@ -171,8 +196,9 @@ export class RenderPipeline {
       this.renderPass.mainCamera = camera;
     }
     if (this.n8aoPass) {
-      this.n8aoPass.mainScene = scene;
-      this.n8aoPass.mainCamera = camera;
+      // N8AO 直接读取实例字段，继承的 mainScene 与 mainCamera 设置器为空。
+      this.n8aoPass.scene = scene;
+      this.n8aoPass.camera = camera;
     }
     if (this.finalEffectPass) {
       this.finalEffectPass.mainScene = scene;
@@ -220,6 +246,12 @@ export class RenderPipeline {
       cfg.transparencyAware = true;
       cfg.transparencyAware = false;
       composer.addPass(n8aoPass);
+    }
+
+    if (this.lens) {
+      this.depthEffect = new DepthOfFieldEffect(camera, { resolutionScale: 0.5 });
+      this.syncPhotoDepth();
+      composer.addPass(new EffectPass(camera, this.depthEffect));
     }
 
     // 3. Single Combined Final EffectPass
@@ -362,6 +394,7 @@ export class RenderPipeline {
       this.composer.dispose();
       this.composer = null;
     }
+    this.depthEffect = null;
     this.renderPass = null;
     this.finalEffectPass = null;
     this.bloomEffect = null;

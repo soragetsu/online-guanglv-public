@@ -48,6 +48,8 @@ export const WalletPassportModal: React.FC<WalletPassportModalProps> = ({
 
   if (!open) return null;
 
+  const state = useHudStore.getState();
+  const canGuide = state.currentWorld?.isHub && state.telemetry.mode==='on-foot';
   const stampedIds = new Set(economy.stamps.map((s) => s.stampId));
   const catalogEntries = getDynamicPassportCatalog();
   const catalogIdSet = new Set(catalogEntries.map((c) => c.id));
@@ -74,7 +76,7 @@ export const WalletPassportModal: React.FC<WalletPassportModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#092226]/50 p-3 backdrop-blur-md sm:p-6"
+      className="travel-book fixed inset-0 z-50 flex items-center justify-center bg-[#092226]/50 p-3 backdrop-blur-md sm:p-6"
       onClick={onClose}
     >
       <div
@@ -88,7 +90,7 @@ export const WalletPassportModal: React.FC<WalletPassportModalProps> = ({
               className="flex h-11 w-11 items-center justify-center rounded-2xl text-lg font-black text-white shadow-sm"
               style={{ backgroundColor: profile.avatar.primaryColor }}
             >
-              {profile.avatar.gender === 'female' ? '👧' : '👦'}
+              <i className="sun-medal"/>
             </div>
             <div>
               <div className="flex items-center gap-2">
@@ -98,7 +100,7 @@ export const WalletPassportModal: React.FC<WalletPassportModalProps> = ({
                 </span>
               </div>
               <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs font-bold text-[#476661]">
-                <span className="text-amber-700">🪙 当前余额：{economy.coins} 广旅币</span>
+                <span className="text-amber-700">余额 {economy.coins} 广旅币</span>
                 <span>累计赚取：{economy.totalEarnedCoins}</span>
                 <span>
                   护照：{economy.stamps.length}/{passportTotal}
@@ -116,7 +118,7 @@ export const WalletPassportModal: React.FC<WalletPassportModalProps> = ({
               }}
               className="cursor-pointer rounded-full border border-teal-700/20 bg-white px-3 py-1.5 text-xs font-extrabold text-teal-800 hover:bg-teal-50"
             >
-              👕 换装商店
+              个人中心 · 换装
             </button>
             <button
               type="button"
@@ -132,9 +134,9 @@ export const WalletPassportModal: React.FC<WalletPassportModalProps> = ({
         <div className="flex gap-2 border-b border-teal-900/10 px-5 py-2.5">
           {(
             [
-              { id: 'passport', label: `🗺️ 探索护照 (${economy.stamps.length}/${passportTotal})` },
-              { id: 'vouchers', label: `🎟️ 文旅礼遇券 (${economy.vouchers.length})` },
-              { id: 'ledger', label: `📒 广旅币账本 (${economy.recentLedger.length})` },
+              { id: 'passport', label: `旅行护照 (${economy.stamps.length}/${passportTotal})` },
+              { id: 'vouchers', label: `礼遇券 (${economy.vouchers.length})` },
+              { id: 'ledger', label: `广旅币账本 (${economy.recentLedger.length})` },
             ] as const
           ).map((t) => (
             <button
@@ -159,12 +161,12 @@ export const WalletPassportModal: React.FC<WalletPassportModalProps> = ({
             <CanyonAlbum user={profile.userId} onVoucher={() => setTab('vouchers')} />
           )}
           {tab === 'passport' && (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="stamp-pages grid grid-cols-1 gap-3 sm:grid-cols-2">
               {passportList.map((lm) => {
                 const done = stampedIds.has(lm.id);
                 return (
                   <div
-                    key={lm.id}
+                    key={lm.id} data-location={lm.id} data-stamped={done}
                     className={[
                       'flex items-center justify-between rounded-2xl border p-3.5',
                       done
@@ -175,6 +177,8 @@ export const WalletPassportModal: React.FC<WalletPassportModalProps> = ({
                     <div>
                       <div className="text-xs font-black text-[#0f2926]">{lm.label}</div>
                       <div className="mt-0.5 text-[11px] text-[#476661]">{lm.worldName}</div>
+                      {canGuide && ['hq-exhibition-pillar','nanning-hotel-pillar','qilou-stall-liubao-tea','hq-west-cultural-park','yongjiang-bridge-pillar','westbank-camping-hub'].includes(lm.id) &&
+                        <button className="stamp-link" onClick={()=>{useHudStore.setState({guideRequest:lm.id});onClose()}}>地图查看 ↗</button>}
                     </div>
                     <div className="text-right">
                       <span
@@ -185,7 +189,7 @@ export const WalletPassportModal: React.FC<WalletPassportModalProps> = ({
                             : 'bg-amber-500/15 text-amber-800',
                         ].join(' ')}
                       >
-                        {done ? '✓ 已盖章' : `🪙 +${lm.rewardCoins}`}
+                        {done ? '已盖章' : `广旅币 +${lm.rewardCoins}`}
                       </span>
                     </div>
                   </div>

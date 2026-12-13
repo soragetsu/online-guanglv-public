@@ -325,3 +325,32 @@ export function computeClockHoursFromServerState(
   const dayFraction = (elapsedSec * state.timeScale) / state.cycleDurationSec;
   return normalizeTimeHours(dayFraction * 24);
 }
+
+// 持续时间按现实秒计。长晴短雨，权重按累计时长校准，不能直接按抽取次数分配。
+export const WEATHER_MINUTES: Record<WeatherKind, [number, number]> = {
+  clear: [15, 30], cloudy: [8, 15], misty: [5, 10], 'light-rain': [3, 6], storm: [2, 4],
+};
+
+export function weatherDurationSec(kind: WeatherKind, random: number): number {
+  const [min, max] = WEATHER_MINUTES[kind];
+  return Math.round(60 * (min + (max - min) * random));
+}
+
+export function isRain(kind: WeatherKind): boolean {
+  return kind === 'light-rain' || kind === 'storm';
+}
+
+// 仅多云允许转雨。冷却从雨丝完全淡出后开始，时钟倍速不影响间隔。
+export function nextWeather(
+  current: WeatherKind, hour: number, canRain: boolean, random: number
+): WeatherKind {
+  if (isRain(current)) return 'clear';
+  if (current === 'clear') {
+    const dawn = hour >= 4.5 && hour < 8.5;
+    return random < (dawn ? 0.72 : 0.34) ? 'misty' : 'cloudy';
+  }
+  if (current === 'misty') return random < 0.46 ? 'clear' : 'cloudy';
+  if (!canRain || random >= 0.85) return 'clear';
+  const afternoon = hour >= 13 && hour < 19;
+  return random < 0.85 * (afternoon ? 0.35 : 0.16) ? 'storm' : 'light-rain';
+}

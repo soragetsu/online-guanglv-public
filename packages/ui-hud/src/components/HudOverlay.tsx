@@ -31,6 +31,7 @@ import { VirtualJoystick } from './VirtualJoystick';
 import { WalletPassportModal } from './WalletPassportModal';
 
 export interface HudOverlayProps {
+  cityGuide?: React.ReactNode;
   onSelectWorld: (worldId: string) => void;
   onStickChange: (x: number, y: number) => void;
   onDrivePedalsChange?: (steer: number, throttle: number, brake: boolean) => void;
@@ -95,6 +96,7 @@ export interface HudOverlayProps {
 }
 
 export const HudOverlay: React.FC<HudOverlayProps> = ({
+  cityGuide,
   onSelectWorld,
   onStickChange,
   onDrivePedalsChange,
@@ -162,7 +164,9 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   const seatedLabel = useHudStore((s) => s.telemetry.seatedLabel ?? null);
   const nearbySeatLabel = useHudStore((s) => s.telemetry.nearbySeat?.label ?? null);
   const qualityTier = useHudStore((s) => s.qualityTier);
-  const perfStats = useHudStore((s) => s.perfStats);
+  // 关闭统计面板时不让每半秒的采样触发整个界面更新。
+  const perfStats = useHudStore(s =>
+    s.debugVisible || s.colliderDebugVisible || s.perfOverlayVisible ? s.perfStats : null);
   const debugVisible = useHudStore((s) => s.debugVisible);
   const perfOverlayVisible = useHudStore((s) => s.perfOverlayVisible);
   const colliderDebugVisible = useHudStore((s) => s.colliderDebugVisible);
@@ -219,6 +223,32 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
     mobileUi.menuDrawerOpen ||
     mobileUi.iosPwaModalOpen;
 
+  const mobileCity = isCompactMobile && currentWorld?.isHub && isReady && !isDriving;
+  const city = Boolean(cityGuide && currentWorld?.isHub && isReady && !isCompactMobile && !isDriving);
+  const [tools, setTools] = useState(false);
+  const [viewfinder, setViewfinder] = useState(true);
+  const simple = !!cityGuide && !isCompactMobile && isReady && !debugVisible && !colliderDebugVisible;
+  const [large,setLarge] = useState(false);
+  const [minimal,setMinimal] = useState(false);
+  React.useEffect(()=>{
+    if(!tools)return;
+    const close=(e:KeyboardEvent)=>{if(e.code==='Escape'){setTools(false);setEnvPanelOpen(false)}};
+    window.addEventListener('keydown',close);
+    return ()=>window.removeEventListener('keydown',close);
+  },[tools]);
+  const clean = !isCompactMobile && photoMode && !viewfinder;
+  React.useEffect(() => {
+    if (!city || anyModalOpen || photoMode) setTools(false);
+    if (isCompactMobile || !photoMode) return;
+    const toggle = (e: KeyboardEvent) => {
+      if (e.code === 'KeyH' && !e.repeat) setViewfinder(v => !v);
+    };
+    window.addEventListener('keydown', toggle);
+    return () => {
+      window.removeEventListener('keydown', toggle);
+      setViewfinder(true);
+    };
+  }, [city, anyModalOpen, photoMode, isCompactMobile]);
   const handleFullscreenClick = () => {
     if (mobileUi.isIosSafariPromptable && !mobileUi.fullscreenSupported) {
       setIosPwaModalOpen(true);
@@ -229,22 +259,22 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 
   return (
     <>
-      {/* Mobile Ultra-Minimalist Corner HUD (AAA Game Budget: >= 82% open viewport!) */}
+      {mobileCity && <div className="handheld" hidden={photoMode || anyModalOpen}>{cityGuide}</div>}
       {!photoMode && !onboardingOpen && !fishingActive && !raftingActive && isCompactMobile && (
         <div
-          className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-start justify-between gap-2"
+          className={`touch-bar pointer-events-none fixed inset-x-0 top-0 z-30 flex items-start justify-between gap-2 ${mobileCity ? "touch-city" : ""}`}
           style={{
             paddingTop: 'max(8px, var(--sat))',
             paddingLeft: 'max(10px, var(--sal))',
             paddingRight: 'max(10px, var(--sar))',
           }}
         >
-          {/* Top-Left: Single-Line Compact Brand & Wallet Pill */}
+          {mobileCity ? <div /> : (
           <div className="flex min-w-0 flex-col gap-1">
             <button
               type="button"
               onClick={onOpenWallet}
-              className="pointer-events-auto flex max-w-[230px] items-center gap-1.5 rounded-full border border-teal-900/15 bg-[#fbfdf9]/84 py-1 pl-1.5 pr-2.5 text-[#0f2926] shadow-[0_6px_18px_rgba(15,41,38,0.14)] backdrop-blur-md active:scale-95"
+              className="touch-wallet pointer-events-auto flex max-w-[230px] items-center gap-1.5 rounded-full border border-teal-900/15 bg-[#fbfdf9]/84 py-1 pl-1.5 pr-2.5 text-[#0f2926] shadow-[0_6px_18px_rgba(15,41,38,0.14)] backdrop-blur-md active:scale-95"
             >
               <div className="relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-teal-700/15 bg-white p-0.5">
                 <img
@@ -258,7 +288,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                   }`}
                 />
               </div>
-              <span className="truncate text-[11px] font-black text-[#0f2926]">
+              <span className="truncate text-[11px] font-black text-inherit">
                 {currentWorld ? currentWorld.shortName : '广旅'}
               </span>
               <span className="text-teal-900/20">|</span>
@@ -283,16 +313,16 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             )}
           </div>
 
-          {/* Top-Right: Ultra-Clean 3-Button Glass Cluster (MiniGames / Fullscreen / Drawer) */}
+          )}
           <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
-            <button
+            {!mobileCity && <button
               type="button"
               onClick={() => onOpenMiniGameHub?.('games')}
               aria-label="游乐与图鉴"
               className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-amber-500/35 bg-[#fffdf5]/88 text-base shadow-[0_6px_16px_rgba(15,41,38,0.14)] backdrop-blur-md active:scale-92"
             >
               🎣
-            </button>
+            </button>}
 
             {(mobileUi.fullscreenSupported || mobileUi.isIosSafariPromptable) && (
               <button
@@ -337,7 +367,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
       {/* Lightweight Dismissible Portrait -> Landscape Hint Pill (non-blocking!) */}
       {isCompactMobile &&
         mobileUi.isPortrait &&
-        !mobileUi.landscapeHintDismissed &&
+        !currentWorld?.isHub && !mobileUi.landscapeHintDismissed &&
         !photoMode &&
         !anyModalOpen &&
         isReady && (
@@ -375,7 +405,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
       {/* One-time Lightweight iOS Safari Add-to-Home-Screen Fullscreen Banner */}
       {isCompactMobile &&
         mobileUi.isIosSafariPromptable &&
-        !mobileUi.iosPwaHintDismissed &&
+        !currentWorld?.isHub && !mobileUi.iosPwaHintDismissed &&
         !mobileUi.isPortrait &&
         !photoMode &&
         !anyModalOpen &&
@@ -405,8 +435,42 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           </div>
         )}
 
+      {simple && !anyModalOpen && !inTunnel && (
+        <div className={'travel-ui'+(large?' large':'')+(minimal?' minimal':'')}>
+          {city && <div hidden={photoMode || tools}>{cityGuide}</div>}
+          {!photoMode && <>
+            <button className="bg-tools" aria-expanded={tools} onClick={()=>{setTools(!tools);setEnvPanelOpen(false)}}>
+              <svg viewBox="0 0 24 24" width="28" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M2 5H22M2 12H22M2 19H22"/></svg>
+              {tools?'收起':'菜单'}
+            </button>
+            {!city && <div className="travel-quick"><button onClick={onTogglePhotoMode}>摄影</button><button onClick={onOpenWallet}>游章</button></div>}
+            {tools && <aside className="travel-menu">
+              <h2><i className="sun-medal"/>八桂行旅</h2>
+              <p>{profile.nickname}　·　{economy.coins} 广旅币　·　{networkStatus==='online'?onlineCount+' 人在线':'本机漫游'}</p>
+              <section>
+                <button onClick={onOpenWardrobe}>个人中心 · 换装</button>
+                <button onClick={onOpenWallet}>旅行护照　{stampedCount}</button>
+                <button onClick={()=>onOpenMiniGameHub?.('games')}>游乐与图鉴</button>
+                <button onClick={onTogglePhotoMode}>行旅摄影　P</button>
+                <button onClick={handleFullscreenClick}>切换全屏</button>
+                <button onClick={()=>setEmoteMenuOpen(!emoteMenuOpen)}>联机互动</button>
+                {emoteMenuOpen && QUICK_EMOTES.map(em=><button key={em.id} onClick={()=>{onTriggerEmote(em.id);setTools(false)}}>{em.label}</button>)}
+                <button onClick={onToggleMute}>音效　{audioMuted?'关':'开'}</button>
+                <button onClick={onToggleBgmMute}>音乐　{bgmMuted?'关':'开'}</button>
+                <button onClick={onNextBgmTrack} title={bgmTrackName}>下一曲</button>
+                <button onClick={()=>onChangeQualityTier?.(VISUAL_QUALITY_TIERS[(VISUAL_QUALITY_TIERS.indexOf(qualityTier)+1)%VISUAL_QUALITY_TIERS.length])}>画质　{QUALITY_PROFILE_SPECS[qualityTier].shortLabel}</button>
+                <button onClick={onToggleTiltShift}>移轴　{tiltShiftEnabled?'开':'关'}</button>
+                <button onClick={()=>setLarge(!large)}>大字　{large?'开':'关'}</button>
+                <button onClick={()=>setMinimal(!minimal)}>精简　{minimal?'开':'关'}</button>
+                <button title={'当前时间天气：'+environment.timeFormatted} disabled={!onUpdateEnvironment} onClick={()=>setEnvPanelOpen(!envPanelOpen)}>{environment.timeFormatted}　{environment.weatherLabel}</button>
+              </section>
+              {onUpdateEnvironment && envPanelOpen && <EnvironmentControlPanel environment={environment} onUpdateEnvironment={onUpdateEnvironment} onClose={()=>setEnvPanelOpen(false)}/>}
+            </aside>}
+          </>}
+        </div>
+      )}
       {/* Desktop Minimalist Cultural-Tourism HUD (hidden on compact mobile, Photo Mode, Onboarding, Fishing, or Rafting!) */}
-      {!photoMode && !onboardingOpen && !fishingActive && !raftingActive && !isCompactMobile && (
+      {!photoMode && !onboardingOpen && !fishingActive && !raftingActive && !isCompactMobile && !simple && (
         <div className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-start justify-between gap-2 p-3 sm:p-4">
           {/* Top-Left: Official Brand Capsule + Live Online Pill + Clickable Coins/Passport */}
           <div className="flex flex-col gap-1.5">
@@ -582,10 +646,11 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               <div className="relative">
                 <button
                   type="button"
+                  disabled={!onUpdateEnvironment}
                   onClick={() => setEnvPanelOpen((v) => !v)}
-                  title={`当前时间天气：${environment.timeFormatted} ${environment.phaseLabel} · ${environment.weatherLabel}（点击打开时间与天气控制面板）`}
+                  title={`当前时间天气：${environment.timeFormatted} ${environment.phaseLabel} · ${environment.weatherLabel}`}
                   className={[
-                    'flex h-8 cursor-pointer items-center gap-1 rounded-full px-2.5 text-xs font-bold transition',
+                    'flex h-8 cursor-pointer disabled:cursor-default items-center gap-1 rounded-full px-2.5 text-xs font-bold transition',
                     envPanelOpen
                       ? 'bg-amber-500 text-white shadow-xs'
                       : 'text-amber-900 hover:bg-amber-500/15',
@@ -596,7 +661,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                   <span className="hidden sm:inline">{environment.weatherLabel}</span>
                 </button>
 
-                {envPanelOpen && (
+                {onUpdateEnvironment && envPanelOpen && (
                   <div className="absolute top-10 right-0 z-50">
                     <EnvironmentControlPanel
                       environment={environment}
@@ -696,7 +761,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             )}
 
             {/* Technical Performance Telemetry — HIDDEN BY DEFAULT, toggled by F3/F4 */}
-            {(debugVisible || colliderDebugVisible) && (
+            {perfStats && (debugVisible || colliderDebugVisible) && (
               <div className="flex items-center gap-2 rounded-full border border-teal-900/15 bg-[#fbfdf9]/90 px-3 py-1 font-mono text-[11px] font-semibold text-[#0f2926] shadow-sm backdrop-blur-md">
                 <span className="text-emerald-700">{perfStats.fps} FPS</span>
                 <span className="text-teal-900/25">|</span>
@@ -716,7 +781,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
       )}
 
       {/* Juicy Floating Coin Gain Popups */}
-      {coinPopups.length > 0 && (
+      {!clean && coinPopups.length > 0 && (
         <div className="pointer-events-none fixed left-4 top-28 z-50 flex flex-col gap-1.5">
           {coinPopups.map((p) => (
             <div
@@ -781,7 +846,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         isReady &&
         (nearbyInteractableId || nearbyVehicleId) &&
         !isDriving && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 flex justify-center px-3">
+        <div className="travel-interact pointer-events-none fixed inset-x-0 bottom-20 z-30 flex justify-center px-3">
           {nearbyInteractableId ? (
             <button
               type="button"
@@ -812,7 +877,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
       )}
 
       {/* Lightweight Toast Notification */}
-      {toastMessage && (
+      {!clean && toastMessage && (
         <div className="pointer-events-none fixed inset-x-0 top-16 z-50 flex justify-center px-4">
           <div className="rounded-full border border-teal-600/25 bg-[#fbfdf9]/95 px-4 py-2 text-xs font-extrabold text-teal-900 shadow-lg backdrop-blur-md">
             {toastMessage}
@@ -822,7 +887,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 
       {/* Bright Cultural-Tourism Boot Screen */}
       {!isReady && (
-        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-gradient-to-b from-[#e0f5f9] via-[#f4faf8] to-[#eef5ee] text-[#0f2926]">
+        <div className="travel-boot fixed inset-0 z-50 flex flex-col items-center justify-center bg-gradient-to-b from-[#e0f5f9] via-[#f4faf8] to-[#eef5ee] text-[#0f2926]">
           <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-teal-700/15 bg-white p-2.5 shadow-lg">
             <img
               src="/assets/logos/guanglv-group.png"
@@ -832,16 +897,16 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           </div>
           <div className="mt-4 h-7 w-7 animate-spin rounded-full border-3 border-teal-600 border-t-transparent" />
           <div className="mt-3 text-base font-black tracking-wide">
-            正在进入《网上广旅》广旅总部活力城…
+            八桂行旅
           </div>
           <div className="mt-1 text-xs text-[#476661]">
-            加载青绿山水街区、多端联机与广旅文旅账本
+            正在进入网上广旅…
           </div>
         </div>
       )}
 
       {/* Driving Speedometer Arc / Minimal Roaming Compass */}
-      {!onboardingOpen && !fishingActive && !activeMiniGame && <SpeedometerHud />}
+      {(!simple || isDriving) && !clean && !onboardingOpen && !fishingActive && !activeMiniGame && <SpeedometerHud />}
 
       {/* Mobile AAA Virtual Controls (Dynamic Floating Joystick + Ergonomic Thumb Arc + Driving Pedals) */}
       {!photoMode && !anyModalOpen && (
@@ -856,7 +921,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
       )}
 
       {/* Optional Lightweight Live Performance Pill (Mobile Drawer toggle / ?perf=1, default OFF) */}
-      {perfOverlayVisible && !onboardingOpen && (
+      {perfStats && !clean && perfOverlayVisible && !onboardingOpen && (
         <div
           id="guanglv-perf-pill"
           className="pointer-events-none fixed left-1/2 z-40 -translate-x-1/2"
@@ -911,7 +976,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
       />
 
       {/* World Switcher Bar */}
-      {!onboardingOpen && !wardrobeOpen && !fishingActive && !raftingActive && !activeMiniGame && (
+      {(!simple || tools || !currentWorld?.isHub) && !clean && !onboardingOpen && !wardrobeOpen && !fishingActive && !raftingActive && !activeMiniGame && (
         <CarNavBar onSelectWorld={onSelectWorld} />
       )}
 
@@ -935,7 +1000,9 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
       />
 
       {/* Photo Postcard Mode Viewfinder */}
+      <div hidden={clean}>
       <PostcardOverlay
+        onHide={() => setViewfinder(false)}
         onCapturePostcard={onCapturePostcard}
         onExitPhotoMode={onTogglePhotoMode}
         onChangePose={onChangePhotoPose}
@@ -945,6 +1012,8 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         onPurchaseCosmetic={onPurchaseCosmetic}
         onPhotoTouchChange={onPhotoTouchChange}
       />
+
+      </div>
 
       {/* M5 Unified Mini-Game Plugin Modal (Fruit Merge / Bagui Match-3 / Drum Tower Stack / H5 Sandbox) */}
       <MiniGameModal

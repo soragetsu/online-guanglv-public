@@ -1,0 +1,41 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>八桂行旅 · 第二版实机</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a2525;color:#fff1ce;font:15px/1.5 system-ui}header,footer,nav{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 3vw}header,footer{justify-content:space-between}h1{font:700 28px KaiTi,serif;margin:0}nav{padding-top:0;gap:6px}button,a{color:inherit;cursor:pointer;border:1px solid #e3c88860;background:none;font:inherit;padding:6px 12px;text-decoration:none}button:hover,a:hover{border-color:#fff0bc}button[aria-pressed=true],header a:first-child{background:#edcd8e;color:#102d26}img{width:100%;height:calc(100dvh - 198px);min-height:340px;display:block;object-fit:contain;background:#031418}footer{color:#f2d294}button:disabled{opacity:.4;cursor:default}
+</style>
+<header><h1>八桂行旅　·　第二版实机</h1><div><a href="http://127.0.0.1:5322/?skipOnboarding=1">玩家试玩 ↗</a> <a href="http://127.0.0.1:5323/?skipOnboarding=1">开发版 ↗</a></div></header>
+<nav></nav><img alt="第二版实机画面"><footer><span></span><div><button id="compare">切换旧版</button> <a id="full">原尺寸 ↗</a></div></footer>
+<script>
+const shots=[
+ ['photo','行旅摄影','按 P 打开工作台，H 隐藏工具，回车保存，Esc 返回。','tools'],
+ ['lens','镜头调节','34 mm、光圈 2、曝光 +0.4、饱和度 75、倾斜 8°。'],
+ ['film','滤镜','胶片旧梦，保留前一张的镜头设置。'],
+ ['album','相册','在当前浏览器按用户保存最近十二张。'],
+ ['wide.png','实际导出','玩家版选择电影宽幅后下载的原始 PNG。'],
+ ['map','导览图','十个目的地可选，地图道路、玩家和目标按游戏坐标绘制。','map'],
+ ['day','铜鼓广场','抵达时的题字会自动淡出。','day'],
+ ['guide','步行引路','从广场向东，到骑楼转向北。','guide'],
+ ['arrival','抵达','连续步行抵达老友粉摊。','arrival'],
+ ['night','骑楼夜景','开发版切至 21 时。','night'],
+ ['night-clean','夜景净屏','摄影时隐藏主城对白。'],
+ ['book','游章册','支持从主城游章打开对应地点。'],
+ ['profile','个人中心','换装与个人形象。'],
+ ['menu','菜单','音效、画质、字号及精简显示。'],
+ ['drive','驾驶','接驳车行驶中的车速、转速与挡位。'],
+ ['world-gulongshan','古龙山','接驳车跨世界。'],
+ ['world-hub-port','返回主城','返回主城后驾驶界面恢复。'],
+ ['prod-mobile','手机横屏','844 × 390 浏览器模拟，保留原触控层。']
+];
+let current=0,old=false;
+const nav=document.querySelector('nav'),image=document.querySelector('img'),compare=document.querySelector('#compare');
+function render(){
+ const [file,title,desc,prior]=shots[current];
+ image.src=document.querySelector('#full').href=old?'../'+prior+'.jpg':file.includes('.')?file:file+'.jpg';
+ document.querySelector('footer span').textContent=old?'第一版实机 · '+title:desc;
+ compare.disabled=!prior;compare.textContent=old?'返回第二版':'切换旧版';
+ [...nav.children].forEach((button,i)=>button.setAttribute('aria-pressed',current===i));
+}
+shots.forEach((s,i)=>{const button=document.createElement('button');button.textContent=s[1];button.onclick=()=>{current=i;old=false;render()};nav.append(button)});
+compare.onclick=()=>{old=!old;render()};
+onkeydown=e=>{if(e.code==='Space'){e.preventDefault();compare.click()}if(['ArrowLeft','ArrowRight'].includes(e.code))nav.children[(current+(e.code==='ArrowLeft'?-1:1)+shots.length)%shots.length].click()};
+render()
+</script></html>

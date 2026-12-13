@@ -33,6 +33,7 @@ export class PhotoCameraController {
   private readonly lookDir = new THREE.Vector3();
   private readonly lookTarget = new THREE.Vector3();
 
+  public rollDegrees = 0;
   private yaw = 0;
   private pitch = 0;
   private fov = DEFAULT_FOV;
@@ -69,10 +70,13 @@ export class PhotoCameraController {
 
     this.fov = clamp(camera.fov, MIN_FOV, MAX_FOV);
     this.targetFov = this.fov;
+    camera.userData.travelPhotography = true;
     this.active = true;
   }
 
   public exit(camera: THREE.PerspectiveCamera, restoreFov = 58): void {
+    delete camera.userData.travelPhotography;
+    this.rollDegrees = 0;
     this.active = false;
     camera.fov = restoreFov;
     camera.updateProjectionMatrix();
@@ -194,5 +198,6 @@ export class PhotoCameraController {
     this.lookTarget.copy(this.position).add(this.lookDir);
     camera.position.copy(this.position);
     camera.lookAt(this.lookTarget);
+    camera.rotateZ(THREE.MathUtils.degToRad(this.rollDegrees));
   }
 }

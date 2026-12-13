@@ -1,0 +1,64 @@
+.city-walk {position:absolute;left:16px;top:142px;z-index:32;color:#164842;font:13px/1.5 system-ui,sans-serif;pointer-events:none}
+.city-walk button,.walk-sheet {pointer-events:auto}
+.walk-toggle,.walk-sheet {background:#fffdf4f5;border:1px solid #ffffffad;box-shadow:0 5px 22px #042e3330;border-radius:18px}
+.walk-toggle {display:flex;align-items:center;gap:12px;padding:7px 14px;font-weight:700}
+.walk-toggle b {background:#106957;color:white;padding:1px 9px;border-radius:14px}
+.walk-sheet {margin-top:6px;width:min(318px,90vw);padding:16px;max-height:calc(var(--app-height, 100vh) - 202px);overflow:auto}
+.walk-sheet strong {font-size:17px}
+.walk-sheet p {margin:3px 0 10px;color:#516a64;font-size:12px}
+.walk-sheet button,.walk-sheet div {padding:10px 0;border-top:1px dashed #bdcbc1;width:100%}
+.walk-sheet button {display:flex;justify-content:space-between;align-items:center}
+.walk-sheet button span {color:#096953;background:#d8efe3;padding:3px 7px;border-radius:9px}
+.walk-sheet button:hover:enabled span {background:#126955;color:white}
+@media(max-height:560px),(max-width:720px){.city-walk{top:62px;left:14px;font-size:12px}.walk-sheet{max-height:calc(var(--app-height, 100vh) - 116px)}}
+
+/* 八桂行旅：桌面漫游层。触控布局沿用移动端抽屉与摇杆。 */
+.bagui {
+  --edge: clamp(18px, 2vw, 42px);
+  --dial: clamp(124px, 15vh, 180px);
+  position: fixed; inset: 0; z-index: 31; pointer-events: none;
+  color: #fff8df; font: 600 15px/1.5 "Microsoft YaHei", sans-serif;
+  background: radial-gradient(ellipse 340px 260px at top left,#051e21b8,transparent),
+    radial-gradient(ellipse 350px 160px at top right,#051e21a8,transparent),
+    radial-gradient(ellipse 360px 180px at bottom left,#051e21a3,transparent);
+  text-shadow: 0 1px 4px #041a19,0 0 10px #052623;
+}
+.bagui button,.bg-tools {pointer-events:auto; cursor:pointer; text-shadow:inherit}
+.bagui button:hover,.bg-tools:hover {color:#ffce78}
+.bg-compass {position:absolute;top:16px;left:var(--edge);width:var(--dial);filter:drop-shadow(0 4px 9px #00191873)}
+.bg-time {position:absolute;left:var(--edge);width:var(--dial);top:calc(var(--dial) + 14px);text-align:center;font-variant-numeric:tabular-nums}
+.bagui nav,.bagui footer {display:flex;align-items:center;gap:18px;position:absolute}
+.bagui nav {top:28px;right:var(--edge)}
+.bagui nav button {padding:5px;filter:drop-shadow(0 2px 3px #052825)}
+.bagui nav svg {width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
+.bagui nav button:last-child svg {width:43px;height:43px;color:#ffe2a1}
+.bagui footer {bottom:30px;left:calc(var(--edge) + 10px)}
+.bagui kbd {padding:2px 7px;border:1px solid #ffedc9aa;border-radius:4px;margin-right:8px;background:#122f2d91}
+.bg-tools,.city-trip .walk-toggle {font:600 14px/1.6 "Microsoft YaHei",sans-serif;color:#fff4d6;border:0;border-radius:2px;background:#092d2be0;padding:6px 13px;box-shadow:none}
+.bg-tools {position:fixed;bottom:30px;right:2vw;z-index:34}
+.city-trip {top:auto;left:auto;right:calc(2vw + 94px);bottom:30px}
+.city-trip .walk-toggle b {background:none;color:#ffd891;padding:0}
+.city-trip .walk-sheet {position:absolute;bottom:44px;right:0;max-height:70vh}
+.bg-place,.bg-guide {position:absolute;display:flex;align-items:center;gap:16px}
+.bg-place {left:var(--edge);bottom:16%;letter-spacing:.2em;padding:17px 75px 17px 14px;background:linear-gradient(90deg,#092f30bb,transparent);animation:arrival 3.2s both}
+.bg-place svg {width:62px;color:#ffdb8c}
+.bg-place strong {display:block;font:700 clamp(30px,3vw,54px)/1.4 KaiTi,STKaiti,serif;letter-spacing:.13em}
+@keyframes arrival {0%{opacity:0;transform:translateY(12px)}18%,78%{opacity:1;transform:none}100%{opacity:0}}
+.bg-guide {left:50%;transform:translateX(-50%);top:30px;background:linear-gradient(90deg,transparent,#062e2df2 14% 86%,transparent);padding:6px 48px;white-space:nowrap}
+.bg-guide span {font-size:26px;color:#ffd483}
+.bagui dialog {pointer-events:auto;margin:auto;width:min(1120px,94vw);max-height:92vh;border:1px solid #ffdda3;background:#faf2dc;color:#123f38;text-shadow:none}
+.bagui dialog::backdrop {background:#061f21b8}
+.bg-atlas {display:grid;grid-template-columns:clamp(240px,25vw,320px) 1fr}
+.bg-atlas aside {padding:clamp(14px,3vh,32px)}
+.bg-atlas h2 {font:700 30px/1.8 KaiTi,serif;letter-spacing:.14em}
+.bg-atlas aside button {display:block;width:100%;padding:clamp(5px,1.1vh,12px) 8px;text-align:left;border-bottom:1px solid #a687544d}
+.bg-atlas aside small {color:#96683a;letter-spacing:.05em}
+.bg-atlas button small {float:right;color:inherit}
+.bg-atlas aside button:hover,.bg-atlas [aria-pressed=true] {background:#ead8b2;color:#683f18}
+.bg-atlas aside .bg-start {background:#104943;color:#ffe5a6;margin-top:16px;text-align:center;letter-spacing:.2em}
+.bg-atlas main {display:grid;align-items:center;position:relative;background:#41665b;color:#fff5cf}
+.bg-atlas svg {width:100%}
+.bg-close,.bg-atlas p {position:absolute;right:18px;background:#0c3532;padding:7px 14px}
+.bg-close {top:14px;z-index:1}
+.bg-atlas p {bottom:14px;pointer-events:none}
+@media(prefers-reduced-motion:reduce){.bg-place{animation:none}}

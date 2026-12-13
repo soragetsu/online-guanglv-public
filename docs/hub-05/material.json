@@ -1,0 +1,233 @@
+[
+  [
+    [
+      19627.699999999255,
+      "render",
+      20.59999999962747,
+      [
+        -44.989530120849565,
+        0.19974171400070073,
+        -148
+      ],
+      110,
+      null
+    ],
+    [
+      27747.099999999627,
+      "renderBufferDirect",
+      16.800000000745058,
+      [
+        51.299219024658264,
+        0,
+        -148
+      ],
+      110,
+      [
+        "MeshDepthMaterial",
+        "",
+        "qilou-architectural-trims_chunk_0:-1",
+        "qilou-architectural-trims",
+        "lingnan-qilou-architectural-details"
+      ]
+    ],
+    [
+      27767.099999999627,
+      "getProgramInfoLog",
+      447,
+      [
+        51.299219024658264,
+        0,
+        -148
+      ],
+      111,
+      null
+    ],
+    [
+      27765.799999998882,
+      "renderBufferDirect",
+      489,
+      [
+        51.299219024658264,
+        0,
+        -148
+      ],
+      111,
+      [
+        "MeshStandardMaterial",
+        "",
+        "qilou-architectural-trims_chunk_0:-1",
+        "qilou-architectural-trims",
+        "lingnan-qilou-architectural-details"
+      ]
+    ],
+    [
+      28256,
+      "getProgramInfoLog",
+      367.7999999988824,
+      [
+        51.299219024658264,
+        0,
+        -148
+      ],
+      112,
+      null
+    ],
+    [
+      28254.900000000373,
+      "renderBufferDirect",
+      372.2999999988824,
+      [
+        51.299219024658264,
+        0,
+        -148
+      ],
+      112,
+      [
+        "MeshStandardMaterial",
+        "",
+        "qilou-architectural-trims_chunk_0:-1",
+        "qilou-architectural-trims",
+        "lingnan-qilou-architectural-details"
+      ]
+    ],
+    [
+      27744.900000000373,
+      "render",
+      884.5999999996275,
+      [
+        51.299219024658264,
+        0,
+        -148
+      ],
+      112,
+      null
+    ],
+    [
+      27742.599999999627,
+      "长任务",
+      887
+    ]
+  ],
+  [
+    [
+      "[['(idle)', '', -1, -1], ['(root)', '', -1, -1]]",
+      7852132
+    ],
+    [
+      "[['getProgramInfoLog', '', -1, -1], ['obj.<computed>', '', 4, 16], ['K', 'index-DweF_p-Z.js', 3842, 285], ['getUniforms', 'index-DweF_p-Z.js', 3849, 296], ['Ze', 'index-DweF_p-Z.js', 3901, 36487], ['renderBufferDirect', 'index-DweF_p-Z.js', 3901, 25050], ['obj.<computed>', '', 4, 16]]",
+      813823
+    ],
+    [
+      "[['(program)', '', -1, -1], ['(root)', '', -1, -1]]",
+      645576
+    ],
+    [
+      "[['updateMatrixWorld', 'index-DweF_p-Z.js', 79, 69479], ['updateMatrixWorld', 'index-DweF_p-Z.js', 79, 69479], ['updateMatrixWorld', 'index-DweF_p-Z.js', 79, 69479], ['updateMatrixWorld', 'index-DweF_p-Z.js', 79, 69479], ['updateMatrixWorld', 'index-DweF_p-Z.js', 79, 69479], ['updateMatrixWorld', 'index-DweF_p-Z.js', 79, 69479], ['updateMatrixWorld', 'index-DweF_p-Z.js', 79, 69479]]",
+      628867
+    ],
+    [
+      "[['wasm-function[27]', '0057e15e', 0, 214502], ['wasm-function[728]', '0057e15e', 0, 1100957], ['wasm-function[26]', '0057e15e', 0, 176242], ['wasm-function[554]', '0057e15e', 0, 1021308], ['js-to-wasm:ii:i', '0057e15e', 0, 1342075], ['step', 'index-DweF_p-Z.js', 5095, 53038], ['step', 'index-DweF_p-Z.js', 5095, 112960]]",
+      343792
+    ],
+    [
+      "[['Ze', 'index-DweF_p-Z.js', 3901, 36487], ['renderBufferDirect', 'index-DweF_p-Z.js', 3901, 25050], ['obj.<computed>', '', 4, 16], ['oe', 'index-DweF_p-Z.js', 3901, 33370], ['ce', 'index-DweF_p-Z.js', 3901, 33129], ['vt', 'index-DweF_p-Z.js', 3901, 31313], ['render', 'index-DweF_p-Z.js', 3901, 28466]]",
+      205858
+    ],
+    [
+      "[['d', 'index-DweF_p-Z.js', 3849, 2364], ['he', 'index-DweF_p-Z.js', 3901, 33873], ['Ze', 'index-DweF_p-Z.js', 3901, 36487], ['renderBufferDirect', 'index-DweF_p-Z.js', 3901, 25050], ['obj.<computed>', '', 4, 16], ['G', 'index-DweF_p-Z.js', 3877, 3595], ['G', 'index-DweF_p-Z.js', 3877, 3595]]",
+      187314
+    ],
+    [
+      "[['upload', 'index-DweF_p-Z.js', 3798, 14852], ['Ze', 'index-DweF_p-Z.js', 3901, 36487], ['renderBufferDirect', 'index-DweF_p-Z.js', 3901, 25050], ['obj.<computed>', '', 4, 16], ['oe', 'index-DweF_p-Z.js', 3901, 33370], ['ce', 'index-DweF_p-Z.js', 3901, 33129], ['vt', 'index-DweF_p-Z.js', 3901, 31313]]",
+      156989
+    ],
+    [
+      "[['renderBufferDirect', 'index-DweF_p-Z.js', 3901, 25050], ['obj.<computed>', '', 4, 16], ['oe', 'index-DweF_p-Z.js', 3901, 33370], ['ce', 'index-DweF_p-Z.js', 3901, 33129], ['vt', 'index-DweF_p-Z.js', 3901, 31313], ['render', 'index-DweF_p-Z.js', 3901, 28466], ['obj.<computed>', '', 4, 16]]",
+      124134
+    ],
+    [
+      "[['bindVertexArray', '', -1, -1], ['n', 'index-DweF_p-Z.js', 3648, 14207], ['s', 'index-DweF_p-Z.js', 3648, 13931], ['renderBufferDirect', 'index-DweF_p-Z.js', 3901, 25050], ['obj.<computed>', '', 4, 16], ['G', 'index-DweF_p-Z.js', 3877, 3595], ['G', 'index-DweF_p-Z.js', 3877, 3595]]",
+      114631
+    ],
+    [
+      "[['wasm-function[146]', '0057e15e', 0, 665177], ['wasm-function[541]', '0057e15e', 0, 1009793], ['wasm-function[415]', '0057e15e', 0, 946115], ['wasm-function[26]', '0057e15e', 0, 176242], ['wasm-function[554]', '0057e15e', 0, 1021308], ['js-to-wasm:ii:i', '0057e15e', 0, 1342075], ['step', 'index-DweF_p-Z.js', 5095, 53038]]",
+      114513
+    ],
+    [
+      "[['bindVertexArray', '', -1, -1], ['n', 'index-DweF_p-Z.js', 3648, 14207], ['s', 'index-DweF_p-Z.js', 3648, 13931], ['renderBufferDirect', 'index-DweF_p-Z.js', 3901, 25050], ['obj.<computed>', '', 4, 16], ['oe', 'index-DweF_p-Z.js', 3901, 33370], ['ce', 'index-DweF_p-Z.js', 3901, 33129]]",
+      101406
+    ],
+    [
+      "[['t', 'index-DweF_p-Z.js', 3901, 9692], ['e', 'index-DweF_p-Z.js', 3901, 9087], ['Ze', 'index-DweF_p-Z.js', 3901, 36487], ['renderBufferDirect', 'index-DweF_p-Z.js', 3901, 25050], ['obj.<computed>', '', 4, 16], ['oe', 'index-DweF_p-Z.js', 3901, 33370], ['ce', 'index-DweF_p-Z.js', 3901, 33129]]",
+      99195
+    ],
+    [
+      "[['updateMatrixWorld', 'index-DweF_p-Z.js', 79, 69479], ['updateMatrixWorld', 'index-DweF_p-Z.js', 79, 69479], ['updateMatrixWorld', 'index-DweF_p-Z.js', 79, 69479], ['render', 'index-DweF_p-Z.js', 3901, 28466], ['obj.<computed>', '', 4, 16], ['render', 'index-DweF_p-Z.js', 5196, 4700], ['render', 'index-DweF_p-Z.js', 5146, 10773]]",
+      99035
+    ],
+    [
+      "[['setValue', 'index-DweF_p-Z.js', 3798, 14038], ['setValue', 'index-DweF_p-Z.js', 3798, 14038], ['upload', 'index-DweF_p-Z.js', 3798, 14852], ['Ze', 'index-DweF_p-Z.js', 3901, 36487], ['renderBufferDirect', 'index-DweF_p-Z.js', 3901, 25050], ['obj.<computed>', '', 4, 16], ['oe', 'index-DweF_p-Z.js', 3901, 33370]]",
+      93661
+    ],
+    [
+      "[['multiplyMatrices', 'index-DweF_p-Z.js', 79, 55456], ['updateMatrixWorld', 'index-DweF_p-Z.js', 79, 69479], ['updateMatrixWorld', 'index-DweF_p-Z.js', 79, 69479], ['updateMatrixWorld', 'index-DweF_p-Z.js', 79, 69479], ['updateMatrixWorld', 'index-DweF_p-Z.js', 79, 69479], ['updateMatrixWorld', 'index-DweF_p-Z.js', 79, 69479], ['updateMatrixWorld', 'index-DweF_p-Z.js', 79, 69479]]",
+      75555
+    ],
+    [
+      "[['texImage2D', '', -1, -1], ['obj.<computed>', '', 4, 16], ['ig', 'index-DweF_p-Z.js', 3877, 12811], ['x', 'index-DweF_p-Z.js', 3877, 24069], ['V', 'index-DweF_p-Z.js', 3877, 21142], ['R4', 'index-DweF_p-Z.js', 3798, 10486], ['upload', 'index-DweF_p-Z.js', 3798, 14852]]",
+      75360
+    ],
+    [
+      "[['S4', 'index-DweF_p-Z.js', 3798, 7866], ['setValue', 'index-DweF_p-Z.js', 3798, 14038], ['setValue', 'index-DweF_p-Z.js', 3798, 14038], ['upload', 'index-DweF_p-Z.js', 3798, 14852], ['Ze', 'index-DweF_p-Z.js', 3901, 36487], ['renderBufferDirect', 'index-DweF_p-Z.js', 3901, 25050], ['obj.<computed>', '', 4, 16]]",
+      74840
+    ],
+    [
+      "[['Ze', 'index-DweF_p-Z.js', 3901, 36487], ['renderBufferDirect', 'index-DweF_p-Z.js', 3901, 25050], ['obj.<computed>', '', 4, 16], ['G', 'index-DweF_p-Z.js', 3877, 3595], ['G', 'index-DweF_p-Z.js', 3877, 3595], ['G', 'index-DweF_p-Z.js', 3877, 3595], ['render', 'index-DweF_p-Z.js', 3877, 574]]",
+      73550
+    ],
+    [
+      "[['G', 'index-DweF_p-Z.js', 3877, 3595], ['G', 'index-DweF_p-Z.js', 3877, 3595], ['G', 'index-DweF_p-Z.js', 3877, 3595], ['render', 'index-DweF_p-Z.js', 3877, 574], ['render', 'index-DweF_p-Z.js', 3901, 28466], ['obj.<computed>', '', 4, 16], ['render', 'index-DweF_p-Z.js', 5196, 4700]]",
+      69989
+    ],
+    [
+      "[['wasm-function[541]', '0057e15e', 0, 1009793], ['wasm-function[415]', '0057e15e', 0, 946115], ['wasm-function[26]', '0057e15e', 0, 176242], ['wasm-function[554]', '0057e15e', 0, 1021308], ['js-to-wasm:ii:i', '0057e15e', 0, 1342075], ['step', 'index-DweF_p-Z.js', 5095, 53038], ['step', 'index-DweF_p-Z.js', 5095, 112960]]",
+      62690
+    ],
+    [
+      "[['updateMatrixWorld', 'index-DweF_p-Z.js', 79, 69479], ['updateMatrixWorld', 'index-DweF_p-Z.js', 79, 69479], ['updateMatrixWorld', 'index-DweF_p-Z.js', 79, 69479], ['updateMatrixWorld', 'index-DweF_p-Z.js', 79, 69479], ['render', 'index-DweF_p-Z.js', 3901, 28466], ['obj.<computed>', '', 4, 16], ['render', 'index-DweF_p-Z.js', 5196, 4700]]",
+      62063
+    ],
+    [
+      "[['updateMatrixWorld', 'index-DweF_p-Z.js', 79, 69479], ['updateMatrixWorld', 'index-DweF_p-Z.js', 79, 69479], ['render', 'index-DweF_p-Z.js', 3901, 28466], ['obj.<computed>', '', 4, 16], ['render', 'index-DweF_p-Z.js', 5196, 4700], ['render', 'index-DweF_p-Z.js', 5146, 10773], ['render', 'index-DweF_p-Z.js', 6479, 17682]]",
+      60578
+    ],
+    [
+      "[['w', 'index-DweF_p-Z.js', 3849, 8449], ['he', 'index-DweF_p-Z.js', 3901, 33873], ['Ze', 'index-DweF_p-Z.js', 3901, 36487], ['renderBufferDirect', 'index-DweF_p-Z.js', 3901, 25050], ['obj.<computed>', '', 4, 16], ['G', 'index-DweF_p-Z.js', 3877, 3595], ['G', 'index-DweF_p-Z.js', 3877, 3595]]",
+      55854
+    ],
+    [
+      "[['G', 'index-DweF_p-Z.js', 3877, 3595], ['G', 'index-DweF_p-Z.js', 3877, 3595], ['render', 'index-DweF_p-Z.js', 3877, 574], ['render', 'index-DweF_p-Z.js', 3901, 28466], ['obj.<computed>', '', 4, 16], ['render', 'index-DweF_p-Z.js', 5196, 4700], ['render', 'index-DweF_p-Z.js', 5146, 10773]]",
+      55302
+    ],
+    [
+      "[['wasm-function[146]', '0057e15e', 0, 665177], ['wasm-function[541]', '0057e15e', 0, 1009793], ['wasm-function[1204]', '0057e15e', 0, 1306212], ['js-to-wasm:ii:i', '0057e15e', 0, 1342075], ['update', 'index-DweF_p-Z.js', 5095, 55645], ['update', 'index-DweF_p-Z.js', 5095, 113672], ['step', 'index-DweF_p-Z.js', 5095, 124576]]",
+      55233
+    ],
+    [
+      "[['texSubImage2D', '', -1, -1], ['AA', 'index-DweF_p-Z.js', 3877, 12211], ['x', 'index-DweF_p-Z.js', 3877, 24069], ['V', 'index-DweF_p-Z.js', 3877, 21142], ['R4', 'index-DweF_p-Z.js', 3798, 10486], ['upload', 'index-DweF_p-Z.js', 3798, 14852], ['Ze', 'index-DweF_p-Z.js', 3901, 36487]]",
+      55032
+    ],
+    [
+      "[['loop', 'index-DweF_p-Z.js', 6768, 31788], ['(root)', '', -1, -1]]",
+      54870
+    ],
+    [
+      "[['setValue', 'index-DweF_p-Z.js', 3798, 14714], ['Ze', 'index-DweF_p-Z.js', 3901, 36487], ['renderBufferDirect', 'index-DweF_p-Z.js', 3901, 25050], ['obj.<computed>', '', 4, 16], ['oe', 'index-DweF_p-Z.js', 3901, 33370], ['ce', 'index-DweF_p-Z.js', 3901, 33129], ['vt', 'index-DweF_p-Z.js', 3901, 31313]]",
+      54002
+    ],
+    [
+      "[['wasm-function[26]', '0057e15e', 0, 176242], ['wasm-function[554]', '0057e15e', 0, 1021308], ['js-to-wasm:ii:i', '0057e15e', 0, 1342075], ['step', 'index-DweF_p-Z.js', 5095, 53038], ['step', 'index-DweF_p-Z.js', 5095, 112960], ['step', 'index-DweF_p-Z.js', 5095, 124576], ['step', 'index-DweF_p-Z.js', 5095, 2070759]]",
+      53584
+    ]
+  ]
+]

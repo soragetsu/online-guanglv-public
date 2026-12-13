@@ -1,0 +1,126 @@
+/* 手机保留地图与游单，操作区留给双手。 */
+.touch-destination{display:none}
+.handheld .bagui{
+  --edge:max(8px,var(--sal));--dial:72px;
+  background:linear-gradient(#00232199,transparent 105px);
+  font-size:12px
+}
+.handheld .bg-compass{top:max(6px,var(--sat))}
+.handheld .bg-time,.touch-trip{left:calc(max(8px,var(--sal)) + 76px);width:auto}
+.handheld .bg-time{top:calc(max(6px,var(--sat)) + 44px);gap:4px;font-size:11px}
+.touch-trip{top:max(8px,var(--sat))}
+.touch-trip .walk-toggle,.touch-drive .walk-toggle,.touch-bar button,.handheld .bg-guide,.touch-camera .absolute.top-0>div{
+  border:1px solid #efca85aa;background:var(--lacquer);color:var(--paper);
+  border-radius:16px 4px;box-shadow:0 2px 10px #00191844
+}
+.touch-trip .walk-toggle{height:40px;gap:6px;padding:4px 9px;font-size:13px}
+.touch-trip .walk-sheet{position:relative;left:-74px;max-height:calc(var(--app-height,100vh) - 90px);overscroll-behavior:contain}
+.touch-bar button{min-height:40px;min-width:40px}
+.touch-city button{border-radius:50%}
+.handheld .bagui footer,.handheld .bg-close span{display:none}
+.handheld .bagui nav{right:calc(max(10px,var(--sar)) + 94px);top:max(8px,var(--sat));gap:2px}
+.handheld .bagui nav button{width:46px;gap:1px;font:600 12px/16px system-ui;padding:2px;color:var(--paper)}
+.handheld .bagui nav button svg{width:25px;height:25px;color:var(--brass)}
+.handheld .bagui .bg-place{left:0;right:0;justify-content:center;top:34%;bottom:auto;padding:6px 32px;clip-path:none;text-align:center;background:linear-gradient(90deg,transparent,#032825bc 25% 75%,transparent);white-space:nowrap}
+.handheld .bg-place strong{font-size:20px}
+.handheld .bg-place svg{display:none}
+.handheld .bg-guide{top:calc(max(8px,var(--sat)) + 68px);padding:0 12px;gap:8px;min-height:40px}
+.handheld dialog{height:var(--app-height,100vh);overflow:hidden}
+.handheld .bg-atlas{grid-template-columns:clamp(200px,31vw,280px) 1fr;font-size:13px}
+.handheld .bg-atlas aside{padding:max(6px,var(--sat)) 10px max(6px,var(--sab)) max(10px,var(--sal))}
+.handheld .bg-atlas aside>small,.handheld .atlas-detail,.handheld .bg-atlas p{display:none}
+.handheld .bg-atlas h2{font-size:18px;padding:0 0 4px}
+.handheld .bg-atlas aside section{touch-action:pan-y;overscroll-behavior:contain}
+.handheld .bg-atlas aside button{min-height:44px;padding:5px;gap:5px}
+.handheld .bg-atlas .bg-start{margin-top:5px;font-size:14px;letter-spacing:0}
+.handheld .touch-destination{display:inline}
+.handheld .bg-atlas .bg-close,.handheld .atlas-zoom{right:max(8px,var(--sar))}
+.handheld .bg-atlas .bg-close{top:max(6px,var(--sat));min-height:42px}
+.handheld .atlas-zoom{bottom:max(6px,var(--sab))}
+.handheld .atlas-zoom button{width:44px;height:44px;padding:0}
+.touch-drive{top:calc(max(8px,var(--sat)) + 50px);left:max(10px,var(--sal))}
+.touch-camera .absolute.top-0>div span{color:var(--paper)}
+.touch-camera .absolute.bottom-0>div:first-child{background:var(--paper);border-color:var(--brass);touch-action:pan-x}
+@media(orientation:portrait){
+  .handheld .bg-atlas{grid-template-columns:1fr;grid-template-rows:45% 55%}
+  .handheld .bg-atlas main{grid-row:1}
+  .handheld .bg-atlas aside{padding-top:8px}
+}
+@media(max-width:440px){
+  .handheld .bagui nav{right:max(10px,var(--sar));top:calc(max(8px,var(--sat)) + 45px)}
+  .handheld .bg-guide{top:calc(max(8px,var(--sat)) + 96px)}
+}
+@media(max-width:340px){
+  .handheld .bagui nav button{width:42px}
+  .handheld .bg-time{font-size:10px}
+}
+
+.touch-speed>div:first-child{background:var(--lacquer);color:var(--paper);border-color:var(--brass);border-radius:14px 4px}
+.touch-camera .absolute.bottom-0>div:last-child button{min-height:40px;border-radius:18px 5px}
+.touch-camera .absolute.bottom-0>div:last-child button:first-child{background:var(--gold);color:var(--ink)}
+@media(orientation:portrait){
+  .touch-drive{top:calc(max(8px,var(--sat)) + 156px)}
+  .touch-drive .walk-sheet{max-height:calc(var(--app-height,100vh) - 230px)}
+}
+
+.touch-bar .touch-wallet>span{color:var(--paper)}
+.touch-bar .touch-wallet>span:nth-last-child(2){color:var(--brass)}
+.touch-drive .walk-toggle b{background:#e8c98f;color:var(--ink)}
+@media(max-width:360px){
+  .touch-bar .touch-wallet{max-width:145px;gap:3px}
+  .touch-drive .walk-toggle{gap:5px;padding-inline:8px}
+}
+
+/* 横屏主操作中心位于距顶 72% 处。摇杆仅在松手时使用静态位置。 */
+@media (orientation:landscape) and (max-height:560px) {
+  [data-thumb-layout="travel"] {
+    --thumb-y:28vh;
+    --steer-left:13.25vw;
+    --stick-left:calc(var(--steer-left) - 56px);
+    --stick-bottom:calc(var(--thumb-y) - 56px);
+    --run-bottom:calc(var(--thumb-y) + 68px);
+    --row-bottom:calc(var(--thumb-y) - 34px);
+    --action-right:calc(13vw - 34px);
+  }
+  .thumb-steer {transform:translate(-50%,50%)}
+  [data-thumb-layout] .thumb-pair {
+    --action-right:calc(13vw - 41px);
+    transform:translateY(50%);
+    align-items:center;
+  }
+  [data-thumb-layout] .thumb-row {align-items:center;height:68px}
+  .thumb-row > button,.thumb-pair > button {margin-bottom:0}
+}
+@media (orientation:landscape) and (max-height:560px) and (max-width:760px) {
+  .thumb-steer {--steer-left:8px;transform:translateY(50%)}
+}
+
+/* 旧版 Chrome 无法解析安全区中的 max() 和地图分栏的 clamp()。 */
+@supports not (top:max(1px,2px)){
+.handheld .bagui{top:0;right:0;bottom:0;left:0;--edge:8px}
+.handheld .bg-compass{top:6px}
+.handheld .bg-time,.touch-trip{left:84px}
+.handheld .bg-time{top:50px}
+.touch-trip{top:8px}
+.touch-trip .walk-sheet{width:290px}
+.handheld .bagui nav{right:104px;top:8px}
+.handheld .bg-guide{top:64px}
+.handheld .bg-atlas{grid-template-columns:30% 1fr}
+.handheld .bg-atlas aside{padding:6px 10px}
+.handheld .bg-atlas .bg-close,.handheld .atlas-zoom{right:8px}
+.handheld .bg-atlas .bg-close{top:6px}
+.handheld .atlas-zoom{bottom:6px}
+.handheld .bg-atlas main>svg{left:0;top:0}
+.touch-drive{top:58px;left:10px}
+.touch-speed{top:8px}
+.touch-camera{left:0;top:0;right:0;bottom:0}
+@media(orientation:portrait){.handheld .bg-atlas{grid-template-columns:1fr}.touch-drive{top:164px}.touch-speed{top:56px}}
+@media(max-width:440px){.handheld .bagui nav{right:10px;top:53px}.handheld .bg-guide{top:104px}}
+.touch-camera>.fixed.touch-none{left:14px!important;bottom:110px!important}
+.touch-camera>.fixed.flex-col{right:14px!important;bottom:110px!important}
+.touch-camera>.bottom-0{padding:0 10px 8px!important}
+.touch-camera>.bottom-0 button{padding:5px 10px;margin:2px;color:var(--ink)}
+.touch-camera>.bottom-0 .bg-teal-600,.touch-camera>.bottom-0 .bg-amber-500{background:#17665c;color:white}
+.touch-camera>.bottom-0>div:first-child{max-width:100%;overflow-x:auto}
+.touch-camera>.top-0>div{padding:5px}
+}

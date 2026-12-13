@@ -19,7 +19,7 @@ export const TunnelNavBanner: React.FC = () => {
   const pct = Math.round(Math.min(100, Math.max(4, transition.progress * 100)));
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-5 z-40 flex justify-center px-4">
+    <div className="travel-tunnel pointer-events-none fixed inset-x-0 bottom-5 z-40 flex justify-center px-4">
       <div className="w-full max-w-2xl overflow-hidden rounded-2xl border border-teal-300/35 bg-slate-950/85 text-white shadow-2xl backdrop-blur-xl">
         <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:gap-4">
           {/* Scenic Aerial Preview Thumbnail (supports real photo URL or Qinglv stylized card) */}

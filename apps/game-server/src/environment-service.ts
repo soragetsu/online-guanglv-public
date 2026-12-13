@@ -1,12 +1,10 @@
 import {
   DEFAULT_GAME_DAY_CYCLE_SEC,
-  TIME_PHASE_SPECS,
-  WEATHER_KIND_ORDER,
+  nextWeather, isRain, weatherDurationSec,
   computeClockHoursFromServerState,
   normalizeTimeHours,
   type ServerEnvironmentState,
   type WeatherKind,
-  type WorldEnvironmentControlPatch,
 } from '@guanglv/shared-protocol';
 
 export interface ServerEnvironmentServiceOptions {
@@ -36,8 +34,8 @@ export class ServerEnvironmentService {
   private weatherStartedAtMs: number;
   private weatherTransitionSec: number;
   private nextWeatherAtMs: number;
-  private weatherAuto = true;
 
+  private rainAllowedAtMs = 0;
   private seed: number;
   private revision = 1;
   private readonly tickTimer: NodeJS.Timeout;
@@ -111,60 +109,6 @@ export class ServerEnvironmentService {
     };
   }
 
-  public applyPatch(patch: WorldEnvironmentControlPatch, nowMs = Date.now()): ServerEnvironmentState {
-    const currentHours = this.getSnapshot(nowMs).timeHours;
-    let nextHours = currentHours;
-
-    if (patch.phaseId && TIME_PHASE_SPECS[patch.phaseId]) {
-      nextHours = TIME_PHASE_SPECS[patch.phaseId].defaultHour;
-    }
-    if (typeof patch.timeHours === 'number' && Number.isFinite(patch.timeHours)) {
-      nextHours = normalizeTimeHours(patch.timeHours);
-    }
-
-    if (typeof patch.timeScale === 'number' && Number.isFinite(patch.timeScale)) {
-      this.timeScale = Math.max(0.25, Math.min(24, patch.timeScale));
-    }
-
-    if (patch.timeMode === 'paused') {
-      this.paused = true;
-      this.pausedHours = nextHours;
-    } else if (patch.timeMode === 'realtime') {
-      const bjDate = new Date(nowMs + 8 * 3600 * 1000);
-      nextHours =
-        bjDate.getUTCHours() + bjDate.getUTCMinutes() / 60 + bjDate.getUTCSeconds() / 3600;
-      this.paused = false;
-      this.cycleDurationSec = 86400;
-      this.timeScale = 1;
-    } else if (patch.timeMode === 'auto' || patch.timeMode === 'server') {
-      this.paused = false;
-      this.cycleDurationSec = DEFAULT_GAME_DAY_CYCLE_SEC;
-    }
-
-    // Re-anchor epochMs so the clock continues seamlessly from nextHours
-    this.pausedHours = nextHours;
-    this.epochMs = nowMs - ((nextHours / 24) * this.cycleDurationSec * 1000) / Math.max(0.01, this.timeScale);
-
-    if (patch.weatherMode === 'manual') {
-      this.weatherAuto = false;
-    } else if (patch.weatherMode === 'auto' || patch.weatherMode === 'server') {
-      this.weatherAuto = true;
-      this.nextWeatherAtMs = nowMs + this.nextWeatherHoldMs();
-    }
-
-    if (patch.weather && WEATHER_KIND_ORDER.includes(patch.weather)) {
-      this.weather = this.targetWeather;
-      this.targetWeather = patch.weather;
-      this.weatherStartedAtMs = nowMs;
-      this.weatherTransitionSec = 14;
-    }
-
-    this.revision++;
-    const snap = this.getSnapshot(nowMs);
-    this.emit(snap);
-    return snap;
-  }
-
   private tick(nowMs: number): void {
     // Finalize completed weather transitions
     if (
@@ -174,9 +118,12 @@ export class ServerEnvironmentService {
       this.weather = this.targetWeather;
     }
 
-    if (this.weatherAuto && nowMs >= this.nextWeatherAtMs) {
+    if (nowMs >= this.nextWeatherAtMs) {
       const snap = this.getSnapshot(nowMs);
-      const next = this.pickNextSubtropicalWeather(this.targetWeather, snap.timeHours);
+      const next = nextWeather(
+        this.targetWeather, snap.timeHours, nowMs >= this.rainAllowedAtMs, this.nextRng()
+      );
+      if (isRain(this.targetWeather)) this.rainAllowedAtMs = nowMs + (1800 + 32) * 1000;
       this.weather = this.targetWeather;
       this.targetWeather = next;
       this.weatherStartedAtMs = nowMs;
@@ -199,33 +146,7 @@ export class ServerEnvironmentService {
   }
 
   private nextWeatherHoldMs(): number {
-    // 3.5 to 5.5 real minutes per weather phase for natural subtropical pacing
-    return Math.round((210 + this.nextRng() * 120) * 1000);
-  }
-
-  private pickNextSubtropicalWeather(current: WeatherKind, timeHours: number): WeatherKind {
-    const isDawnOrEarly = timeHours >= 4.5 && timeHours <= 8.5;
-    const isAfternoon = timeHours >= 13.0 && timeHours <= 19.0;
-
-    const weights: Record<WeatherKind, number> = {
-      clear: current === 'storm' ? 0.34 : 0.42,
-      cloudy: current === 'clear' ? 0.32 : 0.24,
-      misty: isDawnOrEarly ? 0.24 : 0.07,
-      'light-rain': current === 'cloudy' ? 0.24 : 0.14,
-      storm: isAfternoon ? 0.12 : 0.06,
-    };
-
-    // Reduce consecutive repetition so weather feels genuinely alive
-    weights[current] *= 0.22;
-
-    let total = 0;
-    for (const k of WEATHER_KIND_ORDER) total += weights[k];
-    let r = this.nextRng() * total;
-    for (const k of WEATHER_KIND_ORDER) {
-      r -= weights[k];
-      if (r <= 0) return k;
-    }
-    return 'clear';
+    return weatherDurationSec(this.targetWeather, this.nextRng()) * 1000;
   }
 
   public dispose(): void {

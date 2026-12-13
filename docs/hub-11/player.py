@@ -1,0 +1,62 @@
+from playwright.sync_api import sync_playwright
+from pathlib import Path
+import os
+os.chdir(Path(__file__).resolve().parent)
+with sync_playwright() as p:
+ b=p.chromium.launch(args=['--use-gl=angle','--enable-webgl','--ignore-gpu-blocklist'])
+ t=b.new_page(viewport={'width':844,'height':390},has_touch=True,is_mobile=True)
+ t.set_default_timeout(4500)
+ t.on('pageerror',lambda e:print('错误',str(e)[:180]))
+ t.on('console',lambda m:print(m.text[:100]) if m.type=='error' else None)
+ t.goto('http://127.0.0.1:5325/?skipOnboarding=1',wait_until='domcontentloaded')
+ wait=t.wait_for_timeout
+ def shot(name):
+  wait(420)
+  t.screenshot(path='player-'+name+'.jpg',quality=85)
+  print(name,flush=True)
+ def tap(css):
+  t.locator(css).first.tap()
+  wait(280)
+ try:
+  t.wait_for_selector('.handheld .bg-compass',timeout=30000)
+  assert not t.evaluate('!!window.__guanglvEngine')
+  wait(3200)
+  shot('walk')
+  tap('.bg-compass')
+  shot('map')
+  tap('.bg-atlas section button:last-child')
+  tap('.bg-start')
+  shot('route')
+  tap('.bg-guide')
+  tap('.bagui nav button')
+  shot('photo')
+  t.get_by_text('退出',exact=True).first.tap()
+  tap('.bagui nav button:last-child')
+  shot('book')
+  tap('.stamp-link')
+  shot('linked')
+  tap('.bg-close')
+  wait(400)
+  t.set_viewport_size({'width':390,'height':844})
+  shot('portrait')
+  tap('.bg-compass')
+  shot('vertical-map')
+  tap('.bg-close')
+  t.set_viewport_size({'width':844,'height':390})
+  t.close()
+  t=b.new_page(viewport={'width':1920,'height':1080})
+  t.goto('http://127.0.0.1:5325/?skipOnboarding=1',wait_until='domcontentloaded')
+  wait=t.wait_for_timeout
+  t.wait_for_selector('.travel-ui .bg-compass',timeout=30000)
+  wait(3000)
+  t.keyboard.press('m')
+  t.wait_for_selector('dialog[open]')
+  t.keyboard.press('Escape')
+  wait(600)
+  t.keyboard.down('w')
+  print(t.evaluate("""()=>new Promise(resolve=>{let s=[],last=0;function frame(ts){if(last)s.push(ts-last);last=ts;if(s.length<600)return requestAnimationFrame(frame);s.sort((a,b)=>b-a);let fps=a=>a.length*1000/a.reduce((x,y)=>x+y,0);resolve([s.length,fps(s),fps(s.slice(0,6)),s[0]])}requestAnimationFrame(frame)})"""))
+  t.keyboard.up('w')
+  shot('desktop')
+ finally:
+  print(t.locator('body').inner_text()[:120])
+

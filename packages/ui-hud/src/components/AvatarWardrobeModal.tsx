@@ -39,14 +39,14 @@ type WardrobeTabId =
   | 'vehicle-paint';
 
 const WARDROBE_TABS: readonly { id: WardrobeTabId; label: string }[] = [
-  { id: 'ad-decal', label: '✨ 品牌联名' },
-  { id: 'hair', label: '💇 发型' },
-  { id: 'top', label: '👕 上衣' },
-  { id: 'bottom', label: '👖 下装' },
-  { id: 'shoes', label: '👟 鞋履' },
-  { id: 'outfit', label: '🎨 配色' },
-  { id: 'accessories', label: '🎩 配饰' },
-  { id: 'vehicle-paint', label: '🚗 车漆' },
+  { id: 'ad-decal', label: '品牌联名' },
+  { id: 'hair', label: '发型' },
+  { id: 'top', label: '上衣' },
+  { id: 'bottom', label: '下装' },
+  { id: 'shoes', label: '鞋履' },
+  { id: 'outfit', label: '配色' },
+  { id: 'accessories', label: '配饰' },
+  { id: 'vehicle-paint', label: '车漆' },
 ];
 
 export const AvatarWardrobeModal: React.FC<AvatarWardrobeModalProps> = ({
@@ -211,21 +211,21 @@ export const AvatarWardrobeModal: React.FC<AvatarWardrobeModalProps> = ({
   );
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-end p-3 sm:p-6">
+    <div className="travel-profile pointer-events-none fixed inset-0 z-40 flex items-center justify-end p-3 sm:p-6">
       <div className="pointer-events-auto flex max-h-[90vh] w-full max-w-[408px] flex-col overflow-hidden rounded-3xl border border-teal-800/20 bg-[#fbfdf9]/92 text-[#0f2926] shadow-[0_20px_60px_rgba(15,41,38,0.22)] backdrop-blur-xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-teal-900/10 px-5 py-3">
           <div>
             <div className="flex items-center gap-2">
               <span className="rounded-full bg-teal-600/15 px-2 py-0.5 text-[10px] font-black text-teal-800">
-                {isOnboarding ? '初登八桂 · 10秒极速建角' : '广旅衣橱 · 模块化实时换装'}
+                {isOnboarding ? '初登八桂 · 10秒极速建角' : '个人中心 · 八桂衣橱'}
               </span>
               <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-black text-amber-800">
-                🪙 {economy.coins} 广旅币
+                {economy.coins} 广旅币
               </span>
             </div>
             <h2 className="mt-0.5 text-sm font-black tracking-tight">
-              {isOnboarding ? '定制你的网上广旅专属形象' : '自由搭配五槽位穿搭与景区联名文化衫'}
+              {isOnboarding ? '定制你的网上广旅专属形象' : '我的旅行穿搭'}
             </h2>
           </div>
           {!isOnboarding && (
@@ -262,7 +262,7 @@ export const AvatarWardrobeModal: React.FC<AvatarWardrobeModalProps> = ({
                 title="随机生成八桂昵称"
                 className="cursor-pointer rounded-xl border border-teal-900/15 bg-white px-3 py-1.5 text-xs font-extrabold text-teal-800 hover:bg-teal-50"
               >
-                🎲 随机
+                随机
               </button>
             </div>
           </div>
@@ -273,8 +273,8 @@ export const AvatarWardrobeModal: React.FC<AvatarWardrobeModalProps> = ({
             <div className="mt-1.5 grid grid-cols-2 gap-2">
               {(
                 [
-                  { id: 'male', label: '👦 活力男旅人' },
-                  { id: 'female', label: '👧 灵动女旅人' },
+                  { id: 'male', label: '活力男旅人' },
+                  { id: 'female', label: '灵动女旅人' },
                 ] as const
               ).map((g) => {
                 const active = draft.gender === g.id;

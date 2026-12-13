@@ -10,6 +10,8 @@ export interface PostcardComposeOptions {
   position: [number, number, number];
   logoUrl?: string;
   filter?: PhotoFilterId;
+  color?: string;
+  frame?: 'card' | 'clean' | 'wide';
 }
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
@@ -41,6 +43,17 @@ export async function composePostcardPng(options: PostcardComposeOptions): Promi
   ]);
   if (!sceneImg) return null;
 
+  if (options.frame && options.frame !== 'card') {
+    const canvas = document.createElement('canvas');
+    canvas.width = sceneImg.naturalWidth;
+    canvas.height = options.frame === 'wide'
+      ? Math.min(sceneImg.naturalHeight, Math.round(canvas.width / 2.39)) : sceneImg.naturalHeight;
+    const context = canvas.getContext('2d');
+    if (!context) return null;
+    context.filter = options.color ?? 'none';
+    context.drawImage(sceneImg, 0, (canvas.height - sceneImg.naturalHeight) / 2);
+    return canvas.toDataURL('image/png');
+  }
   const pad = 34;
   const footerH = 124;
   const photoW = Math.max(960, Math.min(1920, sceneImg.naturalWidth || 1280));
@@ -63,7 +76,7 @@ export async function composePostcardPng(options: PostcardComposeOptions): Promi
 
   // Draw captured 3D WebGL frame with optional photographic filter baked in
   ctx.save();
-  ctx.filter = PHOTO_FILTER_CSS[options.filter ?? 'none'] ?? 'none';
+  ctx.filter = options.color ?? PHOTO_FILTER_CSS[options.filter ?? 'none'] ?? 'none';
   ctx.drawImage(sceneImg, pad, pad, photoW, photoH);
   ctx.restore();
 

@@ -412,7 +412,7 @@ export class GuanglvEngine {
     this.input.alignCameraTo(spawn.yaw);
     this.syncWorldLighting(0, spawn.position);
     // Warm up all shaders once at boot with constant NUM_POINT_LIGHTS & NUM_SPOT_LIGHTS -> 0 runtime stutters!
-    if (mod.meta.id === 'world-gulongshan') this.renderPipeline.compileWorld(scene, this.camera);
+    if (mod.meta.isHub || mod.meta.id === 'world-gulongshan') this.renderPipeline.compileWorld(scene, this.camera);
     else this.renderer.compile(scene, this.camera);
 
     this.callbacks.onWorldChanged?.(mod.meta);
@@ -1246,7 +1246,7 @@ export class GuanglvEngine {
     await nextAnimationFrame();
     // Attach constant PointLight + SpotLight pools BEFORE compile so world arrival has 0 shader recompiles!
     this.lighting.attachToScene(nextScene, this.qualityProfile);
-    if (nextModule.meta.id === 'world-gulongshan') this.renderPipeline.compileWorld(nextScene, this.camera);
+    if (nextModule.meta.isHub || nextModule.meta.id === 'world-gulongshan') this.renderPipeline.compileWorld(nextScene, this.camera);
     else this.renderer.compile(nextScene, this.camera);
 
     this.stagedScene = nextScene;
@@ -1796,11 +1796,15 @@ export class GuanglvEngine {
         }
 
         if (!customActivity?.detachPlayerPhysics) {
-          this.worldPhysics.step(
-            dt,
-            () => this.player.capturePrePhysicsStep(),
-            () => this.player.capturePostPhysicsStep()
-          );
+          // 主城步行时只有玩家是动态刚体。先处理输入，移动、起跳和传送都会立即唤醒它。
+          const resting = this.currentWorld.meta.isHub && !customActivity && this.player.isRestingOnGround();
+          if (!resting) {
+            this.worldPhysics.step(
+              dt,
+              () => this.player.capturePrePhysicsStep(),
+              () => this.player.capturePostPhysicsStep()
+            );
+          }
           const alpha = this.worldPhysics.getInterpolationAlpha();
           this.player.syncVisual(dt, alpha);
         }

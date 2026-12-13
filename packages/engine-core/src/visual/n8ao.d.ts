@@ -22,8 +22,8 @@ declare module 'n8ao' {
 
   export class N8AOPostPass extends Pass {
     public configuration: N8AOConfiguration;
-    public mainScene: THREE.Scene;
-    public mainCamera: THREE.Camera;
+    public scene: THREE.Scene;
+    public camera: THREE.Camera;
     constructor(
       scene: THREE.Scene,
       camera: THREE.Camera,

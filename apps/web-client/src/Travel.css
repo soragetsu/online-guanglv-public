@@ -1,0 +1,141 @@
+/* 旅行手册与相机共用的铜鼓纹、纸张和暗色漆面 */
+:root{--ink:#073935;--paper:#fff4d7;--brass:#efca85;--lacquer:linear-gradient(115deg,#103f3df7,#032825ef);--gold:linear-gradient(115deg,#ffebaf,#d6a85d 48%,#ffedb1);--song:STZhongsong,"SimSun",serif}
+.sun-medal{width:1.45em;aspect-ratio:1;border:3px double #f8da97;display:inline-grid;place-items:center;border-radius:50%;background:repeating-conic-gradient(#c69b52 0 2deg,#493316 2deg 5deg);box-shadow:0 2px 7px #09181177}
+.sun-medal:before{content:"";width:77%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#ffe2a5 22%,transparent 24%),repeating-conic-gradient(#ffdd91 0 15deg,#302913 15deg 30deg);border:2px solid #392a18}
+.studio{position:fixed;inset:0;z-index:42;pointer-events:none;color:var(--paper);font:600 clamp(14px,1.12vw,22px)/1.5 var(--song);background:linear-gradient(90deg,#031b1b7d,transparent 20%,transparent 70%,#05181640),linear-gradient(0deg,#00171565,transparent 16%)}
+.studio button,.studio a,.studio aside{pointer-events:auto;cursor:pointer}
+.studio button:hover,.studio a:hover{color:#ffd685;filter:brightness(1.18)}
+.studio header,.studio nav,.studio>footer,.studio aside,.studio-back,.finder,.studio>output{position:absolute}
+.studio header,.studio button,.studio h2,.studio footer{display:flex;align-items:center;gap:.7em}
+.studio header{left:2%;top:3%;font:700 clamp(24px,2.35vw,48px) KaiTi,serif;text-shadow:0 2px 5px black}
+.studio header small{font:600 .48em var(--song);border-left:1px solid;padding-left:1em}
+.studio nav{left:2%;top:48%;transform:translateY(-50%);display:grid;gap:2vh}
+.studio nav button{padding:4px 18px 4px 5px;border-radius:40px;background:linear-gradient(90deg,#052423d9 40%,transparent);text-shadow:0 2px 3px black}
+.studio nav svg{width:clamp(36px,5.5vh,68px);height:auto;border:1px solid var(--brass);background:#073633e8;padding:.55em;border-radius:50%}
+.studio button[aria-pressed=true],.studio nav button[aria-pressed=true] svg{background:var(--gold);color:#182e26;text-shadow:none}
+.studio aside{right:2%;top:47%;transform:translateY(-50%);width:clamp(300px,25vw,480px);padding:1.2em;max-height:74vh;overflow:auto;cursor:default;background:var(--lacquer);border:1px solid var(--brass);box-shadow:0 10px 38px #00141355,inset 0 0 0 4px #072a25,inset 0 0 0 5px #efca8545;border-radius:18px 3px;backdrop-filter:blur(12px)}
+.studio h2{font-size:1.3em;padding-bottom:.55em;border-bottom:1px solid #edca8470;margin:0 0 .5em}
+.studio h2:after,.bg-atlas h2:after{content:"◇◈◇◈";margin-left:auto;letter-spacing:-.15em;color:#d3a9668c}
+.studio aside label{display:grid;grid-template-columns:3.2em 1fr 4em;align-items:center;gap:.4em;padding:1.4vh 0}
+.studio input{width:100%;min-width:0;accent-color:#f7d595;height:18px;cursor:pointer;background:repeating-linear-gradient(90deg,#edcb8160 0 1px,transparent 1px 8px) bottom/100% 5px no-repeat}
+.studio label output{font:500 .89em/1.8 Georgia,serif;border:1px solid #f4d99b77;text-align:center;border-radius:5px}
+.studio aside footer{justify-content:space-between;border-top:1px solid #edca8455;margin-top:1em;padding-top:1em}
+.studio footer button,.studio-back,.studio aside>button,.studio>output{padding:.45em 1em;border:1px solid #f0d394aa;background:#061e1bd4;border-radius:32px;justify-content:center}
+.studio aside>button{width:100%;margin-top:.5em;border-radius:4px}
+.studio aside p{margin:1em 0;font:400 .85em/2 system-ui}
+.studio aside a{display:block;font:400 14px/2.3 system-ui}
+.studio aside button i{width:2.5em;height:1em;background:linear-gradient(115deg,#f9c554,#2fbdbc,#617d49)}
+.studio>footer{bottom:1.8%;left:50%;transform:translateX(-50%);display:grid;grid-template-columns:1fr auto 1fr;gap:1.5em;white-space:nowrap}
+.studio>footer button:first-child{justify-self:end}
+.studio>footer img{width:2.3em;transform:rotate(-8deg)}
+.studio .shutter{width:clamp(60px,10vh,120px);aspect-ratio:1;border:6px double #825026;background:radial-gradient(white,#fff6dd 64%,#ca9950 66%);color:#a17640;box-shadow:0 4px 12px #02181599;padding:0;border-radius:50%}
+.shutter svg{width:80%;height:80%;stroke-width:.55}
+.shutter:active{transform:scale(.9)}
+.studio-back{right:2%;bottom:3%}
+.studio>output{top:4%;left:50%;transform:translateX(-50%)}
+.finder{inset:12% 28% 14% 14%;border:1px solid #fff5;display:grid;place-items:center}
+.thirds{background:linear-gradient(90deg,transparent calc(100% - 1px),#fff6 0),linear-gradient(transparent calc(100% - 1px),#fff6 0);background-size:33.333% 33.333%}
+.finder i{position:fixed;left:50vw;top:50vh;transform:translate(-50%,-50%);width:4em;height:3em;border:3px solid white;clip-path:polygon(0 0,30% 0,30% 30%,70% 30%,70% 0,100% 0,100% 30%,70% 30%,70% 70%,100% 70%,100% 100%,70% 100%,70% 70%,30% 70%,30% 100%,0 100%,0 70%,30% 70%,30% 30%,0 30%)}
+.finder b{position:absolute;bottom:3%;text-shadow:0 1px 3px #021}
+.cinema{position:absolute;inset:0;border-block:max(0px,calc((100vh - 100vw / 2.39)/2)) solid #000}
+
+/* 漫游与导览 */
+.travel-ui .bagui{--dial:clamp(155px,23vh,245px);font-family:var(--song);font-size:clamp(15px,1.05vw,22px);background:radial-gradient(ellipse 410px 335px at top left,#001b1c99,transparent),radial-gradient(ellipse 530px 180px at top right,#001b1cdb,transparent),radial-gradient(ellipse 460px 180px at bottom left,#021919cc,transparent)}
+.travel-ui.large{font-size:125%}
+.travel-ui.large .bagui,.large .travel-menu{font-size:clamp(19px,1.35vw,28px)}
+.travel-ui.minimal .bagui :is(nav,footer,.bg-place,.bg-time),body:has(.travel-ui.minimal) .city-trip{display:none}
+.bg-time{display:flex;align-items:center;justify-content:center;gap:.6em;font-size:1.07em}
+.bg-time svg{width:1.3em;color:#ffdf9b}
+.bagui nav{right:calc(2vw + 72px);gap:22px}
+.bagui nav button,.travel-ui .bg-tools,.travel-quick button{display:grid;justify-items:center;gap:6px;font:600 clamp(15px,1vw,20px) var(--song);text-shadow:0 2px 4px #001812,0 0 8px #001812}
+.bagui nav button svg,.bagui nav button:last-child svg,.travel-ui .bg-tools svg{width:34px;height:34px}
+.travel-ui .bg-tools{bottom:auto;top:28px;background:none;padding:5px}
+.travel-quick{position:fixed;top:40px;right:110px;display:flex;gap:24px;color:var(--paper);z-index:34}
+.travel-menu{position:fixed;right:2vw;top:104px;max-height:calc(100vh - 208px);width:min(410px,48vw);overflow:auto;z-index:38;background:var(--lacquer);color:var(--paper);border:1px solid var(--brass);padding:20px;border-radius:16px 3px;box-shadow:0 12px 40px #031e1bb3;font:600 16px/1.6 var(--song)}
+.travel-menu h2,.bg-atlas h2{display:flex;align-items:center;gap:.6em;font:700 30px KaiTi,serif}
+.travel-menu p{margin:1em 0;color:var(--brass)}
+.travel-menu section{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.travel-menu section button{padding:.65em;border:1px solid #e2c58542;background:#ffecb90c}
+.travel-menu section button:hover:enabled{background:var(--gold);color:var(--ink)}
+.city-trip{right:2vw}
+.city-trip .walk-toggle{border:1px solid #e8bb70;border-radius:32px;padding:0 18px 0 0;font:600 clamp(16px,1.2vw,24px) var(--song);background:var(--lacquer)}
+.city-trip .walk-toggle .sun-medal{width:2.6em}
+.city-trip .walk-toggle span{display:flex;gap:9px;margin:0 10px}
+.city-trip .walk-toggle span i{width:.7em;height:.7em;border:1px solid #fed992;transform:rotate(45deg)}
+.city-trip .walk-toggle i[data-done=true]{background:var(--gold)}
+.city-trip .walk-sheet{bottom:70px;background:#fff5db;border:2px solid #c09c62}
+.bagui .bg-place{left:0;padding:1.5em 6em 1em 3vw;bottom:8%;background:linear-gradient(90deg,#012924ef 10%,#083d39b0 60%,transparent);clip-path:polygon(0 0,79% 5%,66% 9%,93% 18%,83% 24%,100% 42%,82% 51%,100% 69%,81% 68%,95% 90%,78% 87%,85% 100%,0 100%)}
+.bg-place em{font:500 .36em var(--song);display:inline-block;vertical-align:middle;background:#b82e16;letter-spacing:0;padding:.22em;border:1px solid #efb88d;border-radius:3px}
+.bagui .bg-place svg{width:16em;margin-top:.35em}
+.travel-interact button{background:linear-gradient(90deg,#012e2eee,#003934dc);color:var(--paper);border-color:#efc684;border-radius:4px;font:600 clamp(15px,1vw,20px) var(--song)}
+.travel-interact button span:first-child{background:none;color:var(--brass);border:1px solid;border-radius:4px}
+.travel-interact button span:last-child{color:#fff0cb}
+.bagui dialog{max-width:none;max-height:none;width:100vw;height:100vh;border:none}
+.bg-atlas{grid-template-columns:clamp(280px,24vw,460px) 1fr;height:100%;font-size:clamp(15px,1.18vw,26px)}
+.bg-atlas aside{display:flex;flex-direction:column;background:var(--lacquer);color:var(--paper);min-height:0;padding:2.5vh 1.5vw}
+.bg-atlas aside section{flex:1;overflow:auto;scrollbar-width:thin}
+.bg-atlas aside small{color:var(--brass)}
+.bg-atlas h2{padding:.45em 0 .65em;font-size:1.7em;letter-spacing:.02em}
+.bg-atlas h2:after{display:none}
+.bg-atlas h2 svg{width:1.8em;color:var(--brass)}
+.bg-atlas aside button{display:flex;align-items:center;gap:.6em;padding:clamp(4px,.65vh,10px) 8px;border-radius:6px}
+.bg-atlas aside section button small{margin-left:auto;color:inherit}
+.bg-atlas aside section svg{width:1.65em;height:1.65em}
+.bg-atlas aside button[aria-pressed=true]{background:var(--paper);color:#952e19}
+.atlas-detail{display:flex;gap:1em;align-items:center;border-top:1px solid #efcc8370;padding-top:1vh;font:600 1.25em KaiTi,serif}
+.atlas-detail small{display:block;font:500 .65em/2 var(--song)}
+.atlas-detail svg{width:min(12vh,40%);height:12vh}
+.bg-atlas aside .bg-start{background:var(--gold);color:#1c2b21;justify-content:center;font-size:1.25em;border:3px double #866333;padding:.55em}
+.bg-atlas main{min-height:0;overflow:hidden;background:#d6deb1}
+.bg-atlas main>svg{width:100%;height:100%;position:absolute;inset:0}
+.bg-atlas main:after{content:"";pointer-events:none;position:absolute;inset:0;background:radial-gradient(ellipse,transparent 55%,#76623130),repeating-linear-gradient(115deg,#9866340a 0 1px,transparent 1px 4px)}
+.bg-atlas .bg-close,.atlas-zoom,.bg-atlas p{border-radius:6px;border:1px solid #f4cd86;z-index:2}
+.atlas-zoom{position:absolute;right:18px;bottom:90px;background:var(--paper);color:var(--ink);display:grid;font-size:26px}
+.atlas-zoom button{padding:4px 10px}
+.bg-atlas .atlas-zoom button:hover{color:#942d1c}
+@media(max-height:650px){.atlas-detail{display:none}}
+/* 护照、换装、加载、驾驶 */
+.travel-book>div,.travel-profile>div{background:linear-gradient(110deg,#fffaea,#f4e8c9);border:2px solid #cba265;border-radius:16px 4px}
+.travel-book>div>div:first-child,.travel-profile>div>div:first-child,.travel-speed>div,.travel-worlds>div,.travel-tunnel>div{background:var(--lacquer);color:var(--paper);border:1px solid var(--brass);border-radius:12px 3px}
+.travel-book>div>div:first-child :is(h2,p),.travel-profile>div>div:first-child h2,.travel-speed span,.travel-worlds span{color:var(--paper)}
+.travel-book>div>div:first-child h2,.travel-profile h2{font:700 23px KaiTi,serif}
+.travel-book>div>div:first-child button,.travel-profile>div>div:first-child button{color:#173b30;background:#fff0c9}
+.travel-book>div>div:nth-child(2) button{border-radius:4px;font-size:14px}
+.stamp-pages{perspective:800px}
+.stamp-pages>div{background:#fffaeab0;border:1px dashed #ad935f;border-radius:4px;animation:page-in .32s ease-out;transform-origin:left}
+.stamp-pages>div[data-stamped=true] span{display:grid;place-items:center;border:3px double;color:#b6341a;background:none;border-radius:50%;transform:rotate(-12deg);width:55px;height:55px}
+.stamp-link{font-size:12px;color:#8e4219;text-decoration:underline}
+@keyframes page-in{from{opacity:0;transform:rotateY(-23deg)}}
+.travel-speed>div{box-shadow:inset 0 0 0 4px #123a34, inset 0 0 0 5px #f5d49444}
+.travel-speed svg text{fill:var(--paper)}
+.travel-worlds button:enabled:hover{background:#aa8a45}
+.travel-boot{background:radial-gradient(ellipse at 50% 25%,#235952,#052722);color:var(--paper)}
+.travel-boot>div:nth-child(3){font:700 44px KaiTi,serif;letter-spacing:.24em;color:#ffe4a5}
+.travel-boot>div:last-child{color:#f7e8c5}
+
+
+.cinema{pointer-events:none}
+.travel-book>div>div:first-child span,.travel-profile>div>div:first-child span{color:#ffe2a6;background:none;font-size:13px}
+.travel-profile>div>div:first-child h2{margin-top:10px}
+@media(min-width:1000px) and (min-height:630px){
+ .travel-book>div{max-width:min(900px,82vw)}
+ .travel-profile>div{max-width:min(510px,43vw)}
+ .travel-book .stamp-pages>div{padding:20px 18px;min-height:92px;gap:10px}
+ .stamp-pages>div>div:first-child:before{content:"";display:block;float:left;margin-right:12px;width:55px;height:55px;background:url(./travel-art.png) 0 0/300% 300%}
+ .stamp-pages>div[data-location="nanning-hotel-pillar"]>div:first-child:before{background-position:100% 100%}
+ .stamp-pages>div[data-location="yongjiang-bridge-pillar"]>div:first-child:before{background-position:50% 50%}
+ .stamp-pages>div[data-location="qilou-stall-liubao-tea"]>div:first-child:before{background-position:50% 100%}
+ .stamp-pages>div[data-location="hq-west-cultural-park"]>div:first-child:before{background-position:100% 0}
+ .stamp-pages>div:not([data-location$="-pillar"],[data-location="qilou-stall-liubao-tea"],[data-location="hq-west-cultural-park"])>div:first-child:before{background:repeating-conic-gradient(#ecd098 0 15deg,#164639 15deg 30deg);border-radius:50%;border:6px double var(--paper)}
+ .stamp-pages>div>div:first-child{flex:1}
+ .stamp-pages>div>div:first-child>div:first-child{font:700 17px var(--song)}
+ .travel-profile button{font-size:13px;border-radius:4px}
+ .travel-profile button.bg-teal-600{background:var(--ink);color:#ffe8b8}
+ .travel-profile button.bg-white{background:#fff6df;border-color:#b7995e6e}
+ .travel-speed>div{transform:scale(1.18);transform-origin:right bottom}
+ .travel-speed>div div{color:#ffecbd}
+ .travel-speed svg{filter:drop-shadow(0 1px 2px #122b25)}
+}
+.bg-atlas main>svg{overflow:visible}
+.studio .finder i{left:43%;top:48%}
+

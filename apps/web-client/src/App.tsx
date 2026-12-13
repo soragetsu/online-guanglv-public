@@ -1,3 +1,6 @@
+declare const __WEATHER_DEBUG__: boolean;
+import { CityGuide } from './CityGuide';
+import { CityWalk, cityShops } from './CityWalk';
 import React, { useCallback, useEffect, useRef } from 'react';
 import { GuanglvEngine, type FishingHookedTarget } from '@guanglv/engine-core';
 import {
@@ -27,7 +30,7 @@ import {
 } from '@guanglv/shared-protocol';
 import {
   HudOverlay,
-  PHOTO_FILTER_CSS,
+  PHOTO_FILTER_CSS, useStudio, grading, localPhotos, neutral,
   canyonPhoto,
   saveCanyonPhoto,
   composePostcardPng,
@@ -78,6 +81,7 @@ function resolveInitialWorldId(): string {
 
 export const App: React.FC = () => {
   const canvasContainerRef = useRef<HTMLDivElement | null>(null);
+  const [visits, setVisits] = React.useState(() => new Set<string>());
   const engineRef = useRef<GuanglvEngine | null>(null);
   const bridgeRef = useRef<HybridGuanglvBridge | null>(null);
   const mpRef = useRef<MultiplayerClient | null>(null);
@@ -374,6 +378,9 @@ export const App: React.FC = () => {
           }
         },
         onInteractableTriggered: (interactable) => {
+          if (cityShops.some(([id]) => id === interactable.id)) {
+            setVisits(prev => prev.has(interactable.id) ? prev : new Set(prev).add(interactable.id));
+          }
           const gulongAction = interactable.payload?.gulongAction;
           if (gulongAction === 'start-rafting') {
             engine.audio.playUiConfirm();
@@ -471,24 +478,26 @@ export const App: React.FC = () => {
     engineRef.current = engine;
     useHudStore.getState().setQualityTier(engine.getVisualQuality());
     engine.setTouchSensitivity(useHudStore.getState().mobileUi.cameraSensitivity);
-    window.__guanglvEngine = engine;
-    window.__guanglvM5 = {
-      manifests: ALL_MINI_GAME_MANIFESTS,
-      fishCatalog: BAGUI_FISH_CATALOG,
-      spdxAudit: M5_SPDX_AUDIT_LIST,
-      launchMiniGame: (gameId) => launchMiniGame(gameId),
-      openHub: (tab = 'games') => {
-        engine.setModalOpen(true);
-        useHudStore.getState().setMiniGameHubOpen(true, tab);
-      },
-      closeAll: () => {
-        useHudStore.getState().setActiveMiniGame(null);
-        useHudStore.getState().setMiniGameHubOpen(false);
-        engine.exitFishingSession();
-        engine.setModalOpen(false);
-      },
-      getStoreSnapshot: () => useHudStore.getState(),
-    };
+    if (__WEATHER_DEBUG__) {
+      window.__guanglvEngine = engine;
+      window.__guanglvM5 = {
+        manifests: ALL_MINI_GAME_MANIFESTS,
+        fishCatalog: BAGUI_FISH_CATALOG,
+        spdxAudit: M5_SPDX_AUDIT_LIST,
+        launchMiniGame: (gameId) => launchMiniGame(gameId),
+        openHub: (tab = 'games') => {
+          engine.setModalOpen(true);
+          useHudStore.getState().setMiniGameHubOpen(true, tab);
+        },
+        closeAll: () => {
+          useHudStore.getState().setActiveMiniGame(null);
+          useHudStore.getState().setMiniGameHubOpen(false);
+          engine.exitFishingSession();
+          engine.setModalOpen(false);
+        },
+        getStoreSnapshot: () => useHudStore.getState(),
+      };
+    }
 
     let cancelled = false;
     const initialWorldId = resolveInitialWorldId();
@@ -509,6 +518,16 @@ export const App: React.FC = () => {
           engine.applyServerEnvironment(session.environment);
         } else {
           st.setEnvironment(engine.getEnvironmentSnapshot());
+        }
+
+        // 独立天气预览只覆盖本机，玩家构建会移除这段入口。
+        if (__WEATHER_DEBUG__ && initialWorldId === 'world-hub-port') {
+          const weather = new URLSearchParams(window.location.search).get('previewWeather');
+          if (weather === 'clear' || weather === 'light-rain' || weather === 'storm') {
+            st.setEnvironment(engine.updateEnvironment({
+              timeMode: 'paused', timeHours: 15, weatherMode: 'manual', weather,
+            }));
+          }
         }
 
         await engine.setAvatarAppearance(session.profile.avatar, session.profile.nickname);
@@ -572,6 +591,8 @@ export const App: React.FC = () => {
 
   // Sync PhotoMode entry/exit with engine Free-Fly PhotoCameraController & actor freeze
   const photoMode = useHudStore((s) => s.photoMode);
+  const studio = useStudio();
+  const desktop = useHudStore(s => !s.mobileUi.isCompactViewport);
   const photoFilter = useHudStore((s) => s.photoFilter);
 
   useEffect(() => {
@@ -580,6 +601,7 @@ export const App: React.FC = () => {
     window.dispatchEvent(new CustomEvent('gulong-photo-state', {detail:photoMode}));
     if (photoMode) {
       eng.enterPhotoMode();
+      useHudStore.getState().setPhotoPose('stand');
       useHudStore.getState().setPhotoFov(eng.getPhotoCameraStatus().fov);
       const timer = window.setInterval(() => {
         const status = eng.getPhotoCameraStatus();
@@ -592,6 +614,30 @@ export const App: React.FC = () => {
       eng.exitPhotoMode();
     }
   }, [photoMode]);
+
+  useEffect(() => {
+    const eng = engineRef.current;
+    if (!photoMode || !desktop || !eng) return;
+    const depth = !eng.renderPipeline.isDirectMsaaPath();
+    useStudio.setState({ depth });
+    const apply = (s: typeof studio) => {
+      eng.photoCamera.rollDegrees = s.roll;
+      if (!depth) return;
+      const [x,y,z] = useHudStore.getState().telemetry.position;
+      eng.renderPipeline.setPhotoDepth({
+        aperture: s.aperture, focus: s.focus,
+        subject: s.auto ? eng.camera.position.clone().set(x,y+1,z) : null,
+      });
+    };
+    apply(useStudio.getState());
+    const unsubscribe = useStudio.subscribe(apply);
+    return () => {
+      unsubscribe();
+      eng.photoCamera.rollDegrees = 0;
+      eng.renderPipeline.setPhotoDepth(null);
+      useStudio.setState({ ...neutral, notice: '' });
+    };
+  }, [photoMode,desktop]);
 
   // Global keyboard shortcuts: F3 (perf), F4 (Rapier collider wireframe), P (photo), Escape (modals)
   useEffect(() => {
@@ -612,6 +658,7 @@ export const App: React.FC = () => {
         return;
       }
       if (e.code === 'KeyP') {
+        if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
         const state = useHudStore.getState();
         if (
           state.exhibitionOpen ||
@@ -734,6 +781,10 @@ export const App: React.FC = () => {
     }
     showToast(`切换文旅配乐：${track.name}`);
   }, [showToast]);
+
+  const handleCityMap = useCallback((open: boolean) => {
+    engineRef.current?.setModalOpen(open);
+  }, []);
 
   const handleTogglePhotoMode = useCallback(() => {
     const state = useHudStore.getState();
@@ -1139,7 +1190,11 @@ export const App: React.FC = () => {
       }
     }
 
+    const settings = useStudio.getState();
+    const pro = !state.mobileUi.isCompactViewport;
     void composePostcardPng({
+      color: pro ? grading(settings,state.photoFilter) : undefined,
+      frame: pro ? settings.frame : undefined,
       frameDataUrl: rawFrame,
       worldName,
       position,
@@ -1155,6 +1210,12 @@ export const App: React.FC = () => {
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
+      if (pro) {
+        const user = state.profile.userId;
+        void localPhotos(user,{user,url:postcardUrl,title:worldName,date:stamp})
+          .then(()=>useStudio.setState(s=>({ revision:s.revision+1, notice:'已收入本机相册' })))
+          .catch(()=>useStudio.setState({notice:'相册写入失败，请保留下载文件'}));
+      }
 
       if (worldId === 'world-gulongshan') void bridgeRef.current?.recordCanyonVisit('photo');
       // 首张明信片只发一次奖励。
@@ -1178,9 +1239,12 @@ export const App: React.FC = () => {
       <div
         ref={canvasContainerRef}
         className="h-full w-full transition-[filter] duration-200"
-        style={{ filter: photoMode ? PHOTO_FILTER_CSS[photoFilter] : 'none' }}
+        style={{ filter: photoMode ? desktop ? grading(studio,photoFilter) : PHOTO_FILTER_CSS[photoFilter] : 'none' }}
       />
+      {desktop && photoMode && studio.frame==='wide' && <div className="cinema" />}
+      <CityWalk visits={visits} jump={handleTeleportToLandmark} />
       <HudOverlay
+        cityGuide={<CityGuide onMap={handleCityMap} onPhoto={handleTogglePhotoMode} onBook={handleOpenWallet} />}
         onSelectWorld={handleSelectWorld}
         onStickChange={handleStickChange}
         onDrivePedalsChange={handleDrivePedalsChange}
@@ -1198,8 +1262,8 @@ export const App: React.FC = () => {
         onCapturePostcard={handleCapturePostcard}
         onChangePhotoPose={handleChangePhotoPose}
         onChangePhotoFov={handleChangePhotoFov}
-        onChangeTimeOfDay={handleChangeTimeOfDay}
-        onUpdateEnvironment={handleUpdateEnvironment}
+        onChangeTimeOfDay={__WEATHER_DEBUG__ ? handleChangeTimeOfDay : undefined}
+        onUpdateEnvironment={__WEATHER_DEBUG__ ? handleUpdateEnvironment : undefined}
         onChangeQualityTier={handleChangeQualityTier}
         onToggleTiltShift={handleToggleTiltShift}
         onCloseExhibition={handleCloseExhibition}

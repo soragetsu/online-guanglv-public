@@ -1,0 +1,65 @@
+{
+  "clear": {
+    "script": "http://127.0.0.1:5349/assets/index-CS313A2i.js",
+    "remote": 1,
+    "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "ultra",
+    "size": [
+      1920,
+      1080
+    ],
+    "weather": "clear",
+    "frames": 720,
+    "fps": 60.002500104171006,
+    "low": 59.52380952380163,
+    "max": 16.80000000000291,
+    "dc": 100,
+    "position": [
+      145,
+      0,
+      8
+    ]
+  },
+  "rainPerf": {
+    "script": "http://127.0.0.1:5349/assets/index-CS313A2i.js",
+    "remote": 1,
+    "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "ultra",
+    "size": [
+      1920,
+      1080
+    ],
+    "weather": "light-rain",
+    "frames": 720,
+    "fps": 60.0020000666689,
+    "low": 59.523809523799216,
+    "max": 16.80000000000291,
+    "dc": 102,
+    "position": [
+      145,
+      0,
+      8
+    ]
+  },
+  "pair": {
+    "script": "http://127.0.0.1:5349/assets/index-CS313A2i.js",
+    "remote": 2,
+    "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": "ultra",
+    "size": [
+      1920,
+      1080
+    ],
+    "weather": "light-rain",
+    "frames": 721,
+    "fps": 60.00233018758008,
+    "low": 59.523809523799216,
+    "max": 16.80000000000291,
+    "dc": 113,
+    "position": [
+      145,
+      0,
+      8
+    ]
+  }
+}

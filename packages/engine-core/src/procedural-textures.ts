@@ -340,7 +340,7 @@ export function createGradientSkyDome(options?: {
         // Mie forward scattering & crisp solar disc (attenuated by overcast/night)
         vec3 sDir = normalize(uSunDir);
         float sunAbove = smoothstep(-0.08, 0.06, sDir.y);
-        float clearSunMask = sunAbove * (1.0 - smoothstep(0.68, 0.96, uCloudCoverage) * 0.88);
+        float clearSunMask = sunAbove * (1.0 - smoothstep(0.54, 0.84, uCloudCoverage));
         float sunAmt = max(dot(d, sDir), 0.0);
         col += uSunGlow * pow(sunAmt, 5.0) * (0.20 + 0.42 * uSunsetFactor) * clearSunMask;
         col += uSunGlow * pow(sunAmt, 42.0) * (0.48 + 0.55 * uSunsetFactor) * clearSunMask;
@@ -401,8 +401,8 @@ export function createGradientSkyDome(options?: {
         if (d.y > 0.03) {
           vec2 cloudUV = (d.xz / (d.y + 0.14)) * 1.15 + vec2(uTime * 0.008, uTime * 0.004);
           float horizFade = smoothstep(0.03, 0.22, d.y) * (1.0 - smoothstep(0.75, 0.98, d.y) * 0.45);
-          float covLow = mix(0.58, 0.18, clamp(uCloudCoverage, 0.0, 1.0));
-          float covHigh = mix(0.84, 0.56, clamp(uCloudCoverage, 0.0, 1.0));
+          float covLow = mix(0.54, 0.14, clamp(uCloudCoverage, 0.0, 1.0));
+          float covHigh = mix(0.79, 0.58, clamp(uCloudCoverage, 0.0, 1.0));
           float maxOpacity = mix(0.74, 0.94, clamp(uCloudCoverage, 0.0, 1.0));
           if (uShaderLod > 0.5) {
             // Mobile-60 fast path: 2-octave single-pass clouds (~75% fewer ALU ops, crisp look!)
@@ -427,6 +427,9 @@ export function createGradientSkyDome(options?: {
           }
         }
 
+        // 阴雨时低云遮住蓝天，同时保留云底明暗和远处的雾带。
+        float deck = smoothstep(.66, .94, uCloudCoverage);
+        col = mix(col, mix(uHorizon, uCloudShadow, smoothstep(.0, .55, h)), deck * .46);
         if (d.y < 0.0) {
           col = mix(uHorizon * 0.82, uCloudShadow * 0.55, smoothstep(0.0, -0.35, d.y));
         }

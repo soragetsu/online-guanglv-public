@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>邕城晴雨 · 主城天气验收</title>
+<style>
+body{margin:0;background:#102524;color:#f2eddf;font:16px/1.7 system-ui,sans-serif}main{max-width:1200px;margin:auto;padding:4vw}
+h1{font:600 clamp(30px,5vw,64px)/1.2 serif;margin:12px 0}small,a{color:#e4bb77}a{margin-right:16px}nav{margin:24px 0}img{display:block;width:100%}figure{margin:0}figcaption{padding:10px 0}button,select{background:#173b39;color:inherit;font:inherit;padding:7px 13px;border:1px solid #587670;border-radius:4px;cursor:pointer}button[aria-pressed=true]{background:#edcc92;color:#102524}
+section{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}p{color:#b8cbc7}#controls{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}h2{margin:26px 0 8px}@media(max-width:720px){section{grid-template-columns:1fr}}
+</style>
+<main>
+<small>网上广旅　 /　 HUB-08　 /　 主城实景</small>
+<h1>邕城晴雨</h1>
+<p>沿骑楼走到江边，观察屋檐内外、湿路反光和桥面水花。以下画面取自主城 15 时的同机位实拍。</p>
+<nav><a href="http://127.0.0.1:5338/?skipOnboarding=1">进入玩家版</a><a href="http://127.0.0.1:5348/?skipOnboarding=1&previewWeather=clear">试玩晴天</a><a href="http://127.0.0.1:5348/?skipOnboarding=1&previewWeather=light-rain">试玩细雨</a><a href="http://127.0.0.1:5348/?skipOnboarding=1&previewWeather=storm">试玩雷雨</a></nav>
+<div id="controls"><select aria-label="机位"></select></div>
+<a id="full" target="_blank" style="margin:0"><img id="view" alt="所选主城机位"></a>
+<h2>同机位对照</h2>
+<section></section>
+<h2>实测记录</h2>
+<p id="summary">1080p Ultra 细雨走跑 361.41 米，42.26 秒。平均 59.72 FPS，1% Low 40.34 FPS，最长 200 毫秒。手机细雨静止 10 秒约 49.54 Hz。两端仍有掉帧。</p>
+<a href="cams.json">绘制次数与高度图</a><a href="performance.json">走跑逐帧数据</a><a href="permissions.json">双端与切换世界</a><a href="README.md">复测说明</a>
+</main>
+<script>
+const list={east:'骑楼东廊',shelter:'老友粉摊',street:'骑楼街口',square:'铜鼓广场',park:'风雨桥',pier:'江岸码头',bridge:'邕江桥面',cam01:'标准 01',cam02:'标准 02',cam03:'标准 03',cam04:'标准 04',cam05:'标准 05',cam06:'标准 06'}
+const modes={clear:'晴朗','light-rain':'细雨',storm:'雷雨'}
+const pick=document.querySelector('select'), strip=document.querySelector('section')
+let active='storm'
+for(const [v,label] of Object.entries(list))pick.add(new Option(label,v))
+function show(){
+ const src=w=>w+'_'+pick.value+'.jpg'
+ document.querySelector('#view').src=document.querySelector('#full').href=src(active)
+ document.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.value===active))
+ strip.innerHTML=Object.entries(modes).map(([w,label])=>'<figure><a href="'+src(w)+'" target="_blank"><img alt="'+label+'" src="'+src(w)+'"></a><figcaption>'+label+'</figcaption></figure>').join('')
+}
+for(const [v,label] of Object.entries(modes)){
+ const b=document.createElement('button');b.textContent=label;b.value=v;b.onclick=()=>{active=v;show()};document.querySelector('#controls').append(b)
+}
+pick.onchange=show;show()
+</script>
+</html>

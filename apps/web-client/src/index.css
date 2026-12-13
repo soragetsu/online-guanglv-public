@@ -66,3 +66,21 @@ html[data-no-backdrop-blur="1"] [class*="backdrop-blur"] {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
+
+/* 旧版安卓不识别逻辑定位属性与弹性布局间距。 */
+@supports not (inset: 0) {
+  .inset-0 { top:0; right:0; bottom:0; left:0 }
+  .inset-x-0 { left:0; right:0 }
+  .inset-y-0 { top:0; bottom:0 }
+  .walk-toggle > b { margin:0 8px }
+  .walk-sheet { width:300px; max-width:90vw }
+  .fixed.inset-x-0.top-0 { padding:8px 14px }
+  .fixed.top-16.inset-x-0 { top:60px }
+}
+/* 低版本 WebView 不支持新色彩空间时保留可见的交互底色。 */
+@supports not (color: oklch(60% 0.1 120)) {
+  button[class*="from-amber-400"] { background:#ffc247; color:#302000 }
+  button[class*="from-teal-500"] { background:#087e74; color:white }
+  button[class*="from-emerald-"] { background:#08764e; color:white }
+  .fixed.inset-0 button + button { margin-left:5px }
+}

@@ -1094,6 +1094,8 @@ export class StyleUnifier {
         return;
       }
 
+      // 实例矩阵和实例色缓冲属于网格本身，释放几何体无法回收它们。
+      if (obj instanceof THREE.InstancedMesh) obj.dispose();
       if (obj instanceof THREE.SkinnedMesh && obj.skeleton) {
         obj.skeleton.dispose();
       }

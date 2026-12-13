@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>邕城实景 · HUB-05</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:5vw;color:#1c3836;background:#f6f3ec;font:16px/1.7 system-ui;max-width:1580px}header{border-bottom:1px solid #bcc7b9;padding-bottom:26px}h1{font-size:clamp(32px,4.7vw,80px);font-family:serif;margin:.1em 0}b{color:#9e4a2a;font-size:13px;letter-spacing:.1em}a{color:#0d6656;text-underline-offset:5px}h2{margin:2em 0 .35em}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:24px 18px;margin-top:22px}figure{margin:0}img{display:block;width:100%;border-radius:8px}figcaption{margin-top:6px;font-size:14px}p{max-width:58em}nav{display:flex;gap:20px;flex-wrap:wrap}
+</style>
+<header><b>网上广旅　 /　 HUB-05　 /　 2026.12.13</b>
+<h1>从总部广场到邕江灯影</h1>
+<p>主城精修实测。点击图片查看原始截图，手机画面来自小米 M2101K9C 前台横屏。</p>
+<nav><a href="http://127.0.0.1:5310/?skipOnboarding=1">进入主城</a><a href="mobile.json">手机帧率</a><a href="solo.json">单人机位</a><a href="routes.json">跨世界记录</a><a href="README.md">完整报告</a></nav></header>
+<main></main>
+<script>
+const chapters=[
+['01　手机横屏','触摸摇杆步行，展开游单，逐站进入小游戏和茶摊，再到总部东侧乘车。',[
+['mobile-spawn','出生点与双手操作区'],['mobile-menu','邕城漫游 · 三摊游单'],['mobile-interaction1','老友粉 · 八桂风物叠层三消'],['mobile-interaction2','酸嘢铺 · 合成广西大水果'],['mobile-interaction3','六堡茶 · 盖章'],['mobile-drive','接驳车 · 实际行驶']]],
+['02　光线和天气','在同一会话连续切换五种天气，最后回到晴夜。雨停后路面仍保持湿润。',[
+['plaza','正午 · 总部广场'],['overcast','多云 · 广场轴线'],['fog','晨雾 · 江岸'],['shower','小雨 · 骑楼街'],['storm','雷雨 · 邕江桥头'],['river','晴夜 · 水面倒影']]],
+['03　骑楼与道路','从街道远景走近摊位，检查檐下遮挡。三座跨江桥均按两个方向通行。',[
+['cam02','骑楼街 · 白天'],['market','骑楼街 · 晚间'],['arcade','檐下 · 柱廊'],['stall','摊前 · 老友粉'],['bridge-148e','北桥 · 东行'],['bridge66e','中桥 · 东行'],['bridge265e','南桥 · 东行'],['world-hub-port','古龙山返城 · 接驳车']]]
+]
+for(const [title,description,items] of chapters){
+ document.querySelector('main').insertAdjacentHTML('beforeend','<h2>'+title+'</h2><p>'+description+'</p><section>'+items.map(([src,label])=>'<figure><a href="'+src+'.jpg"><img loading="lazy" src="'+src+'.jpg" alt="'+label+'"></a><figcaption>'+label+'</figcaption></figure>').join('')+'</section>')
+}
+</script></html>
