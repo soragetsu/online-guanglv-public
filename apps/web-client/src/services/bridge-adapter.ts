@@ -7,6 +7,7 @@ import {
   getFishSpeciesById,
   getOutfitColors,
   getPassportLandmark,
+  rewardKey,
   getVoucherTemplate,
   normalizeAvatarConfig,
   sanitizeNickname,
@@ -225,7 +226,8 @@ class LocalFallbackBridgeAdapter implements IGuanglvBridgeAdapter {
 
   public async claimReward(req: RewardActionRequest): Promise<RewardActionResponse> {
     const s = this.loadOrCreate();
-    if (s.economy.recentLedger.some((e) => e.actionKey === req.actionKey)) {
+    if (s.economy.recentLedger.some((e) => e.actionKey === rewardKey(req))
+        || (req.stampId && s.economy.stamps.some(stamp => stamp.stampId === req.stampId))) {
       return {
         granted: false,
         alreadyClaimed: true,
@@ -243,7 +245,7 @@ class LocalFallbackBridgeAdapter implements IGuanglvBridgeAdapter {
     s.economy.recentLedger.unshift({
       id: `tx_${randomHex(8)}`,
       userId: s.profile.userId,
-      actionKey: req.actionKey,
+      actionKey: rewardKey(req),
       deltaCoins: delta,
       balanceAfter: s.economy.coins,
       reason: req.reason,
@@ -531,6 +533,17 @@ export class HybridGuanglvBridge implements IGuanglvBridgeAdapter {
 
   public get mode(): BridgeMode {
     return this.activeMode;
+  }
+
+  public async recordCanyonVisit(step: 'arrival' | 'board' | 'photo') {
+    if (this.mode !== 'server') return;
+    try {
+      await fetchWithTimeout('/api/canyon/visit', {
+        method: 'POST', headers: this.authHeaders(), body: JSON.stringify({step}),
+      });
+    } catch {
+      // 网络中断不阻塞本地游览，也不以离线数据补造到访人数。
+    }
   }
 
   public getToken(): string | null {

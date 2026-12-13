@@ -9,6 +9,8 @@ export interface EngineSeatSpot {
   z: number;
   /** World Y height of the top surface of the seat cushion */
   seatTopY: number;
+  /** 座椅所在平台的世界高程。未标注的旧座椅沿用地表高度规则。 */
+  platformY?: number;
   /** World yaw the seated character faces (Three.js convention: 0 faces -Z, PI faces +Z) */
   facingYaw: number;
   /** Safe standing exit distance forward along facing direction (meters) */
@@ -103,7 +105,7 @@ export class EngineSeatSystem {
     const fwdX = -Math.sin(seat.facingYaw);
     const fwdZ = -Math.cos(seat.facingYaw);
     // Quaternius seated thighs rest at y ≈ +0.42m above root.y; align flush onto seatTopY
-    const seatedRootY = Math.max(0.02, seat.seatTopY - 0.42);
+    const seatedRootY = Math.max((seat.platformY ?? 0) + 0.02, seat.seatTopY - 0.42);
     return [seat.x + fwdX * nudge, seatedRootY, seat.z + fwdZ * nudge];
   }
 
@@ -145,7 +147,7 @@ export class EngineSeatSystem {
       const fwdZ = -Math.cos(seat.facingYaw);
       const standX = seat.x + fwdX * exitDist;
       const standZ = seat.z + fwdZ * exitDist;
-      const groundY = Math.max(0.18, seat.seatTopY - 0.48);
+      const groundY = Math.max((seat.platformY ?? 0) + 0.18, seat.seatTopY - 0.48);
       this.currentPlayer.teleport([standX, groundY, standZ], seat.facingYaw);
     }
   }
@@ -239,6 +241,7 @@ export class EngineSeatSystem {
     let best: EngineSeatSpot | null = null;
     let bestDist = 2.55;
     for (const s of this.seats) {
+      if (s.platformY !== undefined && Math.abs(s.platformY - pos[1]) > 1.2) continue;
       const d = Math.hypot(s.x - pos[0], s.z - pos[2]);
       if (d < bestDist) {
         bestDist = d;

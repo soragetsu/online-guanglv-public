@@ -1,0 +1,227 @@
+[
+  {
+    "gulongshan": [
+      4.014999999999418,
+      [
+        "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        1920,
+        1080,
+        "ultra"
+      ],
+      "158.0.8127.108"
+    ],
+    "tunnel": {
+      "fps": 130.08,
+      "low": 27.89,
+      "maximum": [
+        102,
+        50,
+        27,
+        25,
+        1
+      ],
+      "mean": [
+        100.2,
+        48.2,
+        27.0,
+        25.0,
+        1.0
+      ],
+      "pose": {
+        "mode": "driving",
+        "vehicleKind": "bus",
+        "position": [
+          -1.1546501355041963e-07,
+          0.13885799527168274,
+          124.08082885742186
+        ],
+        "yaw": 0,
+        "speedKmh": 58,
+        "anim": "drive"
+      },
+      "memory": {
+        "geometries": 96,
+        "textures": 69
+      },
+      "distribution": {
+        "gulongshan-scenic-roads-hub": 36,
+        "vehicle-gl-shuttle-bus-1": 21,
+        "古龙山河谷": 15,
+        "tongling-grand-canyon": 2,
+        "双峡山脊": 1,
+        "guanglv-sky-dome": 1,
+        "Mesh_2178": 1,
+        "Mesh_2170": 1,
+        "Mesh_2172": 1,
+        "Mesh_2173": 1,
+        "Mesh_2171": 1,
+        "Mesh_2176": 1,
+        "Scene_2195": 1,
+        "Scene_2198": 1,
+        "Scene_2181": 1,
+        "Scene_2184": 15,
+        "Scene_2201": 1
+      }
+    },
+    "bus": {
+      "fps": 112.67,
+      "low": 20.49,
+      "maximum": [
+        117,
+        58,
+        34,
+        25,
+        1
+      ],
+      "mean": [
+        112.7,
+        55.1,
+        32.6,
+        25.0,
+        1.0
+      ],
+      "pose": {
+        "mode": "driving",
+        "vehicleKind": "bus",
+        "position": [
+          -103.97012329101562,
+          0.19804706287384066,
+          -28.69226878356933
+        ],
+        "yaw": 0,
+        "speedKmh": 60,
+        "anim": "drive"
+      },
+      "memory": {
+        "geometries": 117,
+        "textures": 74
+      },
+      "distribution": {
+        "gulongshan-scenic-roads-hub": 32,
+        "vehicle-gl-tongling-escooter": 13,
+        "vehicle-gl-shuttle-bus-1": 21,
+        "古龙山河谷": 10,
+        "tongling-grand-canyon": 6,
+        "双峡山脊": 1,
+        "guanglv-sky-dome": 1,
+        "Mesh_2178": 1,
+        "Mesh_2170": 1,
+        "Mesh_2172": 1,
+        "Mesh_2173": 1,
+        "Mesh_2171": 1,
+        "Mesh_2176": 1,
+        "Scene_2195": 1,
+        "Scene_2198": 1,
+        "Scene_2181": 1,
+        "Scene_2184": 15,
+        "Scene_2201": 1
+      }
+    },
+    "east": {
+      "fps": 164.16,
+      "low": 83.1,
+      "maximum": [
+        86,
+        40,
+        21,
+        25,
+        1
+      ],
+      "mean": [
+        84.8,
+        38.8,
+        21.0,
+        25.0,
+        1.0
+      ],
+      "pose": {
+        "mode": "driving",
+        "vehicleKind": "bus",
+        "position": [
+          156,
+          0.13889809083938598,
+          -118.63596276855465
+        ],
+        "yaw": 0,
+        "speedKmh": 67,
+        "anim": "drive"
+      },
+      "memory": {
+        "geometries": 118,
+        "textures": 74
+      },
+      "distribution": {
+        "gulongshan-scenic-roads-hub": 20,
+        "vehicle-gl-shuttle-bus-1": 21,
+        "古龙山河谷": 18,
+        "双峡山脊": 1,
+        "guanglv-sky-dome": 1,
+        "Mesh_2178": 1,
+        "Mesh_2170": 1,
+        "Mesh_2172": 1,
+        "Mesh_2173": 1,
+        "Mesh_2171": 1,
+        "Mesh_2176": 1,
+        "Scene_2195": 1,
+        "Scene_2198": 1,
+        "Scene_2181": 1,
+        "Scene_2184": 15,
+        "Scene_2201": 1
+      }
+    },
+    "ramp": {
+      "fps": 165.07,
+      "low": 103.81,
+      "maximum": [
+        105,
+        59,
+        21,
+        25,
+        1
+      ],
+      "mean": [
+        103.1,
+        57.1,
+        21.0,
+        25.0,
+        1.0
+      ],
+      "pose": {
+        "mode": "driving",
+        "vehicleKind": "bus",
+        "position": [
+          -34.93007537841798,
+          5.800622367858884,
+          -51.998329162597656
+        ],
+        "yaw": -1.5708,
+        "speedKmh": 49,
+        "anim": "drive"
+      },
+      "memory": {
+        "geometries": 123,
+        "textures": 74
+      },
+      "distribution": {
+        "gulongshan-scenic-roads-hub": 25,
+        "vehicle-gl-shuttle-bus-1": 21,
+        "古龙山河谷": 29,
+        "双峡山脊": 1,
+        "回湾观光艇": 3,
+        "guanglv-sky-dome": 1,
+        "Mesh_2178": 1,
+        "Mesh_2170": 1,
+        "Mesh_2172": 1,
+        "Mesh_2173": 1,
+        "Mesh_2171": 1,
+        "Mesh_2176": 1,
+        "Scene_2195": 1,
+        "Scene_2198": 1,
+        "Scene_2181": 1,
+        "Scene_2184": 15,
+        "Scene_2201": 1
+      }
+    }
+  },
+  []
+]

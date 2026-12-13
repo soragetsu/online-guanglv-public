@@ -86,9 +86,15 @@ export class PlayerAvatarActor {
   private yaw = 0; // Character facing yaw (0 faces -Z north)
   private horizSpeed = 0;
   private jumpWasDown = false;
+  /** 观景台允许越过栏杆俯看，离开后由世界恢复。 */
+  public cameraLead = 0;
   private grounded = true;
   private takeoffLockSec = 0;
   private airborneSec = 0;
+  private get floorY(): number {
+    return this.physics?.characterFloorY ?? 0;
+  }
+
   private groundElevationY = 0;
   private walkPhase = 0;
   private seatPosture: 'none' | 'bench' | 'vehicle' = 'none';
@@ -395,7 +401,7 @@ export class PlayerAvatarActor {
     this.photoPose = 'none';
     this.root.visible = true;
     this.contactShadow.visible = true;
-    const spawnY = Math.max(position[1] + 0.92, 0.95);
+    const spawnY = Math.max(position[1] + 0.92, this.floorY + 0.95);
     this.body = physics.createCharacterBody([position[0], spawnY, position[2]]);
     this.yaw = yaw;
     this.prevPhysYaw = yaw;
@@ -406,8 +412,8 @@ export class PlayerAvatarActor {
     this.grounded = true;
     this.takeoffLockSec = 0;
     this.airborneSec = 0;
-    this.groundElevationY = Math.max(0, position[1]);
-    this.root.position.set(position[0], Math.max(0, position[1]), position[2]);
+    this.groundElevationY = Math.max(this.floorY, position[1]);
+    this.root.position.set(position[0], Math.max(this.floorY, position[1]), position[2]);
     this.root.rotation.set(0, yaw, 0);
     this.cameraSnapped = false;
     this.playAnimation('idle');
@@ -429,15 +435,15 @@ export class PlayerAvatarActor {
     this.grounded = true;
     this.takeoffLockSec = 0;
     this.airborneSec = 0;
-    this.groundElevationY = Math.max(0, position[1]);
-    const spawnY = Math.max(position[1] + 0.92, 0.95);
+    this.groundElevationY = Math.max(this.floorY, position[1]);
+    const spawnY = Math.max(position[1] + 0.92, this.floorY + 0.95);
     if (this.body) {
       this.body.setTranslation({ x: position[0], y: spawnY, z: position[2] }, true);
       this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     }
     this.prevPhysPos.set(position[0], spawnY, position[2]);
     this.currPhysPos.set(position[0], spawnY, position[2]);
-    this.root.position.set(position[0], Math.max(0, position[1]), position[2]);
+    this.root.position.set(position[0], Math.max(this.floorY, position[1]), position[2]);
     this.root.rotation.set(0, yaw, 0);
     this.cameraSnapped = false;
   }
@@ -766,13 +772,13 @@ export class PlayerAvatarActor {
           this.body
         );
         if (dropDist !== null) {
-          this.groundElevationY = Math.max(0, pos.y - 0.66 - dropDist);
+          this.groundElevationY = Math.max(this.floorY, pos.y - 0.66 - dropDist);
         } else {
-          this.groundElevationY = 0;
+          this.groundElevationY = this.floorY;
         }
       } else {
         rayGrounded = pos.y <= 0.96;
-        this.groundElevationY = 0;
+        this.groundElevationY = this.floorY;
       }
 
       if (this.takeoffLockSec > 0 || linvel.y > 1.5) {
@@ -884,7 +890,7 @@ export class PlayerAvatarActor {
       );
       const iyaw = this.prevPhysYaw + yawDiff * t;
 
-      const footY = Math.max(0, iy - 0.9);
+      const footY = Math.max(this.floorY, iy - 0.9);
       this.root.position.set(ix, footY, iz);
       this.root.rotation.set(0, iyaw, 0);
 
@@ -976,9 +982,9 @@ export class PlayerAvatarActor {
     const pitch = cameraState.pitch;
     const targetDist = 6.2 * cameraState.zoom;
 
-    const pivotX = this.root.position.x;
+    const pivotX = this.root.position.x - this.cameraLead * Math.sin(yaw);
     const pivotY = this.root.position.y + 1.58;
-    const pivotZ = this.root.position.z;
+    const pivotZ = this.root.position.z - this.cameraLead * Math.cos(yaw);
 
     const cosP = Math.cos(pitch);
     const sinP = Math.sin(pitch);

@@ -203,6 +203,7 @@ export class WorldRoomManager {
           avatar: session.profile.avatar,
           mode: msg.pose?.mode ?? 'on-foot',
           vehicleKind: msg.pose?.vehicleKind ?? null,
+          raft: msg.pose?.raft ?? null,
           position: msg.pose?.position ?? [0, 0.2, 40],
           yaw: msg.pose?.yaw ?? 0,
           speedKmh: msg.pose?.speedKmh ?? 0,
@@ -271,6 +272,7 @@ export class WorldRoomManager {
         client.presence.worldId = nextWorldId;
         if (msg.pose) {
           client.presence.mode = msg.pose.mode;
+          client.presence.raft = msg.pose.raft ?? null;
           client.presence.vehicleKind = msg.pose.vehicleKind;
           client.presence.position = msg.pose.position;
           client.presence.yaw = msg.pose.yaw;
@@ -305,6 +307,8 @@ export class WorldRoomManager {
         client.lastPoseMs = now;
         const p = msg.pose;
         client.presence.mode = p.mode;
+        client.presence.raft = client.worldId === 'world-gulongshan' && p.raft && Number.isFinite(p.raft.phase) && Number.isFinite(p.raft.stroke)
+          ? {phase:p.raft.phase, stroke: Math.min(1,Math.max(0,p.raft.stroke)),moored:!!p.raft.moored} : null;
         client.presence.vehicleKind = p.vehicleKind;
         client.presence.position = [
           Math.round(p.position[0] * 100) / 100,
@@ -324,6 +328,7 @@ export class WorldRoomManager {
             patch: {
               mode: client.presence.mode,
               vehicleKind: client.presence.vehicleKind,
+              raft:client.presence.raft,
               position: client.presence.position,
               yaw: client.presence.yaw,
               speedKmh: client.presence.speedKmh,

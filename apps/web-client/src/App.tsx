@@ -12,6 +12,7 @@ import {
   type MiniGameSlotId,
 } from '@guanglv/mini-games';
 import {
+  CANYON_STAMPS,
   QUALITY_PROFILE_SPECS,
   QUICK_EMOTES,
   VEHICLE_KINDS,
@@ -27,9 +28,13 @@ import {
 import {
   HudOverlay,
   PHOTO_FILTER_CSS,
+  canyonPhoto,
+  saveCanyonPhoto,
   composePostcardPng,
   useHudStore,
+  type BotanyGuideCardState,
   type PhotoPoseId,
+  type RaftingHudState,
   type TimeOfDayId,
 } from '@guanglv/ui-hud';
 import {
@@ -77,6 +82,7 @@ export const App: React.FC = () => {
   const bridgeRef = useRef<HybridGuanglvBridge | null>(null);
   const mpRef = useRef<MultiplayerClient | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const raftingRewardedRunRef = useRef<boolean>(false);
 
   const showToast = useCallback((msg: string) => {
     useHudStore.getState().setToastMessage(msg);
@@ -274,6 +280,25 @@ export const App: React.FC = () => {
     bridgeRef.current = bridge;
     window.__guanglvBridge = bridge;
 
+    let sessionReady = false;
+    const awardVisit = async (route: keyof typeof CANYON_STAMPS) => {
+      if (!sessionReady || useHudStore.getState().currentWorld?.id !== 'world-gulongshan') return;
+      const stamp = CANYON_STAMPS[route];
+      const res = await bridge.claimReward({
+        actionKey: 'first:' + stamp.id, worldId: stamp.worldId,
+        deltaCoins: stamp.rewardCoins, reason: stamp.label, stampId: stamp.id,
+      });
+      if (!sessionReady) return;
+      useHudStore.getState().setEconomy(res.economy);
+      if (res.granted) {
+        engine.audio.playStampCeremony();
+        flashCoinPopup(res.deltaCoins, stamp.label);
+        showToast(`「${stamp.label}」已盖章，可在旅行护照查看双峡相册与模拟体验券`);
+      }
+    };
+    const onView = () => { void awardVisit('view'); };
+    window.addEventListener('tongling-view', onView);
+
     const mp = new MultiplayerClient({
       onStatusChange: (status) => {
         useHudStore.getState().setNetworkStatus(status);
@@ -311,6 +336,7 @@ export const App: React.FC = () => {
       callbacks: {
         onWorldChanged: (meta) => {
           useHudStore.getState().setCurrentWorld(meta);
+          if (meta.id === 'world-gulongshan' && sessionReady) void bridge.recordCanyonVisit('arrival');
           mp.switchWorld(meta.id, engineRef.current?.getLocalPosePacket());
         },
         onTransitionChange: (state) => {
@@ -334,7 +360,52 @@ export const App: React.FC = () => {
         onEnvironmentChange: (envSnap) => {
           useHudStore.getState().setEnvironment(envSnap);
         },
+        onWorldEvent: (eventType, payload) => {
+          if (eventType === 'rafting-hud' && payload) {
+            const snap = payload as Partial<RaftingHudState>;
+            if (snap.active && !useHudStore.getState().rafting.active) void bridge.recordCanyonVisit('board');
+            useHudStore.getState().setRaftingState(snap);
+            if (!snap.active || !snap.finished) {
+              raftingRewardedRunRef.current = false;
+            } else if (snap.finished && !raftingRewardedRunRef.current) {
+              raftingRewardedRunRef.current = true;
+              void awardVisit('passage');
+            }
+          }
+        },
         onInteractableTriggered: (interactable) => {
+          const gulongAction = interactable.payload?.gulongAction;
+          if (gulongAction === 'start-rafting') {
+            engine.audio.playUiConfirm();
+            engine.sendWorldCommand('rafting-start', { mode: 'fun' });
+            showToast('已穿上救生衣与头灯安全帽，开启古龙山暗河漂流！');
+            return;
+          }
+          if (gulongAction === 'shuttle-to-launch') {
+            engine.audio.playUiConfirm();
+            engine.sendWorldCommand('shuttle-to-launch');
+            showToast('广旅观光接驳车已送您返回起漂码头！');
+            return;
+          }
+          if (gulongAction === 'shuttle-to-tongling-gate') {
+            engine.audio.playUiConfirm();
+            engine.sendWorldCommand('shuttle-to-tongling-gate');
+            showToast('已返回通灵大峡谷门前停车场，可继续自由驾车环游！');
+            return;
+          }
+          if (typeof gulongAction === 'string' && gulongAction.startsWith('shuttle-to-')) {
+            engine.audio.playUiConfirm();
+            engine.sendWorldCommand(gulongAction);
+            return;
+          }
+          if (gulongAction === 'open-botany' && interactable.payload?.botanyGuide) {
+            const guide = interactable.payload.botanyGuide as BotanyGuideCardState;
+            engine.audio.playUiConfirm();
+            engine.setModalOpen(true);
+            useHudStore.getState().markBotanyUnlocked(guide.id);
+            useHudStore.getState().setActiveBotanyGuide(guide);
+            // Fall through to claim the idempotent +50 botany coin reward!
+          }
           if (interactable.kind === 'exhibition-pillar') {
             engine.audio.playUiConfirm();
             engine.setModalOpen(true);
@@ -428,7 +499,10 @@ export const App: React.FC = () => {
       .then(async ([, session]) => {
         if (cancelled) return;
         const st = useHudStore.getState();
+        sessionReady = true;
+        if (initialWorldId === 'world-gulongshan') void bridge.recordCanyonVisit('arrival');
         st.setProfile(session.profile);
+        if (canyonPhoto(session.profile.userId,'fern')) st.markBotanyUnlocked('tongling-botany-alsophila');
         st.setEconomy(session.economy);
         st.setNetworkStatus(session.mode === 'server' ? 'connecting' : 'offline-fallback');
         if (session.environment) {
@@ -459,6 +533,8 @@ export const App: React.FC = () => {
 
     return () => {
       cancelled = true;
+      sessionReady = false;
+      window.removeEventListener('tongling-view', onView);
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
       }
@@ -501,6 +577,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     const eng = engineRef.current;
     if (!eng) return;
+    window.dispatchEvent(new CustomEvent('gulong-photo-state', {detail:photoMode}));
     if (photoMode) {
       eng.enterPhotoMode();
       useHudStore.getState().setPhotoFov(eng.getPhotoCameraStatus().fov);
@@ -811,7 +888,7 @@ export const App: React.FC = () => {
     useHudStore.getState().setOnboardingOpen(false);
     engineRef.current?.setAvatarPreviewMode(false);
     engineRef.current?.audio.playUiConfirm();
-    showToast('已直接进入广旅总部活力城，随时可在右上角「换装」定制形象！');
+    showToast(`已进入${useHudStore.getState().currentWorld?.name ?? '网上广旅'}，随时可在「换装」定制形象！`);
   }, [showToast]);
 
   const handlePurchaseCosmetic = useCallback(
@@ -838,6 +915,35 @@ export const App: React.FC = () => {
     engineRef.current?.setModalOpen(true);
     useHudStore.getState().setWalletOpen(true);
   }, []);
+
+  // 手机完成核销后，电脑端只更新对应券的状态，保留同时发生的游览奖励。
+  const walletOpen = useHudStore(s => s.walletOpen);
+  const vouchers = useHudStore(s => s.economy.vouchers);
+  useEffect(() => {
+    const bridge = bridgeRef.current;
+    if (!walletOpen || !bridge || bridge.mode !== 'server') return;
+    const pending = vouchers.filter(v => !v.redeemed && v.worldId === 'world-gulongshan');
+    if (!pending.length) return;
+    let closed = false;
+    const refresh = async () => {
+      const updates = await Promise.all(pending.map(v => bridge.verifyVoucherCode(v.code)));
+      if (closed) return;
+      const validated = updates.flatMap(r => r.ok && r.voucher?.redeemed ? [r.voucher] : []);
+      if (!validated.length) return;
+      const hud = useHudStore.getState();
+      hud.setEconomy({
+        ...hud.economy,
+        vouchers: hud.economy.vouchers.map(v => validated.find(u => u.code === v.code) ?? v),
+      });
+      showToast('双峡模拟体验券已核销');
+    };
+    void refresh();
+    const timer = window.setInterval(refresh, 5000);
+    return () => {
+      closed = true;
+      window.clearInterval(timer);
+    };
+  }, [walletOpen, vouchers, showToast]);
 
   const handleCloseWallet = useCallback(() => {
     useHudStore.getState().setWalletOpen(false);
@@ -1007,6 +1113,32 @@ export const App: React.FC = () => {
     const worldId = state.currentWorld?.id ?? DEFAULT_WORLD_ID;
     const position = state.telemetry.position;
 
+    // 在快门同一帧按镜头所在区域归档，识别射线由通灵场景提供。
+    let album: Promise<string> | undefined;
+    if (worldId === 'world-gulongshan') {
+      let fern = false;
+      const found = () => { fern = true; };
+      window.addEventListener('tongling-fern-found',found);
+      try {
+        window.dispatchEvent(new Event('tongling-photo'));
+      } finally {
+        window.removeEventListener('tongling-fern-found',found);
+      }
+      const { x, z } = eng.camera.position;
+      const valley = fern || (x < -110 && z < -15);
+      const river = state.rafting.active || (x > -44 && z < 28);
+      if (valley || river) {
+        if (fern) state.markBotanyUnlocked('tongling-botany-alsophila');
+        album = saveCanyonPhoto(state.profile.userId, valley ? 'valley' : 'river', rawFrame, state.photoFilter, fern)
+          .then(({ paired, persisted }) => [
+            fern ? '桫椤图鉴已收录' : '',
+            paired ? '双峡纪念明信片已合成，请在旅行护照保存' : `已收录${valley ? '通灵' : '古龙山'}实拍，再拍一处即可合成双峡明信片`,
+            persisted ? '' : '存储空间不足，仅本次会话可用',
+          ].filter(Boolean).join(' · '))
+          .catch(() => '相册写入失败，请保留已下载的照片');
+      }
+    }
+
     void composePostcardPng({
       frameDataUrl: rawFrame,
       worldName,
@@ -1024,7 +1156,8 @@ export const App: React.FC = () => {
       a.click();
       document.body.removeChild(a);
 
-      // First postcard per world grants +30 Guanglv Coins (idempotent!)
+      if (worldId === 'world-gulongshan') void bridgeRef.current?.recordCanyonVisit('photo');
+      // 首张明信片只发一次奖励。
       void bridgeRef.current
         ?.claimReward({
           actionKey: `postcard:${worldId}`,
@@ -1032,14 +1165,10 @@ export const App: React.FC = () => {
           reason: `拍摄「${worldName}」首张明信片`,
           deltaCoins: 30,
         })
-        .then((res) => {
+        .then(async (res) => {
           useHudStore.getState().setEconomy(res.economy);
-          if (res.granted) {
-            flashCoinPopup(res.deltaCoins, '首张明信片奖励');
-            showToast(`高清广旅打卡明信片已下载 · 广旅币 +${res.deltaCoins}！`);
-          } else {
-            showToast('高清广旅打卡明信片已生成并下载！');
-          }
+          if (res.granted) flashCoinPopup(res.deltaCoins, '首张明信片奖励');
+          showToast(album ? await album : '高清广旅打卡明信片已生成并下载！');
         });
     });
   }, [flashCoinPopup, showToast]);
@@ -1099,6 +1228,26 @@ export const App: React.FC = () => {
         onFishingSetReelHeld={handleFishingSetReelHeld}
         onFishingContinue={handleFishingContinue}
         onFishingExit={handleFishingExit}
+        onRaftingSetMode={(mode) => {
+          engineRef.current?.sendWorldCommand('rafting-set-mode', { mode });
+          showToast(
+            mode === 'relaxed'
+              ? '观光漂流 · 自动沿河前行，拖动画面可环顾'
+              : '自己掌舵 · 左右转向，划桨加速，反桨减速'
+          );
+        }}
+        onRaftingRestart={() => {
+          raftingRewardedRunRef.current = false;
+          engineRef.current?.sendWorldCommand('rafting-restart');
+        }}
+        onRaftingExit={(landing) => {
+          engineRef.current?.sendWorldCommand('rafting-exit', { landing });
+          showToast(landing === 'finish' ? '已登上彩虹瀑布观景码头！' : '已返回古劳峡起漂码头！');
+        }}
+        onCloseBotanyGuide={() => {
+          useHudStore.getState().setActiveBotanyGuide(null);
+          engineRef.current?.setModalOpen(false);
+        }}
       />
     </div>
   );

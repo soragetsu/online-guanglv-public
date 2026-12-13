@@ -1,0 +1,2 @@
+158.0.8127.108 ['ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)', 390, 844, 'mobile-60']
+错误 []

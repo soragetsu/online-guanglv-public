@@ -1,0 +1,82 @@
+[
+  {
+    "gulongshan&stop=launch": [
+      10.06199999999808,
+      [
+        "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        1920,
+        1080,
+        "ultra"
+      ],
+      "158.0.8127.108"
+    ],
+    "gulongshan&stop=launch&quality=mobile-60": [
+      10.23399999999674,
+      [
+        "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        1920,
+        1080,
+        "mobile-60"
+      ],
+      "158.0.8127.108"
+    ],
+    "fleet": {
+      "fps": 99.5,
+      "low": 49.34,
+      "maximum": [
+        56,
+        31,
+        0,
+        25,
+        1
+      ],
+      "mean": [
+        53.3,
+        28.3,
+        0.0,
+        25.0,
+        1.0
+      ],
+      "pose": {
+        "mode": "on-foot",
+        "vehicleKind": null,
+        "position": [
+          -117.65031582983518,
+          -8.990982888698987,
+          -498.45221669946545
+        ],
+        "yaw": -0.23533030859192533,
+        "anim": "sit",
+        "speedKmh": 41.29370229031941,
+        "raft": {
+          "stroke": 1,
+          "phase": 43.21369393585023,
+          "moored": false
+        }
+      },
+      "memory": {
+        "geometries": 124,
+        "textures": 97
+      },
+      "distribution": {
+        "古龙山北部探险": 20,
+        "gulongshan-rafting-system": 2,
+        "靖西远峰": 1,
+        "remote-player-s_fa56b9d15d20": 4,
+        "guanglv-sky-dome": 1,
+        "Mesh_7320": 1,
+        "Mesh_7312": 1,
+        "Mesh_7314": 1,
+        "Mesh_7315": 1,
+        "Mesh_7313": 1,
+        "Mesh_7318": 1,
+        "Scene_7337": 1,
+        "Scene_7340": 1,
+        "Scene_7323": 1,
+        "Scene_7326": 15,
+        "Scene_7343": 1
+      }
+    }
+  },
+  []
+]

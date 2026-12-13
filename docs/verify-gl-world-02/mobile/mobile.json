@@ -1,0 +1,109 @@
+[
+  {
+    "gulongshan&stop=launch": [
+      3.9839999999967404,
+      [
+        "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        390,
+        844,
+        "mobile-60"
+      ],
+      "158.0.8127.108"
+    ],
+    "phonePier": {
+      "fps": 164.95,
+      "low": 121.58,
+      "maximum": [
+        49,
+        46,
+        3,
+        0,
+        46
+      ],
+      "mean": [
+        49.0,
+        46.0,
+        3.0,
+        0.0,
+        46.0
+      ],
+      "pose": {
+        "mode": "on-foot",
+        "vehicleKind": null,
+        "position": [
+          19.5,
+          -5.501340770721436,
+          12
+        ],
+        "yaw": 1.5707963267948966,
+        "speedKmh": 0,
+        "anim": "idle"
+      },
+      "memory": {
+        "geometries": 53,
+        "textures": 23
+      },
+      "distribution": {
+        "gulongshan-scenic-roads-hub": 15,
+        "guanglv-player-avatar": 13,
+        "古龙山河谷": 10,
+        "gulongshan-rafting-system": 2,
+        "tongling-grand-canyon": 1,
+        "双峡山脊": 1,
+        "靖西远峰": 1,
+        "峰林阔叶": 5,
+        "guanglv-sky-dome": 1
+      }
+    },
+    "phoneRaft": {
+      "fps": 109.51,
+      "low": 3.21,
+      "maximum": [
+        60,
+        57,
+        3,
+        0,
+        57
+      ],
+      "mean": [
+        58.0,
+        55.0,
+        3.0,
+        0.0,
+        55.0
+      ],
+      "pose": {
+        "mode": "on-foot",
+        "vehicleKind": null,
+        "position": [
+          3.688794338249348,
+          -6.36389897312941,
+          -18.37972256203139
+        ],
+        "yaw": -0.040149986994311104,
+        "anim": "sit",
+        "speedKmh": 15.476182542018828,
+        "raft": {
+          "stroke": 0,
+          "phase": 0.48859814223623715,
+          "moored": false
+        }
+      },
+      "memory": {
+        "geometries": 70,
+        "textures": 23
+      },
+      "distribution": {
+        "gulongshan-scenic-roads-hub": 15,
+        "guanglv-player-avatar": 12,
+        "古龙山河谷": 22,
+        "gulongshan-rafting-system": 3,
+        "双峡山脊": 1,
+        "靖西远峰": 1,
+        "峰林阔叶": 1,
+        "guanglv-sky-dome": 1
+      }
+    }
+  },
+  []
+]

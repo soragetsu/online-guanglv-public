@@ -15,4 +15,8 @@ export * from './components/AvatarWardrobeModal';
 export * from './components/WalletPassportModal';
 export * from './components/MiniGameModal';
 export * from './components/FishingHud';
+export * from './components/RaftingHud';
+export * from './components/BotanyGuideModal';
 export * from './components/MiniGameHubModal';
+
+export { saveCanyonPhoto, canyonPhoto } from './components/CanyonAlbum';

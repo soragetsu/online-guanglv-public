@@ -151,29 +151,26 @@ export class PhotoCameraController {
         candidate.copy(this.anchor).add(offset);
       }
 
-      // Ground clearance check via downward Rapier raycast
-      let minFloorY = 0.45;
-      if (physics) {
-        const drop = physics.castGroundRay([candidate.x, candidate.y + 1.5, candidate.z], 8.0);
-        if (drop !== null) {
-          minFloorY = Math.max(0.45, candidate.y + 1.5 - drop + 0.4);
-        }
+      // 只在下降时检查脚下净空。高处向下投射会把桥面、洞顶或墙体误作地面。
+      if (candidate.y < this.position.y) {
+        const floor = (physics?.characterFloorY ?? 0) + 0.4;
+        const drop = physics?.castGroundRay([candidate.x, this.position.y, candidate.z], 2);
+        const limit = drop == null ? floor : Math.max(floor, this.position.y - drop + 0.4);
+        candidate.y = Math.max(candidate.y, Math.min(this.position.y, limit));
       }
-      candidate.y = Math.max(minFloorY, candidate.y);
 
-      // Rapier swept collision raycast to prevent flying through walls/buildings
+      // 探测距离包含镜头安全边距，即使高帧率下单步不足 5 厘米也可命中墙面。
       if (physics) {
-        const moveVec = candidate.clone().sub(this.position);
-        const moveDist = moveVec.length();
-        if (moveDist > 0.005) {
-          const hitDist = physics.castCameraRay(
+        const step = candidate.clone().sub(this.position);
+        const distance = step.length();
+        if (distance > 1e-6) {
+          const probe = this.position.clone().addScaledVector(step, 1 + 0.35 / distance);
+          const hit = physics.castCameraRay(
             [this.position.x, this.position.y, this.position.z],
-            [candidate.x, candidate.y, candidate.z]
+            [probe.x, probe.y, probe.z]
           );
-          if (hitDist !== null && hitDist < moveDist + 0.35) {
-            const safeDist = Math.max(0, hitDist - 0.35);
-            const ratio = Math.min(1, safeDist / moveDist);
-            candidate.copy(this.position).addScaledVector(moveVec, ratio);
+          if (hit !== null && hit > 0) {
+            candidate.copy(this.position).addScaledVector(step, clamp((hit - 0.35) / distance, 0, 1));
           }
         }
       }

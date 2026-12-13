@@ -48,6 +48,7 @@ export interface PlayerPresenceState {
   yaw: number;
   speedKmh: number;
   anim: PlayerAnimState;
+  raft?: {stroke:number;phase:number;moored:boolean} | null;
   emote?: ActiveEmoteState | null;
   updatedAt: number;
 }
@@ -59,6 +60,7 @@ export interface LocalPosePacket {
   yaw: number;
   speedKmh: number;
   anim: PlayerAnimState;
+  raft?: {stroke:number;phase:number;moored:boolean} | null;
 }
 
 export type WsClientMessage =

@@ -20,6 +20,7 @@ export default defineConfig({
     host: true,
     port: 5173,
     proxy: {
+      '/admin': { target: apiTarget, changeOrigin: true },
       '/api': {
         target: apiTarget,
         changeOrigin: true,

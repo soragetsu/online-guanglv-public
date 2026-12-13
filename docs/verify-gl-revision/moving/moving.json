@@ -1,0 +1,125 @@
+[
+  {
+    "gulongshan": [
+      4.063000000000102,
+      [
+        "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        1920,
+        1080,
+        "ultra"
+      ],
+      "158.0.8127.108"
+    ],
+    "bus": {
+      "fps": 164.55,
+      "low": 94.34,
+      "maximum": [
+        106,
+        47,
+        34,
+        25,
+        1
+      ],
+      "mean": [
+        100.5,
+        44.1,
+        31.4,
+        25.0,
+        1.0
+      ],
+      "pose": {
+        "mode": "driving",
+        "vehicleKind": "bus",
+        "position": [
+          -103.99261474609375,
+          0.20670128679275612,
+          -13.200386383056626
+        ],
+        "yaw": 0,
+        "speedKmh": 55,
+        "anim": "drive"
+      },
+      "memory": {
+        "geometries": 104,
+        "textures": 67
+      },
+      "distribution": {
+        "gulongshan-scenic-roads-hub": 34,
+        "vehicle-gl-tongling-escooter": 13,
+        "vehicle-gl-shuttle-bus-1": 21,
+        "古龙山河谷": 4,
+        "tongling-grand-canyon": 7,
+        "双峡山脊": 1,
+        "guanglv-sky-dome": 1,
+        "Mesh_1488": 1,
+        "Mesh_1480": 1,
+        "Mesh_1482": 1,
+        "Mesh_1483": 1,
+        "Mesh_1481": 1,
+        "Mesh_1486": 1,
+        "Scene_1505": 1,
+        "Scene_1508": 1,
+        "Scene_1491": 1,
+        "Scene_1494": 15,
+        "Scene_1511": 1
+      }
+    },
+    "passage": {
+      "fps": 164.96,
+      "low": 151.25,
+      "maximum": [
+        73,
+        42,
+        6,
+        25,
+        1
+      ],
+      "mean": [
+        65.7,
+        34.9,
+        5.9,
+        25.0,
+        1.0
+      ],
+      "pose": {
+        "mode": "on-foot",
+        "vehicleKind": null,
+        "position": [
+          3.832884231052648,
+          -9.43604795633808,
+          -85.9767532533742
+        ],
+        "yaw": -0.5444752723810595,
+        "anim": "sit",
+        "speedKmh": 6.145495421789923,
+        "raft": {
+          "stroke": 1,
+          "phase": 124.71744499998904,
+          "moored": false
+        }
+      },
+      "memory": {
+        "geometries": 115,
+        "textures": 67
+      },
+      "distribution": {
+        "古龙山河谷": 15,
+        "gulongshan-rafting-system": 2,
+        "双峡山脊": 1,
+        "guanglv-sky-dome": 1,
+        "Mesh_1488": 1,
+        "Mesh_1480": 1,
+        "Mesh_1482": 1,
+        "Mesh_1483": 1,
+        "Mesh_1481": 1,
+        "Mesh_1486": 1,
+        "Scene_1505": 1,
+        "Scene_1508": 1,
+        "Scene_1491": 1,
+        "Scene_1494": 15,
+        "Scene_1511": 1
+      }
+    }
+  },
+  []
+]

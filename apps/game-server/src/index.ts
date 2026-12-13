@@ -9,6 +9,7 @@ import type {
   UpdateProfilePayload,
   WorldEnvironmentControlPatch,
 } from '@guanglv/shared-protocol';
+import { canyonDashboard } from './canyon-dashboard';
 import { GameDatabase } from './db';
 import { ServerEnvironmentService } from './environment-service';
 import { WorldRoomManager } from './rooms';
@@ -166,7 +167,22 @@ app.get('/api/economy/audit', async (req, reply) => {
   return db.verifyLedgerBalance(user.user_id);
 });
 
+app.post<{ Body: { step?: string } }>('/api/canyon/visit', async (req, reply) => {
+  const token = extractBearerToken(req);
+  const user = token && db.getUserByToken(token);
+  if (!user) return reply.code(401).send({error: '请先登录'});
+  const step = req.body?.step;
+  if (step !== 'board' && step !== 'arrival' && step !== 'photo') {
+    return reply.code(400).send({error: '无效的游览事件'});
+  }
+  db.recordCanyonVisit(user.user_id,step);
+  return {ok:true};
+});
+
+app.get('/admin', async (_, reply) => reply.type('text/html; charset=utf-8').send(canyonDashboard));
+
 app.get('/api/admin/stats', async () => ({
+  canyon: db.getCanyonStats(),
   ...db.getAdminStats(),
   onlineTotal: rooms.getOnlineTotal(),
   rooms: rooms.getRoomCounts(),
@@ -181,7 +197,7 @@ app.get<{ Params: { code: string } }>('/redeem/:code', async (req, reply) => {
 
   const html = voucher
     ? `<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="zh-CN"><head><meta charset="utf-8"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%23166559%22 d=%22M1 28L13 4L20 17L24 10L31 28Z%22/%3E%3C/svg%3E"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>广旅文旅礼遇核销 · ${escapeHtml(voucher.code)}</title>
 <style>
   body{margin:0;font-family:"Microsoft YaHei","PingFang SC",sans-serif;background:linear-gradient(160deg,#dff5f2,#f7fbf9);color:#0f2926;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}
@@ -218,7 +234,7 @@ btn&&btn.addEventListener('click',async()=>{
   else{btn.disabled=false;msg.textContent=d.error||'核销失败';}
 });
 </script></body></html>`
-    : `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>无效核销码</title></head><body style="font-family:sans-serif;padding:40px;text-align:center"><h2>未找到该广旅核销码</h2><p>${escapeHtml(req.params.code)}</p></body></html>`;
+    : `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%23166559%22 d=%22M1 28L13 4L20 17L24 10L31 28Z%22/%3E%3C/svg%3E"><title>无效核销码</title></head><body style="font-family:sans-serif;padding:40px;text-align:center"><h2>未找到该广旅核销码</h2><p>${escapeHtml(req.params.code)}</p></body></html>`;
 
   reply.type('text/html; charset=utf-8').send(html);
 });

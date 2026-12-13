@@ -14,6 +14,7 @@ import {
 } from '@guanglv/shared-protocol';
 import { useHudStore, type PhotoPoseId, type TimeOfDayId } from '../store';
 import { AvatarWardrobeModal } from './AvatarWardrobeModal';
+import { BotanyGuideModal } from './BotanyGuideModal';
 import { CarNavBar } from './CarNavBar';
 import { DaylightBloomOverlay } from './DaylightBloomOverlay';
 import { EnvironmentControlPanel } from './EnvironmentControlPanel';
@@ -23,6 +24,7 @@ import { MiniGameHubModal } from './MiniGameHubModal';
 import { MiniGameModal, type MiniGameSettlementOutcome } from './MiniGameModal';
 import { MobileMenuDrawer } from './MobileMenuDrawer';
 import { PostcardOverlay } from './PostcardOverlay';
+import { RaftingHud } from './RaftingHud';
 import { SpeedometerHud } from './SpeedometerHud';
 import { TunnelNavBanner } from './TunnelNavBanner';
 import { VirtualJoystick } from './VirtualJoystick';
@@ -85,6 +87,11 @@ export interface HudOverlayProps {
   onFishingSetReelHeld?: (held: boolean) => void;
   onFishingContinue?: () => void;
   onFishingExit?: () => void;
+  // Gulongshan Rafting & Tongling Botany Study handlers
+  onRaftingSetMode?: (mode: 'fun' | 'relaxed') => void;
+  onRaftingRestart?: () => void;
+  onRaftingExit?: (landing: 'launch' | 'finish') => void;
+  onCloseBotanyGuide?: () => void;
 }
 
 export const HudOverlay: React.FC<HudOverlayProps> = ({
@@ -135,6 +142,10 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   onFishingSetReelHeld,
   onFishingContinue,
   onFishingExit,
+  onRaftingSetMode,
+  onRaftingRestart,
+  onRaftingExit,
+  onCloseBotanyGuide,
 }) => {
   const currentWorld = useHudStore((s) => s.currentWorld);
   const telemetryMode = useHudStore((s) => s.telemetry.mode);
@@ -161,6 +172,8 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   const activeMiniGame = useHudStore((s) => s.activeMiniGame);
   const miniGameHubOpen = useHudStore((s) => s.miniGameHubOpen);
   const fishingActive = useHudStore((s) => s.fishing.active);
+  const raftingActive = useHudStore((s) => s.rafting.active);
+  const botanyOpen = useHudStore((s) => Boolean(s.activeBotanyGuide));
   const onboardingOpen = useHudStore((s) => s.onboardingOpen);
   const wardrobeOpen = useHudStore((s) => s.wardrobeOpen);
   const walletOpen = useHudStore((s) => s.walletOpen);
@@ -201,6 +214,8 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
     Boolean(activeMiniGame) ||
     miniGameHubOpen ||
     fishingActive ||
+    raftingActive ||
+    botanyOpen ||
     mobileUi.menuDrawerOpen ||
     mobileUi.iosPwaModalOpen;
 
@@ -215,7 +230,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   return (
     <>
       {/* Mobile Ultra-Minimalist Corner HUD (AAA Game Budget: >= 82% open viewport!) */}
-      {!photoMode && !onboardingOpen && !fishingActive && isCompactMobile && (
+      {!photoMode && !onboardingOpen && !fishingActive && !raftingActive && isCompactMobile && (
         <div
           className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-start justify-between gap-2"
           style={{
@@ -390,8 +405,8 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           </div>
         )}
 
-      {/* Desktop Minimalist Cultural-Tourism HUD (hidden on compact mobile, Photo Mode, Onboarding, or 3D Fishing!) */}
-      {!photoMode && !onboardingOpen && !fishingActive && !isCompactMobile && (
+      {/* Desktop Minimalist Cultural-Tourism HUD (hidden on compact mobile, Photo Mode, Onboarding, Fishing, or Rafting!) */}
+      {!photoMode && !onboardingOpen && !fishingActive && !raftingActive && !isCompactMobile && (
         <div className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-start justify-between gap-2 p-3 sm:p-4">
           {/* Top-Left: Official Brand Capsule + Live Online Pill + Clickable Coins/Passport */}
           <div className="flex flex-col gap-1.5">
@@ -896,7 +911,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
       />
 
       {/* World Switcher Bar */}
-      {!onboardingOpen && !wardrobeOpen && !fishingActive && !activeMiniGame && (
+      {!onboardingOpen && !wardrobeOpen && !fishingActive && !raftingActive && !activeMiniGame && (
         <CarNavBar onSelectWorld={onSelectWorld} />
       )}
 
@@ -947,6 +962,17 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         onOpenDex={() => onOpenMiniGameHub?.('dex')}
         onExitFishing={() => onFishingExit?.()}
       />
+
+      {/* Gulongshan 3D Underground River Rafting HUD */}
+      <RaftingHud
+        onSetMode={(mode) => onRaftingSetMode?.(mode)}
+        onRestart={() => onRaftingRestart?.()}
+        onExit={(landing) => onRaftingExit?.(landing)}
+        onTogglePhotoMode={onTogglePhotoMode}
+      />
+
+      {/* Tongling Grand Canyon Jurassic Botany Study Guide Modal */}
+      <BotanyGuideModal onClose={() => onCloseBotanyGuide?.()} />
 
       {/* M5 Mini-Game Arcade, Fishing Dex & Limited Vehicle Paint / Filter Garage */}
       <MiniGameHubModal

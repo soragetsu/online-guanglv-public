@@ -1,0 +1,22 @@
+[6.719000000000051, ['ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)', 1920, 1080, 'ultra'], '158.0.8127.108']
+[[98.20000000018626, False, None, None], ['长任务', 232.20000000018626, 74], [759.7999999998137, True, None, False], ['长任务', 334.90000000037253, 424], ['长任务', 855.2999999998137, 3561], ['长任务', 4461.100000000559, 84], [5111.799999999814, True, 'world-gulongshan', True], ['长任务', 4630.700000000186, 480], ['长任务', 5110.799999999814, 1528], [6648.100000000559, True, 'world-gulongshan', True], [6692.799999999814, True, 'world-gulongshan', True], ['长任务', 6692.700000000186, 165], [6863.100000000559, True, 'world-gulongshan', True], [6883.200000000186, True, 'world-gulongshan', True]]
+finalArrival 135.79 69.44 [82, 35, 22, 25, 1]
+{'mode': 'on-foot', 'vehicleKind': None, 'position': [-3.1801836490631104, 0.15866217613220213, 41.707252502441406], 'yaw': -0.39, 'speedKmh': 0, 'anim': 'idle'}
+finalTunnel 144.11 70.49 [79, 36, 18, 25, 1]
+finalSquare 156.48 85.96 [95, 40, 30, 25, 1]
+finalBridge 151.72 88.5 [84, 47, 12, 25, 1]
+finalPier 150.42 84.75 [97, 56, 16, 25, 1]
+finalForest 162.69 112.04 [69, 38, 6, 25, 1]
+finalPool 156.29 79.55 [69, 38, 6, 25, 1]
+finalRiver 164.44 135.14 [99, 62, 12, 25, 1]
+finalCave 147.6 86.53 [63, 32, 6, 25, 1]
+finalCross 159.74 106.76 [93, 56, 12, 25, 1]
+finalDark 154.06 93.21 [66, 35, 6, 25, 1]
+finalFall 161.53 110.04 [86, 52, 9, 25, 1]
+finalPierEnd 161.21 95.85 [83, 49, 9, 25, 1]
+[]
+Traceback (most recent call last):
+  File "D:\dh\网上广旅\.worktrees\wt-world-gulongshan\scripts\gl_check.py", line 766, in <module>
+    assert report['gulongshan'][0]<=6,report['gulongshan']
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: [6.719000000000051, ['ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)', 1920, 1080, 'ultra'], '158.0.8127.108']

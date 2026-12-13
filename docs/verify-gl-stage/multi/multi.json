@@ -1,0 +1,85 @@
+[
+  {
+    "gulongshan&stop=launch": [
+      6.311999999999898,
+      [
+        "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        1920,
+        1080,
+        "ultra"
+      ],
+      "158.0.8127.108"
+    ],
+    "gulongshan&stop=launch&quality=mobile-60": [
+      3.82799999999952,
+      [
+        "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        1920,
+        1080,
+        "mobile-60"
+      ],
+      "158.0.8127.108"
+    ],
+    "fleet": {
+      "fps": 88.61,
+      "low": 39.22,
+      "maximum": [
+        93,
+        62,
+        6,
+        25,
+        1
+      ],
+      "mean": [
+        90.7,
+        59.7,
+        6.0,
+        25.0,
+        1.0
+      ],
+      "pose": {
+        "mode": "on-foot",
+        "vehicleKind": null,
+        "position": [
+          -27.3878236819086,
+          -8.219262164152882,
+          -164.83529463512775
+        ],
+        "yaw": -0.4134882841321201,
+        "anim": "sit",
+        "speedKmh": 48.823176937587114,
+        "raft": {
+          "stroke": 1,
+          "phase": 29.154193779807116,
+          "moored": false
+        }
+      },
+      "memory": {
+        "geometries": 114,
+        "textures": 96
+      },
+      "distribution": {
+        "gulongshan-scenic-roads-hub": 17,
+        "古龙山河谷": 28,
+        "gulongshan-rafting-system": 2,
+        "双峡山脊": 1,
+        "remote-player-s_cdd82c1929d7": 4,
+        "remote-player-s_818414e67f58": 7,
+        "remote-player-s_0ff557e5b68c": 7,
+        "guanglv-sky-dome": 1,
+        "Mesh_2178": 1,
+        "Mesh_2170": 1,
+        "Mesh_2172": 1,
+        "Mesh_2173": 1,
+        "Mesh_2171": 1,
+        "Mesh_2176": 1,
+        "Scene_2195": 1,
+        "Scene_2198": 1,
+        "Scene_2181": 1,
+        "Scene_2184": 15,
+        "Scene_2201": 1
+      }
+    }
+  },
+  []
+]

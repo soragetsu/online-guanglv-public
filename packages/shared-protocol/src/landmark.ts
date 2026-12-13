@@ -386,6 +386,11 @@ export function landmarkToInteractable(def: LandmarkDefinition): WorldInteractab
  * Dynamically aggregates every registered landmark with a `stamp` into the Exploration Passport Catalog.
  * Adding new landmarks or new worlds automatically keeps numerator/denominator in sync!
  */
+export const CANYON_STAMPS = {
+  passage: { id: 'stamp_gulong_passage', worldId: 'world-gulongshan', worldName: '古龙山大峡谷', label: '古龙山 · 穿山', rewardCoins: 120 },
+  view: { id: 'stamp_tongling_view', worldId: 'world-gulongshan', worldName: '通灵大峡谷', label: '通灵 · 观瀑', rewardCoins: 120 },
+} as const;
+
 export function getDynamicPassportCatalog(): PassportLandmarkDef[] {
   const seen = new Set<string>();
   const result: PassportLandmarkDef[] = [];
@@ -400,6 +405,10 @@ export function getDynamicPassportCatalog(): PassportLandmarkDef[] {
       rewardCoins: lm.stamp.rewardCoins,
       landmarkId: lm.id,
     });
+  }
+  // 完成游线时授章，不在地图上虚构可直接打卡的地标。
+  for (const stamp of Object.values(CANYON_STAMPS)) {
+    if (!seen.has(stamp.id)) result.push(stamp);
   }
   return result;
 }

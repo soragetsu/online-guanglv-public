@@ -1,0 +1,35 @@
+{
+  "grants": [
+    [
+      "stamp_gulong_passage",
+      true,
+      120
+    ],
+    [
+      "stamp_tongling_view",
+      true,
+      120
+    ],
+    [
+      "stamp_gulong_passage",
+      false,
+      0
+    ],
+    [
+      "stamp_tongling_view",
+      false,
+      0
+    ]
+  ],
+  "parked": [
+    -114,
+    0.12886451482772826,
+    -24.55
+  ],
+  "returned": [
+    -114,
+    0.12866137027740476,
+    -24.549999237060547
+  ],
+  "errors": []
+}
