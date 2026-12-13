@@ -112,7 +112,7 @@ with sync_playwright() as pw:
             page.evaluate("p=>e.teleportOnFoot(p,0)",pos)
             page.wait_for_timeout(1500)
         print(page.evaluate("[checks.length,checks.filter(([a,b])=>a!==b).length,checks.at(-1)]"))
-    if mode in ('stage','light','ride','physics'):
+    if mode in ('stage','light','ride','physics','continuity'):
         boot('gulongshan&stop=launch')
         page.wait_for_timeout(850)
         if mode=='stage':
@@ -127,6 +127,37 @@ with sync_playwright() as pw:
           window.ctrl=boat.update.bind(boat)
         }''')
         assert page.evaluate('boat.isActive()')
+        if mode=='continuity':
+            runs=page.evaluate("""()=>{
+              const input=e.latestInputState
+              e.latestInputState={...input,steer:0,throttle:1,boost:false,handbrake:false}
+              const runs=[]
+              for(const hz of [60,120,144]){
+                jump(11)
+                let m=11, repeats=0
+                const peaks=[58,138,211,301,343,407,615].map(at=>({at,step:0,frames:0}))
+                const prev=e.camera.position.clone()
+                for(let i=0;i<hz*120 && m< len-32.01;i++){
+                  ctrl(1/hz)
+                  const next=canyon.wake.y*len
+                  if(next===m && m>15) repeats++
+                  m=next
+                  for(const p of peaks)if(Math.abs(m-p.at)<3){
+                    p.frames++
+                    p.step=Math.max(p.step,prev.distanceTo(e.camera.position))
+                  }
+                  prev.copy(e.camera.position)
+                }
+                runs.push({hz,m,repeats,peaks})
+              }
+              e.latestInputState=input
+              return runs
+            }""")
+            (out/'continuity.json').write_text(json.dumps(runs))
+            for r in runs:
+                print(r['hz'],r['repeats'],[round(p['step'],3) for p in r['peaks']])
+            assert all(r['m']>679 and not r['repeats'] and
+                       all(p['frames'] and p['step']*r['hz']<35 for p in r['peaks']) for r in runs)
         if mode=='stage':
             for m in [11,46,70,110,150,224,288,306,322,340,370,422,490,553,610,651,676]:
                 page.evaluate("m=>jump(m)",m)
@@ -391,13 +422,14 @@ with sync_playwright() as pw:
         shot(mode+'Drive')
         print(page.evaluate("e.getLocalPosePacket()"),flush=True)
         page.keyboard.press('f')
-        for name,pos,yaw in [('Tunnel',[0,.4,146],0),('Square',[0,.4,83],0),('Bridge',[6,6.7,-61],0),('Pier',[19.5,-5.25,12],1.57),('Forest',[-166,-2.1,-34],0),('Pool',[-186,-11.1,-138],1.06)]:
+        for name,pos,yaw in [('Tunnel',[0,.4,146],0),('Square',[0,.4,83],0),('Bridge',[6,6.7,-61],0),('Pier',[22.5,-5.4,12],1.57),('Forest',[-284,-54.8,-73],1.57),('Pool',[-210,-77.8,-155],1.39)]:
             page.evaluate("([p,y])=>e.teleportOnFoot(p,y)",[pos,yaw])
             sample(mode+name)
-        page.evaluate("e.teleportOnFoot([19.5,-5.25,12],1.57)")
+        page.evaluate("e.teleportOnFoot([22.5,-5.4,12],1.57)")
         page.wait_for_timeout(700)
         page.keyboard.press('f')
-        for name,t in [('River',.016),('Cave',.33),('Cross',.081),('Dark',.53),('Fall',.955)]:
+        page.wait_for_function('__guanglvM5.getStoreSnapshot().rafting.active',timeout=5000)
+        for name,t in [('River',.016),('Cave',.29),('Cross',.081),('Dark',.53),('Fall',.955)]:
             page.evaluate("t=>e.sendWorldCommand('rafting-jump-progress',{t})",t)
             if mode=='final':
                 page.wait_for_timeout(600)

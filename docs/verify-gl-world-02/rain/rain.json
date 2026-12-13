@@ -1,0 +1,137 @@
+[
+  {
+    "gulongshan&stop=launch": [
+      7.828000000001339,
+      [
+        "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        1920,
+        1080,
+        "ultra"
+      ],
+      "158.0.8127.108"
+    ],
+    "open": {
+      "fps": 163.47,
+      "low": 85.47,
+      "maximum": [
+        111,
+        72,
+        14,
+        25,
+        1
+      ],
+      "mean": [
+        107.9,
+        70.4,
+        12.5,
+        25.0,
+        1.0
+      ],
+      "pose": {
+        "mode": "on-foot",
+        "vehicleKind": null,
+        "position": [
+          5.245009993229672,
+          -6.4558110009682546,
+          -26.86578254373572
+        ],
+        "yaw": -0.3133852771374204,
+        "anim": "sit",
+        "speedKmh": 15.472760872712424,
+        "raft": {
+          "stroke": 0,
+          "phase": 0,
+          "moored": false
+        }
+      },
+      "memory": {
+        "geometries": 94,
+        "textures": 74
+      },
+      "distribution": {
+        "gulongshan-scenic-roads-hub": 23,
+        "guanglv-player-avatar": 16,
+        "古龙山河谷": 33,
+        "gulongshan-rafting-system": 3,
+        "tongling-grand-canyon": 1,
+        "双峡山脊": 1,
+        "靖西远峰": 1,
+        "峰林阔叶": 2,
+        "guanglv-sky-dome": 1,
+        "guanglv-weather-fx": 2,
+        "Mesh_6710": 1,
+        "Mesh_6702": 1,
+        "Mesh_6704": 1,
+        "Mesh_6705": 1,
+        "Mesh_6703": 1,
+        "Mesh_6708": 1,
+        "Scene_6727": 1,
+        "Scene_6730": 1,
+        "Scene_6713": 1,
+        "Scene_6716": 15,
+        "Scene_6733": 1
+      }
+    },
+    "covered": {
+      "fps": 161.0,
+      "low": 59.88,
+      "maximum": [
+        70,
+        37,
+        8,
+        25,
+        1
+      ],
+      "mean": [
+        68.3,
+        35.5,
+        7.8,
+        25.0,
+        1.0
+      ],
+      "pose": {
+        "mode": "on-foot",
+        "vehicleKind": null,
+        "position": [
+          31.190137218701043,
+          -9.817215889892555,
+          -318.49915904442315
+        ],
+        "yaw": -1.1432370392988733,
+        "anim": "sit",
+        "speedKmh": 12.593443099203123,
+        "raft": {
+          "stroke": 0,
+          "phase": 0,
+          "moored": false
+        }
+      },
+      "memory": {
+        "geometries": 98,
+        "textures": 74
+      },
+      "distribution": {
+        "guanglv-player-avatar": 16,
+        "gulongshan-scenic-roads-hub": 4,
+        "古龙山河谷": 15,
+        "gulongshan-rafting-system": 3,
+        "双峡山脊": 1,
+        "靖西远峰": 1,
+        "峰林阔叶": 1,
+        "guanglv-sky-dome": 1,
+        "Mesh_6710": 1,
+        "Mesh_6702": 1,
+        "Mesh_6704": 1,
+        "Mesh_6705": 1,
+        "Mesh_6703": 1,
+        "Mesh_6708": 1,
+        "Scene_6727": 1,
+        "Scene_6730": 1,
+        "Scene_6713": 1,
+        "Scene_6716": 15,
+        "Scene_6733": 1
+      }
+    }
+  },
+  []
+]

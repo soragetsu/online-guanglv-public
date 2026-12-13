@@ -23,6 +23,8 @@ let rapierInitPromise: Promise<void> | null = null;
 export class PhysicsWorld {
   // 峡谷码头、地下步道允许角色进入零标高以下。
   public characterFloorY = 0;
+  // 车辆独立设置，其他世界仍使用原有地表下限。
+  public vehicleFloorY = 0;
   private world: RAPIER.World | null = null;
   private readonly triggers = new Map<string, TriggerZone>();
   private accumulator = 0;
@@ -399,7 +401,7 @@ export class PhysicsWorld {
     const fwdZ = -Math.cos(yaw);
     const rightX = Math.cos(yaw);
     const rightZ = -Math.sin(yaw);
-    const currentGroundY = Math.max(0, bodyCenter[1] - halfExtents[1]);
+    const currentGroundY = Math.max(this.vehicleFloorY, bodyCenter[1] - halfExtents[1]);
     const probeHalf = Math.min(2.0, wheelbaseM * 0.45);
     const rayStartY = bodyCenter[1] + 0.65;
     const maxRayDist = halfExtents[1] + 2.2;

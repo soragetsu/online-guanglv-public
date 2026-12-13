@@ -206,6 +206,14 @@ export class VehicleActor {
   // Surface & 2nd-Order Spring-Damper Suspension states
   private currentSurface: VehicleSurfaceKind = 'asphalt';
   private weatherWetness = 0;
+  private get floorY(): number {
+    return this.physics?.vehicleFloorY ?? 0;
+  }
+
+  public get isDriving(): boolean {
+    return this.body !== null;
+  }
+
   private lastGroundHeight = 0;
   private groundSlopeRad = 0;
   private rollPos = 0;
@@ -854,13 +862,14 @@ export class VehicleActor {
     this.resetDynamicStates(0);
 
     const he = this.spec.halfExtents;
-    const bodyY = Math.max(position[1], 0) + he[1];
+    const groundY = Math.max(this.floorY, position[1]);
+    const bodyY = groundY + he[1];
     this.parkedBody = physics.addStaticBoxBody([position[0], bodyY, position[2]], he, yaw);
     this.prevPhysPos.set(position[0], bodyY, position[2]);
     this.currPhysPos.set(position[0], bodyY, position[2]);
-    this.root.position.set(position[0], Math.max(0, position[1]), position[2]);
+    this.root.position.set(position[0], groundY, position[2]);
     this.root.rotation.set(0, yaw, 0);
-    this.lastGroundHeight = Math.max(0, position[1]);
+    this.lastGroundHeight = groundY;
     this.setHeadlights(false);
     if (this.parkedWheelsMesh) {
       this.parkedWheelsMesh.visible = true;
@@ -878,7 +887,8 @@ export class VehicleActor {
       for (const w of this.wheels) w.visible = true;
     }
     const he = this.spec.halfExtents;
-    const bodyY = Math.max(position[1], 0) + he[1] + 0.12;
+    const groundY = Math.max(this.floorY, position[1]);
+    const bodyY = groundY + he[1] + 0.12;
     this.body = physics.createVehicleBody([position[0], bodyY, position[2]], yaw, he);
     // Eliminate phantom flat-box Coulomb ground friction (0.325 * 24 = 7.8 m/s^2)
     // so engineered VehicleHandlingProfile torque, braking, coasting & surface drag are exact.
@@ -895,9 +905,9 @@ export class VehicleActor {
     this.resetDynamicStates(0);
     this.prevPhysPos.set(position[0], bodyY, position[2]);
     this.currPhysPos.set(position[0], bodyY, position[2]);
-    this.root.position.set(position[0], Math.max(0, position[1]), position[2]);
+    this.root.position.set(position[0], groundY, position[2]);
     this.root.rotation.set(0, yaw, 0);
-    this.lastGroundHeight = Math.max(0, position[1]);
+    this.lastGroundHeight = groundY;
     this.cameraSnapped = false;
   }
 
@@ -936,7 +946,8 @@ export class VehicleActor {
     this.currPhysYaw = yaw;
     this.resetDynamicStates(entrySpeed);
     const he = this.spec.halfExtents;
-    const spawnY = Math.max(position[1], 0) + he[1] + 0.1;
+    const groundY = Math.max(this.floorY, position[1]);
+    const spawnY = groundY + he[1] + 0.1;
 
     if (this.body) {
       const half = yaw * 0.5;
@@ -950,9 +961,9 @@ export class VehicleActor {
 
     this.prevPhysPos.set(position[0], spawnY, position[2]);
     this.currPhysPos.set(position[0], spawnY, position[2]);
-    this.root.position.set(position[0], Math.max(0, position[1]), position[2]);
+    this.root.position.set(position[0], groundY, position[2]);
     this.root.rotation.set(0, yaw, 0);
-    this.lastGroundHeight = Math.max(0, position[1]);
+    this.lastGroundHeight = groundY;
     this.currentSurface = resolveRoadSurface(position, 0);
     this.lastBumpSurface = this.currentSurface;
     this.cameraSnapped = false;
@@ -962,11 +973,30 @@ export class VehicleActor {
     const rightX = Math.cos(this.yaw);
     const rightZ = -Math.sin(this.yaw);
     const offset = this.spec.exitSideOffset;
-    return [
-      this.root.position.x - rightX * offset,
-      Math.max(0, this.root.position.y),
-      this.root.position.z - rightZ * offset,
-    ];
+    const { x, y, z } = this.root.position;
+    // 窄桥上常规车门偏移会越过栏杆。先试左右两侧，再试车尾和车头。
+    if (this.physics && this.floorY < 0 && y < 0) {
+      const [halfWidth, , halfLength] = this.spec.halfExtents;
+      const side = halfWidth + 0.5;
+      const end = halfLength + 0.56;
+      for (const [across, along] of [
+        [-offset, 0], [offset, 0], [-side, 0], [side, 0], [0, end], [0, -end],
+      ]) {
+        const px = x + across * rightX - along * rightZ;
+        const pz = z + across * rightZ + along * rightX;
+        const clearance = Math.hypot(across, along) + 0.45;
+        const scale = clearance / Math.hypot(across, along);
+        const obstacle = this.physics.castCameraRay(
+          [x, y + 0.7, z],
+          [x + (px - x) * scale, y + 0.7, z + (pz - z) * scale],
+          this.body
+        );
+        if (obstacle !== null) continue;
+        const hit = this.physics.castGroundRay([px, y + 0.65, pz], 1.35, this.body);
+        if (hit !== null && hit > 0.2) return [px, y + 0.68 - hit, pz];
+      }
+    }
+    return [x - rightX * offset, Math.max(this.floorY, y), z - rightZ * offset];
   }
 
   public setHeadlights(enabled: boolean, intensity = 28): void {
@@ -1043,7 +1073,7 @@ export class VehicleActor {
 
     const h = this.handling;
     const he = this.spec.halfExtents;
-    const groundY = Math.max(0, prePos.y - he[1]);
+    const groundY = Math.max(this.floorY, prePos.y - he[1]);
     const fwdX = -Math.sin(this.yaw);
     const fwdZ = -Math.cos(this.yaw);
     const rightX = Math.cos(this.yaw);
@@ -1634,7 +1664,7 @@ export class VehicleActor {
         Math.cos(this.currPhysYaw - this.prevPhysYaw)
       );
       const iyaw = this.prevPhysYaw + yawDiff * t;
-      this.root.position.set(ix, Math.max(0, iy - this.spec.halfExtents[1]), iz);
+      this.root.position.set(ix, Math.max(this.floorY, iy - this.spec.halfExtents[1]), iz);
       this.root.rotation.set(0, iyaw, 0);
     }
     this.updateVisualAnimations(clampedDt, input);

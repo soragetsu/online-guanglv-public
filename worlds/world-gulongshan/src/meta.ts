@@ -147,9 +147,9 @@ export const GULONGSHAN_LANDMARKS: readonly LandmarkDefinition[] = [
     sublabel: '穿行水帘洞仰望亚洲单级高瀑',
     category: 'nature',
     interactableKind: 'landmark',
-    position: [-188, -11.3, -112],
+    position: [-210, -78, -155],
     radiusM: 6.2,
-    teleportSpot: { position: [-184, -11.2, -108], yaw: 0.4 },
+    teleportSpot: { position: [-210, -77.8, -155], yaw: Math.PI / 2 },
     rewardCoins: 150,
     stamp: {
       id: 'stamp_tongling_waterfall',

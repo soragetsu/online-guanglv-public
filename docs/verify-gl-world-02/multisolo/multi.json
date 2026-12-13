@@ -1,0 +1,87 @@
+[
+  {
+    "gulongshan&stop=launch": [
+      4.405999999995402,
+      [
+        "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        1920,
+        1080,
+        "ultra"
+      ],
+      "158.0.8127.108"
+    ],
+    "gulongshan&stop=launch&quality=mobile-60": [
+      4.25,
+      [
+        "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        1920,
+        1080,
+        "mobile-60"
+      ],
+      "158.0.8127.108"
+    ],
+    "fleet": {
+      "fps": 160.95,
+      "low": 62.99,
+      "maximum": [
+        103,
+        72,
+        6,
+        25,
+        1
+      ],
+      "mean": [
+        96.5,
+        65.5,
+        6.0,
+        25.0,
+        1.0
+      ],
+      "pose": {
+        "mode": "on-foot",
+        "vehicleKind": null,
+        "position": [
+          -13.496500360291716,
+          -8.812260444727931,
+          -181.6814834153095
+        ],
+        "yaw": -0.6781974900481214,
+        "anim": "sit",
+        "speedKmh": 28.14955420357861,
+        "raft": {
+          "stroke": 1,
+          "phase": 42.48767411565727,
+          "moored": false
+        }
+      },
+      "memory": {
+        "geometries": 115,
+        "textures": 96
+      },
+      "distribution": {
+        "gulongshan-scenic-roads-hub": 12,
+        "古龙山河谷": 33,
+        "gulongshan-rafting-system": 2,
+        "双峡山脊": 1,
+        "靖西远峰": 1,
+        "峰林阔叶": 2,
+        "remote-player-s_cdc581df0630": 7,
+        "remote-player-s_3c99e04a49f8": 7,
+        "remote-player-s_7b67154e7b9e": 7,
+        "guanglv-sky-dome": 1,
+        "Mesh_6710": 1,
+        "Mesh_6702": 1,
+        "Mesh_6704": 1,
+        "Mesh_6705": 1,
+        "Mesh_6703": 1,
+        "Mesh_6708": 1,
+        "Scene_6727": 1,
+        "Scene_6730": 1,
+        "Scene_6713": 1,
+        "Scene_6716": 15,
+        "Scene_6733": 1
+      }
+    }
+  },
+  []
+]

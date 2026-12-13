@@ -28,6 +28,8 @@ interface RemotePlayerEntry {
   shownEmoteText: string | null;
   vehicleKindShown: VehicleKind | null;
   // Smooth interpolation targets
+  legacyRaft?: boolean;
+  raftShift?: number;
   currPos: THREE.Vector3;
   targetPos: THREE.Vector3;
   currYaw: number;
@@ -149,6 +151,7 @@ export class RemotePlayerManager {
     if (this.scene) {
       for (const entry of this.entries.values()) {
         this.scene.add(entry.root);
+        this.syncVehicleState(entry);
       }
     }
   }
@@ -244,7 +247,13 @@ export class RemotePlayerManager {
     if (patch.avatar) {
       void this.syncVisualModel(entry);
     }
-    if (patch.mode !== undefined || patch.vehicleKind !== undefined || patch.raft !== undefined || patch.avatar) {
+    if (
+      patch.mode !== undefined ||
+      patch.vehicleKind !== undefined ||
+      patch.raft !== undefined ||
+      (this.scene?.userData.raftFactory && (patch.anim || patch.position)) ||
+      patch.avatar
+    ) {
       this.syncVehicleState(entry);
     }
     if (
@@ -308,6 +317,11 @@ export class RemotePlayerManager {
     const now = Date.now();
     const posSmooth = 1 - Math.exp(-12 * dt);
     const yawSmooth = 1 - Math.exp(-14 * dt);
+    const local = this.scene?.userData.localRaft;
+    if (local) {
+      local.count = 0;
+      local.nearest = Infinity;
+    }
 
     for (const entry of this.entries.values()) {
       entry.currPos.lerp(entry.targetPos, posSmooth);
@@ -323,13 +337,72 @@ export class RemotePlayerManager {
       entry.root.visible = !this.scene?.userData.raftFactory || distanceSq < 115 * 115;
       if (!entry.root.visible) continue;
       entry.mixer?.update(dt);
-      const raft = entry.state.raft;
+      const raft =
+        entry.state.raft ??
+        (entry.legacyRaft
+          ? {
+              stroke: 0.65,
+              phase: now * 0.004,
+              moored: (entry.state.speedKmh ?? 0) < 1,
+            }
+          : null);
       if (raft) {
+        // 同时登艇时只在显示层错开重合船体，不修改服务端坐标或操舵结果。
+
+        if (local) {
+          const dx = entry.currPos.x - local.position.x,
+            dz = entry.currPos.z - local.position.z;
+          const distance = dx * dx + dz * dz;
+          if (distance < 100 * 100) {
+            local.count++;
+            if (distance < local.nearest) {
+              local.nearest = distance;
+              local.ahead = dx * local.right.z - dz * local.right.x;
+            }
+          }
+          const side = dx * local.right.x + dz * local.right.z;
+          const along = Math.abs(dx * local.right.z - dz * local.right.x);
+          const sign =
+            local.side ||
+            (Math.abs(local.offset) > local.room - 3
+              ? -Math.sign(local.offset)
+              : Math.abs(side) > 0.35
+                ? Math.sign(side)
+                : entry.raftShift
+                  ? Math.sign(entry.raftShift)
+                  : entry.sessionId < (this.localSessionId ?? '')
+                    ? -1
+                    : 1);
+          const separation =
+            Math.max(0, 2.7 - Math.abs(side)) * (1 - THREE.MathUtils.smoothstep(along, 1.4, 3.7));
+          const target = THREE.MathUtils.clamp(
+            sign * separation,
+            -local.room - local.offset - side,
+            local.room - local.offset - side
+          );
+          entry.raftShift = THREE.MathUtils.damp(
+            entry.raftShift ?? 0,
+            along < 3.7 && Math.abs(side) < 2.7 ? target : 0,
+            14,
+            dt
+          );
+          entry.root.position.addScaledVector(local.right, entry.raftShift);
+        } else entry.raftShift = 0;
         const paddle = entry.vehicleShell.getObjectByName('paddle');
         if (paddle) {
           const amp = raft.moored ? 0 : raft.stroke;
-          paddle.rotation.z = THREE.MathUtils.damp(paddle.rotation.z, Math.sin(raft.phase)*amp*.65,14,dt);
-          paddle.rotation.y = THREE.MathUtils.damp(paddle.rotation.y, Math.cos(raft.phase)*amp*.36,14,dt);
+          paddle.rotation.z = THREE.MathUtils.damp(
+            paddle.rotation.z,
+            Math.sin(raft.phase) * amp * 0.65,
+            14,
+            dt
+          );
+          paddle.rotation.y = THREE.MathUtils.damp(
+            paddle.rotation.y,
+            Math.cos(raft.phase) * amp * 0.36,
+            14,
+            dt
+          );
           paddle.parent?.userData.syncPaddler?.(distanceSq < 36 * 36);
         }
       }
@@ -360,8 +433,7 @@ export class RemotePlayerManager {
     const gender = avatar.gender;
     if (entry.loadedGender !== gender) {
       entry.loadedGender = gender;
-      const url =
-        gender === 'female' ? CC0_ASSETS.characters.femaleA : CC0_ASSETS.characters.maleA;
+      const url = gender === 'female' ? CC0_ASSETS.characters.femaleA : CC0_ASSETS.characters.maleA;
       const inst = await this.assetKit.instantiate(url, this.styleUnifier, {
         targetHeightMeters: gender === 'female' ? 1.72 : 1.78,
         yawOffset: Math.PI,
@@ -407,23 +479,42 @@ export class RemotePlayerManager {
       this.styleUnifier,
       this.assetKit
     );
+    if (this.scene?.userData.raftFactory) {
+      // 远处游客仅保留面积最大的两块蒙皮投影。
+      const parts: THREE.Mesh[] = [];
+      entry.avatarHolder.traverse((o) => {
+        if (o instanceof THREE.Mesh && o.castShadow) parts.push(o);
+      });
+      parts.sort(
+        (a, b) => b.geometry.attributes.position.count - a.geometry.attributes.position.count
+      );
+      for (const part of parts.slice(2)) part.castShadow = false;
+    }
   }
 
   private syncVehicleState(entry: RemotePlayerEntry): void {
     const makeRaft = this.scene?.userData.raftFactory;
-    if(entry.state.raft && makeRaft){
-      if(entry.vehicleShell.userData.__paintKey!=='raft'){
+    // 旧服务可能只回传坐姿及坐标，只有世界确认位于可漂水面才补艇。
+    entry.legacyRaft = !!(
+      makeRaft &&
+      entry.state.raft == null &&
+      entry.state.anim === 'sit' &&
+      entry.state.mode === 'on-foot' &&
+      this.scene?.userData.onRaftWater?.(entry.state.position)
+    );
+    if ((entry.state.raft || entry.legacyRaft) && makeRaft) {
+      if (entry.vehicleShell.userData.__paintKey !== 'raft') {
         StyleUnifier.disposeSubtree(entry.vehicleShell);
-        entry.vehicleShell.clear().add(makeRaft());
-        entry.vehicleShell.userData.__paintKey='raft';
+        entry.vehicleShell.clear().add(makeRaft(entry.sessionId));
+        entry.vehicleShell.userData.__paintKey = 'raft';
       }
-      entry.avatarHolder.visible=false;
-      entry.nameplate.position.set(0,2,0);
+      entry.avatarHolder.visible = false;
+      entry.nameplate.position.set(0, 2, 0);
       return;
     }
     const isDriving = entry.state.mode === 'driving' && entry.state.vehicleKind !== null;
     if (!isDriving) {
-      if(entry.vehicleShell.children.length) StyleUnifier.disposeSubtree(entry.vehicleShell);
+      if (entry.vehicleShell.children.length) StyleUnifier.disposeSubtree(entry.vehicleShell);
       entry.vehicleShell.clear();
       delete entry.vehicleShell.userData.__paintKey;
       entry.vehicleKindShown = null;
@@ -437,7 +528,7 @@ export class RemotePlayerManager {
     const def = VehicleRegistry.get(kind);
     const paintKey = `${kind}:${entry.state.avatar.vehiclePaint ?? 'default'}:${entry.state.avatar.primaryColor}`;
     if ((entry.vehicleShell.userData.__paintKey as string | undefined) !== paintKey) {
-      if(entry.vehicleShell.children.length) StyleUnifier.disposeSubtree(entry.vehicleShell);
+      if (entry.vehicleShell.children.length) StyleUnifier.disposeSubtree(entry.vehicleShell);
       entry.vehicleShell.clear();
       delete entry.vehicleShell.userData.__paintKey;
       const colors = resolveRemoteVehicleColors(entry.state.avatar);

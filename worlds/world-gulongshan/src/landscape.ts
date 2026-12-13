@@ -1,9 +1,13 @@
+import { roadAt } from './ridge-road';
 import * as T from 'three';
 import type { GulongCanyonHandle } from './canyon-spline';
 
 // 沿河道挖出连续谷槽。路基、观瀑台和入水栈道保留净空。
-export function buildRelief(canyon: GulongCanyonHandle) {
+type ReliefRiver = Pick<GulongCanyonHandle, 'sampleAt'>;
+export function buildRelief(canyon: ReliefRiver, north: ReliefRiver) {
   const samples = Array.from({ length: 161 }, (_, i) => canyon.sampleAt(i / 160));
+  for (let m = 208; m < 320; m += 3)
+    samples.push(north.sampleAt(m / 2443), north.sampleAt((m + 2010) / 2443));
   const { sin, cos, min, max, hypot } = Math;
   const smooth = T.MathUtils.smoothstep;
   const positions: number[] = [],
@@ -11,7 +15,7 @@ export function buildRelief(canyon: GulongCanyonHandle) {
     index: number[] = [];
   const peaks = [
     [-31, -10, 25, 31, 32],
-    [30, -26, 10, 14, 10],
+    [31, -16, 8, 9, 6],
     [37, -84, 21, 18, 31],
     [-58, 3, 28, 32, 46],
     [-106, -93, 28, 33, 29],
@@ -24,34 +28,56 @@ export function buildRelief(canyon: GulongCanyonHandle) {
     [78, -213, 39, 33, 94],
     [132, -219, 29, 32, 52],
     [120, -80, 23, 49, 57],
-    [210, -98, 35, 83, 88],
-    [208, 16, 43, 55, 67],
+    [210, -106, 35, 62, 88],
+    [208, 27, 35, 34, 56],
     [115, 79, 45, 42, 45],
     [66, 153, 32, 63, 61],
     [-53, 155, 25, 51, 62],
     [-172, 95, 43, 73, 75],
     [-114, 160, 35, 55, 88],
+    [259, -156, 36, 39, 52],
+    [312, -144, 54, 51, 92],
+    [350, -146, 39, 40, 69],
+    [436, -175, 89, 67, 106],
+    [464, -35, 59, 92, 132],
+    [312, -35, 32, 30, 64],
+    [274, 108, 54, 51, 87],
+    [203, 154, 66, 58, 90],
+    [404, 106, 58, 58, 107],
     [5, 207, 44, 38, 56],
   ];
-  const stride = 241;
-  for (let j = 0; j <= 240; j++)
-    for (let i = 0; i <= 240; i++) {
+  const stride = 381;
+  // 先按行剔除不可能影响当前顶点的峰和河岸。半径扰动最多 0.205，
+  // 平滑上界 1.14，加上横向偏移最多 0.13，故 1.6 倍半径外贡献恒为零。
+  for (let j = 0; j <= 240; j++) {
+    const z = j * 2 - 250;
+    const rowPeaks = peaks.filter(([, b, , d]) => Math.abs(z - b) <= 1.6 * d);
+    const rowBanks = samples.filter((s) => Math.abs(z - s.point.z) <= 38);
+    for (let i = 0; i <= 380; i++) {
       const x = i * 2 - 240,
-        z = j * 2 - 250,
         k = j * stride + i;
       const grain = sin(x * 12.9 + z * 7.47) * cos(z * 0.8 + x * 2.3);
       const ridge = sin(x * 0.34 + z * 0.18) + 0.6 * cos(z * 0.42 - x * 0.12) + grain * 0.5;
       let h = 0;
-      for (const [a, b, w, d, y] of peaks) {
-        const r = hypot((x - a) / w, (z - b) / d);
+      for (const [a, b, w, d, y] of rowPeaks) {
+        if (Math.abs(x - a) > 1.6 * w) continue;
+        const r = hypot(
+          (x - a + 0.13 * w * sin((z - b) * 0.08 + a)) / w,
+          (z - b + d * 0.08 * cos(x * 0.18 + b)) / d
+        );
         const rim = r + 0.05 * ridge + 0.08 * sin(z * 0.16 + x * 0.15);
-        h = max(h, y * (1 - smooth(rim, 0.23, 1.16)) * (0.95 + 0.035 * ridge - 0.2 * r));
+        h = max(
+          h,
+          y *
+            (1 - smooth(rim, 0.27 + 0.12 * sin(a), 1.05 + 0.09 * cos(b))) *
+            (0.95 + 0.035 * ridge - 0.2 * r)
+        );
       }
       let bank = Infinity;
-      for (const s of samples) {
+      for (const s of rowBanks) {
         const dx = x - s.point.x,
           dz = z - s.point.z;
-        if (Math.abs(dx) > 38 || Math.abs(dz) > 38) continue;
+        if (Math.abs(dx) > 38) continue;
         bank = min(bank, Math.sqrt(dx * dx + dz * dz) - s.halfWidth);
       }
       const route = min(
@@ -72,9 +98,25 @@ export function buildRelief(canyon: GulongCanyonHandle) {
       if (z > -15 && z < 26) h *= smooth(Math.abs(z - 8), 8, 15);
       if (x < -60 && x > -115 && z > -64 && z < -40) h *= smooth(Math.abs(z + 52), 9, 12);
       if (x < -128 && z < 24) h = 0;
-      const floor = x < -130 && z < 24 ? -26 : -0.16;
+      // 在茶亭至小镇之间保留俯瞰视廊。
+      if (x > 65 && x < 236) h *= 0.05 + 0.95 * smooth(Math.abs(z - (51 - 0.4 * x)), 11, 31);
+      const floor = x < -130 && z < 24 ? (z > -208 ? -108 : -26) : -0.16;
       const y = floor + h + (0.6 + ridge) * smooth(h, 0, 4);
-      const height = T.MathUtils.lerp(-21, y, smooth(cut, 0.4, 4.7));
+      let height = T.MathUtils.lerp(-21, y, smooth(cut, 0.4, 4.7));
+      const road = roadAt(x, z);
+      if (x >= 20 && x <= 38 && z <= -26 && z >= -46) height = min(height, -1);
+      if (road.d < 16 && (x < -35 || x > 38) && z > -197) {
+        const bed = road.y - 0.33;
+        height = T.MathUtils.lerp(bed, height, smooth(road.d, 7.6, 16));
+      }
+      if (x >= 140 && x < 172 && z >= -167 && z < -136) height = -0.15;
+      if (x >= 38 && x < 59 && z >= -40 && z < -18) height = -0.15;
+      if ((x < -45 && x > -119 && z > 47 && z < 70) || (x >= -63 && x < -44 && z > 52 && z < 90))
+        height = -0.14;
+      if (x > 224 && x < 246 && z >= -54 && z <= -32) height = Math.min(29, height);
+      if (x > 37 && x < 64 && z > -20 && z < 70) height = -0.14;
+      if (x > -114 && x < -96 && z > -50 && z < 49) height = -0.14;
+      if (x <= -110 && x >= -130 && z >= -14 && z < 24) height = -0.14;
       positions.push(x, height, z);
       const shade = new T.Color(
         height < -0.3 ? 0x48614c : h > 6 && ridge < 0.2 ? 0x627266 : 0x39744b
@@ -85,6 +127,7 @@ export function buildRelief(canyon: GulongCanyonHandle) {
       colors.push(shade.r, shade.g, shade.b);
       if (i && j) index.push(k - stride - 1, k - 1, k, k - stride - 1, k, k - stride);
     }
+  }
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
   g.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
@@ -130,15 +173,18 @@ export function batchStructures(root: T.Group, skip: Set<T.Object3D>) {
     const pos: number[] = [],
       normal: number[] = [],
       color: number[] = [],
-      uv: number[] = [];
+      uv: number[] = [],
+      indices: number[] = [];
     for (const mesh of meshes) {
       const g = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
       const a = g.attributes.position,
         n = g.attributes.normal,
         u = g.attributes.uv,
         c = mesh.material.color;
-      for (let i = 0; i < (g.index?.count ?? a.count); i++) {
-        const v = g.index?.getX(i) ?? i;
+      const start = pos.length / 3;
+      for (let i = 0; i < (g.index?.count ?? a.count); i++)
+        indices.push(start + (g.index?.getX(i) ?? i));
+      for (let v = 0; v < a.count; v++) {
         pos.push(a.getX(v), a.getY(v), a.getZ(v));
         normal.push(n.getX(v), n.getY(v), n.getZ(v));
         color.push(c.r, c.g, c.b);
@@ -148,6 +194,7 @@ export function batchStructures(root: T.Group, skip: Set<T.Object3D>) {
       mesh.removeFromParent();
     }
     const geometry = new T.BufferGeometry();
+    geometry.setIndex(indices);
     for (const [name, values] of Object.entries({ position: pos, normal, color, uv }))
       geometry.setAttribute(name, new T.Float32BufferAttribute(values, name === 'uv' ? 2 : 3));
     const mesh = new T.Mesh(

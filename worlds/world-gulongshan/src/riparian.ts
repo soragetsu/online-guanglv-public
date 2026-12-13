@@ -11,7 +11,7 @@ type Section = {
 const V = THREE.Vector3;
 const { sin, cos, PI } = Math;
 
-export function growBanks(root: THREE.Group, rows: Section[], stone: THREE.Material) {
+export function growBanks(root: THREE.Group, rows: Section[], stone: THREE.Material, long = false) {
   let seed = 724;
   function random() {
     seed = (seed * 16807) % 2147483647;
@@ -98,23 +98,28 @@ export function growBanks(root: THREE.Group, rows: Section[], stone: THREE.Mater
     colors.length = positions.length = 0;
   }
   for (let i = 0; i < rows.length; i += 2) {
-    if (i % 48 === 0) flush();
+    if (i % (long ? 96 : 48) === 0) flush();
     const r = rows[i],
       t = i / (rows.length - 1);
     for (const side of [-1, 1]) {
       if (side === -1 && r.m < 19) continue;
-      if (side === 1 && (r.m < 24 || (r.m > 648 && r.m < 704))) continue;
+      if (
+        side === 1 &&
+        (r.m < 24 || (r.m > rows[rows.length - 1].m - 64 && r.m < rows[rows.length - 1].m - 7))
+      )
+        continue;
       const bank = r.point.clone().addScaledVector(r.right, side * (r.halfWidth + 0.55));
       const cave = r.covered;
       const width = 0.7 + random() * 0.92;
       bank.addScaledVector(r.right, side * (0.28 * sin(i * 0.35) + random() * 0.4));
-      if (!cave && i % 4 === 0) {
+      if (!cave && i % (long ? 8 : 4) === 0) {
         const low = bank.clone().addScaledVector(r.right, -side * 0.94);
         low.y += 0.45;
         crown(low, 0.89, 9, i % 8 === 0 ? 0x538b38 : 0x719840, true);
       }
       boulder(bank, width, 0.55 + random() * 1.3, cave ? 0x184360 : 0x738075);
       if (cave) {
+        if (long && (i % 6 !== 0 || r.halfWidth > 10 || r.m > 600)) continue;
         // 溶洞滴水由宽大的根盘向下收束，在潮湿石幔下形成一簇偏心锥。
         const roof = r.point.clone().addScaledVector(r.right, side * (0.24 + random() * 3.44));
         roof.y += 8.4 + sin(i * 0.09);
@@ -148,7 +153,7 @@ export function growBanks(root: THREE.Group, rows: Section[], stone: THREE.Mater
         shrub.y += 0.85;
         crown(shrub, 1.15, 14, random() > 0.5 ? 0x739733 : 0x347343, i % 12 === 0);
       }
-      if (i % 6 === 0) {
+      if (i % (long ? 10 : 6) === 0) {
         const high = bank.clone().addScaledVector(r.right, side * 1.85);
         high.y += 2.1 + random() * 1.2;
         boulder(high, 2.2, 3.6, 0x556251);

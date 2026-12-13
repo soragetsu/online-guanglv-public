@@ -1,0 +1,2 @@
+[['stamp_gulong_passage', True, 120], ['stamp_tongling_view', True, 120]]
+[['stamp_gulong_passage', True, 120], ['stamp_tongling_view', True, 120], ['stamp_gulong_passage', False, 0], ['stamp_tongling_view', False, 0]]

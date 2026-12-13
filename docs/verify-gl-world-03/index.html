@@ -1,0 +1,36 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>古龙山 · 穿山见天｜本地试玩实录</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:24px 4vw;background:#091d21;color:#edf7f3;font:16px/1.55 system-ui;max-width:1480px}header,nav,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,footer{justify-content:space-between}h1{font-size:clamp(20px,3vw,32px);margin:0}a{color:#9de7ce;text-decoration:none}small,footer{color:#a9c6c3}figure{margin:12px 0}img{width:100%;height:min(58vw,66vh);display:block;object-fit:contain;background:#071416;border-radius:12px}figcaption{font-size:18px;margin-top:10px}button{font:inherit;color:inherit;background:#173436;border:0;border-radius:8px;padding:7px 13px;cursor:pointer}button[aria-current=true]{background:#b9ecb8;color:#0c3027}button:hover{outline:1px solid #a9c6c3}input{width:100%;accent-color:#b9ecb8;margin:12px 0}footer{font-size:14px;margin:16px 0}
+</style>
+<header><h1>古龙山 · 穿山见天</h1><a href="http://127.0.0.1:5303/?world=world-gulongshan&skipOnboarding=1&stop=launch">进入本机试玩 ↗</a></header>
+<small>2.4 公里长线　/　方向键翻页　/　点击画面查看原图</small>
+<figure><a id="full" target="_blank"><img id="photo"></a><figcaption id="title" aria-live="polite"></figcaption></figure>
+<nav id="picks"></nav><input id="slider" type="range" min="0" step="1" aria-label="浏览所有画面">
+<footer><span>沿线为里程定位截图，结算与上岸取自连续实跑。</span><a href="README.md">测试记录</a></footer>
+<script>
+const frames=[0,76,195,225,335,389,447,504,637,739,798,865,898,947,995,1064,1100,1148,1250,1300,1340,1424,1510,1685,1760,1850,1940,2100,2190,2255,2290,2360].map(m=>['final-views/'+m+'.jpg',m+' 米　'+['飞桥双汊','石门急滩','听雨洞','叠峰峡','根帘暗河','天坑花园','无风大湖','石琴瀑厅','三叠白浪','伏流双廊','一线天','燕归弯','飞瀑潭'][[125,200,390,605,800,990,1220,1430,1650,1870,2090,2270,Infinity].findIndex(x=>m<x)]])
+frames.push(['final-run/finish.jpg','飞瀑潭　20 门全过 · 零碰撞'],['final-run/shore.jpg','飞瀑潭　按 F 上岸'],['final-multi/rear.jpg','按住 Q　桥下回望同伴'],['final-multi/parallel.jpg','地下湖　两艇并行'],['final-multi/lake.jpg','地下湖　同伴停泊'],['final-touch/phone.jpg','模拟竖屏　双手操舵'],['final-touch/arrive.jpg','模拟竖屏　终点上岸按钮'])
+const slider=document.querySelector('#slider'),photo=document.querySelector('#photo'),nav=document.querySelector('#picks')
+slider.max=frames.length-1
+function show(n){
+ n=(n+frames.length)%frames.length
+ slider.value=n
+ const [src,label]=frames[n]
+ document.querySelector('#full').href=photo.src=src
+ photo.alt=label
+ document.querySelector('#title').textContent=label+'　·　'+(n+1)+' / '+frames.length
+ for(const b of nav.children)b.setAttribute('aria-current',+b.value===n)
+}
+for(const [i,label] of [[0,'起漂'],[4,'听雨洞'],[8,'根帘'],[12,'天坑'],[15,'大湖'],[19,'瀑厅'],[22,'白浪'],[24,'双廊'],[32,'结算'],[33,'上岸'],[34,'回望'],[35,'双艇'],[36,'停泊'],[37,'触屏']]){
+ const b=document.createElement('button')
+ b.textContent=label
+ b.value=i
+ b.onclick=()=>show(i)
+ nav.append(b)
+}
+slider.oninput=()=>show(+slider.value)
+document.onkeydown=e=>{if(['ArrowRight','ArrowLeft'].includes(e.key)){e.preventDefault();show(+slider.value+(e.key==='ArrowRight'?1:-1))}}
+show(35)
+</script></html>

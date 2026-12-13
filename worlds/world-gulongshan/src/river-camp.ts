@@ -16,12 +16,12 @@ export function riverRoad(
 ) {
   const positions: number[] = [],
     indices: number[] = [];
-  for (let z = -58; z <= 66; z++) {
+  for (let z = -32; z <= 66; z++) {
     const x = shoreX(z);
     positions.push(x - 6.25, 0.14, z, x + 6.25, 0.14, z);
-    const i = 2 * (z + 58);
+    const i = 2 * (z + 32);
     if (i) indices.push(i - 2, i, i - 1, i - 1, i, i + 1);
-    if (z < -44 || z > 55) continue;
+    if (z < -22 || z > 55) continue;
     const yaw = Math.atan2(shoreX(z + 1) - x, 1);
     function strip(d: number, width: number, y: number, mat: T.Material) {
       const mesh = new T.Mesh(new T.BoxGeometry(width, 0.025, 1.014 / Math.cos(yaw)), mat);

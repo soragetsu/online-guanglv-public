@@ -1,6 +1,6 @@
 import * as T from 'three';
 import type { WorldRuntimeContext } from '@guanglv/engine-core';
-import { gates, rocks, lengthM } from './river-route';
+import { branchX, type RiverRoute } from './river-graph';
 
 type Row = { point: T.Vector3; right: T.Vector3; halfWidth: number; covered: boolean };
 const V = T.Vector3;
@@ -10,8 +10,10 @@ const { sin, cos, PI } = Math;
 export function buildExpedition(
   ctx: WorldRuntimeContext,
   root: T.Group,
-  sample: (t: number) => Row
+  sample: (t: number) => Row,
+  route: RiverRoute
 ) {
+  const { gates, rocks, lengthM, long } = route;
   let seed = 137;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const mat = new T.MeshLambertMaterial();
@@ -151,38 +153,39 @@ export function buildExpedition(
     p.y += y;
     return p;
   }
-  for (const [m, x] of gates) {
-    for (const side of [-1, 1]) {
-      const p = at(m, x + side * 2.14, 0.06);
-      add(stone, p, 0.31, 0.26, 0.31, 0xff6825);
-      p.y += 0.57;
-      add(trunk, p, 0.054, 1.2, 0.054, 0x303b39);
-      p.y += 0.38;
-      add(lamp, p, 0.095, 0.29, 0.095, 0xffdd79);
-      p.y += 0.36;
-      add(
-        lamp,
-        p,
-        0.24,
-        0.065,
-        0.11,
-        0xffb435,
-        Math.atan2(sample(m / lengthM).right.z * -1, sample(m / lengthM).right.x),
-        side * 0.56
-      );
+  for (const [m, base] of gates)
+    for (const x of long && m > 1700 && m < 1850 ? [branchX(m, -1), branchX(m, 1)] : [base]) {
+      for (const side of [-1, 1]) {
+        const p = at(m, x + side * 2.14, 0.06);
+        add(stone, p, 0.31, 0.26, 0.31, 0xff6825);
+        p.y += 0.57;
+        add(trunk, p, 0.054, 1.2, 0.054, 0x303b39);
+        p.y += 0.38;
+        add(lamp, p, 0.095, 0.29, 0.095, 0xffdd79);
+        p.y += 0.36;
+        add(
+          lamp,
+          p,
+          0.24,
+          0.065,
+          0.11,
+          0xffb435,
+          Math.atan2(sample(m / lengthM).right.z * -1, sample(m / lengthM).right.x),
+          side * 0.56
+        );
+      }
     }
-  }
   for (const [m, x] of rocks) {
     add(stone, at(m, x, -0.31), 1.63, 1.66, 1.9, 0x475858, m, 0.31);
     add(stone, at(m, x, 0.82), 1.12, 0.52, 1.24, 0x698146, m, 0.22);
     add(stone, at(m + 1.3, x + Math.sign(x), -0.08), 1.24, 0.77, 1.3, 0x6d7771);
   }
   flush();
-  for (let m = 5; m < 665; m += 2 + rand() * 2.8) {
+  for (let m = 5; m < lengthM - 47; m += 2 + rand() * 2.8) {
     const r = sample(m / lengthM);
     if (r.covered || Math.abs(m - 75) < 15 || (r.point.z < -255 && m > 410 && m < 480)) continue;
     for (const s of [-1, 1]) {
-      if (s > 0 && (m < 27 || m > 638)) continue;
+      if (s > 0 && (m < 27 || m > lengthM - 74)) continue;
       const p = at(m, s * (r.halfWidth + 1.5 + rand() * 2), 0.2);
       const height = 9 + rand() * 11;
       const tilt = (rand() - 0.5) * 0.4;
@@ -222,7 +225,7 @@ export function buildExpedition(
   flush();
   // 夜航引导灯沿两岸交错放置。光晕使用加法混合，避免逐盏增加实时光源。
   const pins: number[] = [];
-  for (let m = 20; m < 675; m += 14) {
+  for (let m = 20; m < lengthM - 37; m += 14) {
     const row = sample(m / lengthM);
     if (row.covered) continue;
     const side = (m - 20) % 28 === 0 ? -1 : 1;
@@ -262,12 +265,12 @@ export function buildExpedition(
     }
   }
   for (let i = 0; i < 32; i++) {
-    const z = -41 + i * 1.3;
+    const z = -35 + i * 1.05;
     const x = 56 - 9 * Math.sin((Math.PI * (z + 52)) / 52) ** 2;
     outcrop(x + 12 + rand() * 4, 0.25, z, 2 + rand() * 2, 1.2 + rand() * 3.4);
-    if (i % 4 === 0) outcrop(x + 23, 2, z, 7, 7 + rand() * 16);
+    if (i % 4 === 0) outcrop(x + 23, 2, Math.max(-32, z), 6, 7 + rand() * 16);
   }
-  for (let i = 0; i < 16; i++) outcrop(32 + rand() * 2, 0, -36 + i * 1.45, 3, 1 + rand() * 4);
+  for (let i = 0; i < 16; i++) outcrop(32 + rand() * 2, 0, -24 + i * 0.7, 3, 1 + rand() * 4);
   flush();
   for (let i = 0; i < 18; i++) {
     outcrop(-5.8, -5, 1 + i * 1.25, 2.4, 4 + rand() * 6);
@@ -287,10 +290,13 @@ export function buildExpedition(
     outcrop(68 + i * 1.31, -14, -157 + rand() * 2.2, 2.52, 1 + rand() * 5.4);
   flush();
   // 天坑上方岩环中心留空，垂藤和穿透雾滴勾勒开口。
-  const center = at(322, 0, 0);
+  const center = at(long ? 916 : 322, 0, 0);
   for (let i = 0; i < 60; i++) {
     const a = (2 * PI * i) / 60;
-    const q = center.clone().add(new V(14 * cos(a), 18 + rand() * 3, 14 * sin(a)));
+    const radius = long ? 23 : 14;
+    const q = center
+      .clone()
+      .add(new V(radius * cos(a), (long ? 52 : 18) + rand() * 3, radius * sin(a)));
     add(stone, q, 7 + rand() * 2, 4 + rand() * 4, 4, 0x344949, -a);
     const l = 3 + rand() * 8;
     q.x -= 5 * cos(a);
@@ -326,7 +332,8 @@ export function buildExpedition(
     })
   );
   shaft.position.copy(center);
-  shaft.position.y += 10.5;
+  shaft.position.y += long ? 26 : 10.5;
+  if (long) shaft.scale.set(1.7, 2.5, 1.7);
   shaft.rotation.z = 0.13;
   root.add(shaft);
   const dust = new T.BufferGeometry();
@@ -371,7 +378,7 @@ export function buildExpedition(
       lights.material.uniforms.night.value = ctx.getEnvironmentSnapshot().nightFactor;
       lights.visible = lights.material.uniforms.night.value > 0.05;
       const dist = center.distanceTo(ctx.camera.position);
-      shaft.visible = motes.visible = dist < 52;
+      shaft.visible = motes.visible = dist < (long ? 110 : 52);
       shaft.material.uniforms.light.value = 1 - ctx.getEnvironmentSnapshot().nightFactor * 0.8;
       motes.material.uniforms.time.value = time;
       spray.visible = wake.z > 0.32;

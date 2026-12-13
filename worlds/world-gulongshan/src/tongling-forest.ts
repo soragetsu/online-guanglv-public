@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import type { WorldRuntimeContext } from '@guanglv/engine-core';
 
 export const V = THREE.Vector3;
 const { sin, cos, PI } = Math;
@@ -12,7 +11,7 @@ export class ValleyBatch {
   private positions: number[] = [];
   private colors: number[] = [];
   tri(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, color: number, k = 1) {
-    this.positions.push(...a.toArray(), ...b.toArray(), ...c.toArray());
+    this.positions.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
     const { r, g, b: blue } = seedColor.setHex(color).multiplyScalar(k);
     this.colors.push(r, g, blue, r, g, blue, r, g, blue);
   }
@@ -88,7 +87,10 @@ export function growForest(
   root: THREE.Group,
   material: THREE.Material,
   rand: () => number,
-  ground: (x: number, z: number) => number
+  ground: (x: number, z: number) => number,
+  plants: number[][],
+  trees: number[][],
+  margins: number[][]
 ) {
   const forest = new ValleyBatch(),
     ferns = new ValleyBatch();
@@ -174,52 +176,45 @@ export function growForest(
       }
     }
   }
-  for (const [x, z] of [
-    [-145, -40],
-    [-151, -29],
-    [-160, -39],
-    [-172, -43],
-    [-159, -49],
-    [-156, -61],
-    [-143, -62],
-    [-154, -68],
-    [-143, -78],
-    [-159, -83],
-    [-170, -89],
-    [-159, -95],
-    [-170, -101],
-    [-193, -106],
-    [-175, -119],
-    [-173, -131],
-  ]) {
-    fern(x, z, 3.5 + rand() * 1.9, 2.5 + rand() * 0.9);
-    for (let j = 0; j < 3; j++)
+  for (const [x, z] of plants) {
+    fern(x, z, 5.5 + rand() * 4.4, 3.1 + rand() * 1.45);
+    for (let j = 0; j < 1; j++)
       fern(x + rand() * 2 - 1, z + rand() * 2 - 1, 0.8, 0.9 + rand() * 0.74);
   }
   const crowns: THREE.Vector3[] = [];
-  for (const [x, z] of [
-    [-138, -24],
-    [-137, -45],
-    [-151, -22],
-    [-171, -24],
-    [-184, -36],
-    [-176, -59],
-    [-164, -66],
-    [-139, -68],
-    [-149, -90],
-    [-155, -101],
-    [-175, -92],
-    [-151, -119],
-    [-196, -91],
-    [-207, -106],
-    [-167, -129],
-    [-171, -142],
-    [-230, -121],
-    [-231, -147],
-  ]) {
+  for (const [x, z] of trees) {
     const start = new V(x, ground(x, z) - 0.66, z);
-    const knot = start.clone().add(new V(rand() * 2 - 1, 9.5 + rand() * 2.5, rand() * 2 - 1));
+    const knot = start.clone().add(new V(rand() * 2 - 1, 13 + rand() * 11, rand() * 2 - 1));
     forest.stem(start, knot, 0.85, 0x554633, 0.37, 8);
+    // 板根向四周斜展，藤条分段攀上主干。
+    for (let i = 0; i < 7; i++) {
+      const angle = i * 2.4 + x,
+        radial = new V(cos(angle), 0, sin(angle));
+      const toe = start.clone().addScaledVector(radial, 2.8 + sin(i + z));
+      toe.y = ground(toe.x, toe.z) - 0.26;
+      const shoulder = start.clone().lerp(knot, 0.18 + 0.07 * cos(i + z));
+      const ridge = start
+        .clone()
+        .lerp(toe, 0.56)
+        .add(new V(0, 1.43, 0));
+      const across = new V(-radial.z, 0, radial.x);
+      for (const side of [-1, 1]) {
+        const ankle = start.clone().addScaledVector(across, side * 0.59);
+        forest.tri(ankle, ridge, shoulder, 0x60452b, 0.63 + side * 0.19);
+        forest.tri(ankle, ridge, toe, 0x505132, 0.76 + side * 0.18);
+      }
+    }
+    let vine = start;
+    for (let i = 1; i < 27; i++) {
+      const t = i / 26,
+        r = 0.94 - 0.48 * t;
+      const p = start
+        .clone()
+        .lerp(knot, t)
+        .add(new V(sin(9 * t + z) * r, 0, cos(9 * t + z) * r));
+      forest.stem(vine, p, 0.052, 0x68702c, 0.045, 3);
+      vine = p;
+    }
     for (let i = 0; i < 8; i++) {
       const a = i * 2.4;
       const dir = new V(cos(a), 0, sin(a));
@@ -238,7 +233,7 @@ export function growForest(
         );
       }
       // 小枝从大冠团边缘探出，枝梢叶簇切开整块暗面。
-      for (let n = 0; n < 5; n++) {
+      for (let n = 0; n < 3; n++) {
         const a = n * 2.4 + i,
           dir = new V(cos(a), 0, sin(a));
         const base = end
@@ -282,7 +277,7 @@ export function growForest(
       if (i % 4 !== 1) continue;
       let v = end;
       for (let j = 1; j <= 8; j++) {
-        const p = end.clone().add(new V(0.35 * sin(j * 0.6), -j * 0.55, 0.3 * cos(j * 0.8)));
+        const p = end.clone().add(new V(0.35 * sin(j * 0.6), -j * 1.08, 0.3 * cos(j * 0.8)));
         forest.stem(v, p, 0.044, 0x47502d, 0.045, 3);
         for (const s of [-1, 1]) {
           const mid = p.clone().add(new V(s * 0.24, 0.24, 0.12));
@@ -300,25 +295,8 @@ export function growForest(
     }
   }
   // 林下阴生层。沿栈道两边留出灌木断口，避免叶片穿入护栏。
-  const margins = [
-    [-138, -39, -159, -39],
-    [-143, -29, -165, -29],
-    [-171, -35, -171, -55],
-    [-161, -40, -161, -48],
-    [-157, -50, -147, -50],
-    [-155, -60, -155, -72],
-    [-144, -57, -144, -78],
-    [-168, -80, -168, -103],
-    [-158, -84, -158, -107],
-    [-166, -105, -176, -105],
-    [-166, -115, -175, -115],
-    [-195, -101, -193, -87],
-    [-193, -106, -195, -114],
-    [-136, -28, -130, -30],
-    [-135, -39, -130, -39],
-  ];
   for (const [x, z, u, v] of margins) {
-    for (let i = 0; i < 26; i++) {
+    for (let i = 0; i < 13; i++) {
       const t = rand(),
         px = x + (u - x) * t + rand() * 1.86 - 0.93,
         pz = z + (v - z) * t + rand() * 1.86 - 0.93;

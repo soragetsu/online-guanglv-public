@@ -1,0 +1,363 @@
+<!doctype html><html lang=zh-CN><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>通灵 · 第四阶段评审</title><style>
+*{box-sizing:border-box}body{margin:auto;color:#183a37;background:#f5f4ee;font:16px/1.85 'Microsoft YaHei',sans-serif}main{max-width:1150px;margin:auto;padding:0 4% 120px}nav{position:sticky;top:0;background:#09282c;padding:13px;text-align:center;z-index:2}nav a{margin:0 10px;color:#b4e7cd;white-space:nowrap}h1{line-height:1.4;font-size:clamp(25px,4vw,41px);margin-top:55px}h2,h1,article{scroll-margin-top:110px}h2{padding-top:25px;border-top:1px solid #99b9a8;margin-top:55px}a{color:#07695c;text-underline-offset:5px}img{display:block;width:100%;cursor:zoom-in}table{width:100%;border-collapse:collapse;background:white;font-size:15px}td,th{padding:10px 12px;border:1px solid #c5d8d1;text-align:left}th{background:#ddede5}td:first-child{min-width:115px}code{overflow-wrap:anywhere}li{margin-bottom:12px}aside{margin:40px 0;background:#09282c;color:#e4eee8;padding:22px}section{display:grid;grid-template-columns:2fr 1fr;align-items:center;gap:14px}svg{width:100%}text{fill:#c8d9ce;font-size:21px}polyline{stroke:#83bfb2;stroke-width:7;fill:none;cursor:pointer}polyline.on{stroke:#ffca77;stroke-width:13}.keys{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}button{color:#d9eadd;background:#143e42;border:0;padding:9px 2px;cursor:pointer}button.on{background:#ffca77;color:#09282c}#note b{color:#ffca77}article{margin-top:80px} @media(max-width:780px){section{display:block}.keys{grid-template-columns:repeat(3,1fr)}table{display:block;overflow:auto}td{min-width:120px}td:last-child{min-width:235px}nav{font-size:14px}ul,ol{padding-left:20px}nav a{margin:0 5px}}</style>
+<nav><a href="#top">设计稿</a><a href="current.html">实机相册</a><a href="#atlas">总图剖面</a><a href="#trail">逐段路线</a><a href="#fall">巨瀑</a><a href="#report">实测数据</a></nav><main id="top"><h1>通灵大峡谷 · 穿过雨林，走到瀑布背后</h1>
+<p><strong>GL-WORLD-04　第四阶段设计评审稿　｜　2026-12-12　｜　原方案存档　｜　<a href="../verify-gl-world-04/index.html">查看 5304 实机画册</a></strong></p>
+<p>建议把最重要的镜头留给一个转弯。游客在洞中下了几层折梯，从俯看桫椤变成仰看树冠。吊桥上，脚边的水声渐渐被远雷盖住。向右是山壁，向左只能看到一条亮缝。走出最后六米，整座瀑布从谷对面露出来，水脚旁还有一座小得出奇的挑台。沿溪走近后，游客自己站在那座挑台上。再往里走，同行者站在水帘外，两人隔着水雾互相入镜。</p>
+<p><a href="current.html">5303 实机相册</a>　·　<a href="map.svg">全域与局部俯视</a>　·　<a href="profile.svg">纵剖及视线</a>　·　<a href="alignment.csv">拟线坐标</a>　·　<a href="#report">实测记录</a></p>
+<h2>一　从现有游戏出发</h2>
+<p>在原树 <code>D:\dh\网上广旅\.worktrees\wt-world-gulongshan</code>、分支 <code>feat/world-gulongshan</code>、HEAD <code>8339c98</code> 工作。只用 5303 已有构建。以下为现场截图，后文的里程、落差、镜头和性能预算均为待开发方案。</p>
+<table>
+<thead>
+<tr>
+<th>镇口与红门</th>
+<th>林下前后两折</th>
+<th>谷底与瀑后</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><img alt="停车" src="route/park.jpg" /></td>
+<td><img alt="首折" src="route/s2.jpg" /></td>
+<td><img alt="观瀑" src="route/s8.jpg" /></td>
+</tr>
+<tr>
+<td><img alt="入口" src="route/s0.jpg" /></td>
+<td><img alt="后折" src="route/s6.jpg" /></td>
+<td><img alt="回望" src="route/s11.jpg" /></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>优先解决取景。</strong> <a href="route/s7.jpg">转角</a>已经露出大块白水，到 <a href="route/s9.jpg">近潭</a> 只能见下半部。观瀑台距水脚约 39 米，旧瀑落差 90.4 米，步行镜头静止垂直视场 57°，向上输入限 15°，再贴近只会裁得更多。原有变形水面、流线噪声和雾已有动态，但侧看厚度不足，回望几乎整屏白。需先腾出视距，再做近景。</li>
+<li><strong>优先解决下切。</strong> 从红门 X −132.5 到末端九跨，水平约 233.5 米，只下沉 11.3 米，最后 93 米同高。<a href="route/s4.jpg">林下</a>有卷芽和镂空羽叶，木栏、柱头、树冠与近崖反复占据相同画幅。入口能看见绿，难感知地面在头顶远去。保留红门、标本、照片识别和长椅，给谷口、洞腰、溪床三处同一棵偏冠古树作为高度参照。</li>
+<li><strong>优先解决去路。</strong> <a href="route/s10.jpg">瀑侧</a>有檐和钟乳石，<a href="route/s12.jpg">尽端</a>止于 X −212。现有背墙和顶碰撞限定了观察廊，没有继续进入洞中水系的路。改为穿帘后进支洞，沿地下水回到天窗。原路逆行、快捷观景和快速返回继续可用。</li>
+<li><strong>保留已有交互。</strong> 实走触发 <code>tongling-view</code>。现版以水平距离、朝向和停留判断，未检验巨瀑被遮挡的比例。桫椤已有五点投影、距离和射线，在新林层补查叶片自遮挡。旧瀑声与洞声为两个球区，瀑低频和喷溅同随一条距离曲线，无法独立表现隔墙闷响。这一判断来自代码，尚未做真人听辨。</li>
+</ul>
+<h2>二　靖西的辨识度</h2>
+<table>
+<thead>
+<tr>
+<th>资料与视觉参照</th>
+<th>提炼到场景中的关系</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://zhuanti.mct.gov.cn/rxhmxjgn2022/beijing/detail_g7yU_506/3463.html">文化和旅游部 · 靖西山水田园游及配图</a></td>
+<td>喀斯特峰丛、亚热带季风环境、林冠覆盖极高，主瀑单级落差 188.6 米。让一股纵长白水切开大面积深绿崖面，保留地质裂缝与攀附的树。</td>
+</tr>
+<tr>
+<td><a href="https://gx.weather.com.cn/zt/3477533.shtml">中国天气网广西站 · 通灵大峡谷景区</a></td>
+<td>古石垒后藏洞，天缝照入折梯，出洞再穿林。资料给出约 30 米瀑宽、约 50 米鸳鸯潭、盘龙洞、九叠瀑及地下去水。入口与瀑后两次入洞分别承担下降和追水。</td>
+</tr>
+<tr>
+<td><a href="https://www.eco.gov.cn/news_info/40724.html">生态中国网 · 通灵峡与念八峡</a>｜<a href="https://you.ctrip.com/travels/jingxi967/4148302.html">游客沿途图记</a>｜<a href="https://sg.trip.com/things-to-do/detail/92083870/">瀑前人行尺度参照</a></td>
+<td>资料中的约 3.8 公里覆盖更大的景区组合。用小桥、人物、临水步道对照水量。取念八峡天光和田园作末景，保留行程由暗回明的过程。</td>
+</tr>
+</tbody>
+</table>
+<p>没有取得景区当期官方导览底图、连续测绘或瀑后实时开放证明。资料所述返游可回宝洞再往念八峡。以下西移瀑位、吊桥、洞内连廊、返程厅和接驳是<strong>游戏空间重构</strong>，不作现实通行指引。两景区在游戏中各有汇水边界，避免误接漂流终点。站点图片仅供构图研究，不入库、不贴图。优先原创程序几何与合成声，外部资源逐项核验 CC0、MIT、Apache-2.0、ISC 等项目允许许可，记录作者、来源、许可文本和改动。</p>
+<h2 id="atlas">三　让谷向西展开</h2>
+<p><img alt="双峡总图" src="map.svg" /></p>
+<p>坐标单位米，北为 −Z。全域沿用第三阶段 <a href="../gl-world-03/stations.csv">航线采样</a> 及本次从 5303 读取的道路骨架与实际驶入轨迹。地图显示主干关系，局部支路和建筑从略。西侧拟建区域约 X −515…−130，Z −205…+8。红门外不改车道，不挪竹溪、桥、停车院和返程门。北向避开 Z ≤ −206 的台地，南面用背坡挡镇内视线。瀑唇供水来自西侧高处的短悬谷，先见集水溪和断崖，再落潭。</p>
+<p><img alt="步行纵剖及初见剖面" src="profile.svg" /></p>
+<p><strong>瀑顶 +100.6，潭面 −88，初见台 −78，最深步面 −89。</strong> 首见位置 (−210,−155)，水脚 (−459,−155)，瀑唇 (−480,−155)。眼高按 1.6 米估算，上缘约 +33.2°，下缘约 −2.7°。抬头约 13–15° 可纳入 57° 画面，留边给岩顶和潭岸。实际相机有跟随距离、地面钳制与阻挡回缩，必须用真实投影验算。出口地面略向外挑，两侧岩缝错开，最后一折留足 6.2 米后置镜头空间。保留玩家转头权，停步时提供可取消的轻抬视角，输入立刻接管。</p>
+<table>
+<thead>
+<tr>
+<th>段</th>
+<th>累计米 / 段长米</th>
+<th>步面 Y 米</th>
+<th>玩家体验与可选发现</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>01 红门石垒</td>
+<td>0–108 / 108</td>
+<td>0 → 0</td>
+<td>斑马线看见红门，穿石垒看见树冠下方的栏杆。岔口可直达观景位。</td>
+</tr>
+<tr>
+<td>02 藤根下切</td>
+<td>108–254 / 146</td>
+<td>0 → −14</td>
+<td>石根挤窄土径，靠墙经过垂藤，回头见门楣。跟滴水找崖缝里的卷芽。</td>
+</tr>
+<tr>
+<td>03 天隙折梯</td>
+<td>254–436 / 182</td>
+<td>−14 → −55</td>
+<td>洞顶一线天照湿石，下降三折。隔空能看见上下层同伴，侧台看雨线落入暗槽。</td>
+</tr>
+<tr>
+<td>04 桫椤溪谷</td>
+<td>436–601 / 165</td>
+<td>−55 → −68</td>
+<td>跨出洞口，先平视一顶完整的桫椤，再从叶底穿过。板根围出安静的取景窝。</td>
+</tr>
+<tr>
+<td>05 吊桥听瀑</td>
+<td>601–702 / 101</td>
+<td>−68 → −75</td>
+<td>约 36 米悬跨，桥下溪水转入石洞。风动索影，站到中点听远雷。</td>
+</tr>
+<tr>
+<td>06 石隙初见</td>
+<td>702–783 / 81</td>
+<td>−75 → −78</td>
+<td>先见漂来的雾，贴壁折回，裂口打开，首次看见从瀑唇到水脚的连续白水。</td>
+</tr>
+<tr>
+<td>07 沿溪追瀑</td>
+<td>783–988 / 205</td>
+<td>−78 → −84</td>
+<td>退后看全高，向前经过乱石滩、浅汊和水边低桥。回望挑台变成一线。</td>
+</tr>
+<tr>
+<td>08 鸳鸯潭</td>
+<td>988–1066 / 78</td>
+<td>−84 → −86</td>
+<td>沿南岸绕过落水区，走上伸向潭心的观水石，逆光找局部虹弧，衣物逐渐变深。</td>
+</tr>
+<tr>
+<td>09 水帘回望</td>
+<td>1066–1132 / 66</td>
+<td>−86 → −85</td>
+<td>穿过偏股的雾缘，洞檐压低。停在水股间隙，看见对岸桫椤、挑台和同行者。</td>
+</tr>
+<tr>
+<td>10 洞中九叠</td>
+<td>1132–1237 / 105</td>
+<td>−85 → −89</td>
+<td>循石灰岩边缘进盘龙洞意象段，先听后见侧壁九级跌水，支龛看倒映的石幔。</td>
+</tr>
+<tr>
+<td>11 暗河天窗</td>
+<td>1237–1403 / 166</td>
+<td>−89 → −84</td>
+<td>路沿河上抬，水钻入落水洞。两孔天窗依次照出浅滩和垂根，侧窗藏一面静水倒影。</td>
+</tr>
+<tr>
+<td>12 返程岩厅</td>
+<td>1403–1481 / 78</td>
+<td>−84 → −81</td>
+<td>光斑由小变大，远处露出田畴与檐下候车亭。选回红门、取原车或沿来路返回。</td>
+</tr>
+</tbody>
+</table>
+<p><a href="alignment.csv">折线桩号</a>按三维长度累计，表内取整，起点停车院 X −119。主线 1,481.1 米，不含摄影支龛和末端接驳。按现有键盘步行上限 6.4 m/s 连走约 3 分 51 秒，按 2.5–3.5 m/s 边走边看约 7–10 分钟，加停留约 12–18 分钟。保留冲刺。灰模改为圆顺曲线，重采样后更新桩号，目标偏差 ≤3%。石阶段平均坡约 23%，每 8–12 米设置平台，踏步视觉与连续坡碰撞分离。主路净宽 2.6–3.8 米，窄口 ≥2.2 米，四人平台 ≥6×5 米。桥身只动索和板边，人物落脚面稳定。</p>
+<aside style="scroll-margin-top:110px" id="trail"><h3>逐段看路线　·　点选路段</h3><div class="keys"><button data-i="0">01 红门石垒</button><button data-i="1">02 藤根下切</button><button data-i="2">03 天隙折梯</button><button data-i="3">04 桫椤溪谷</button><button data-i="4">05 吊桥听瀑</button><button data-i="5">06 石隙初见</button><button data-i="6">07 沿溪追瀑</button><button data-i="7">08 鸳鸯潭</button><button data-i="8">09 水帘回望</button><button data-i="9">10 洞中九叠</button><button data-i="10">11 暗河天窗</button><button data-i="11">12 返程岩厅</button></div><section><svg viewBox="0 0 880 460"><circle cx="90" cy="123" r="54" fill="#1e5a6a"/><text x="60" y="130">水脚</text><text x="780" y="48">↑ 北</text><text x="765" y="430">停车院</text><text x="788" y="220">返程厅</text><polyline data-i="0" stroke-linecap="round" stroke-linejoin="round" points="838.2,389.4 781.0,389.4 737.0,415.8 664.4,424.6 613.8,402.6"/><polyline data-i="1" stroke-linecap="round" stroke-linejoin="round" points="613.8,402.6 556.6,420.2 473.0,396.0 422.4,420.2 358.6,391.6 332.2,352.0"/><polyline data-i="2" stroke-linecap="round" stroke-linejoin="round" points="332.2,352.0 431.2,349.8 440.0,325.6 341.0,314.6 345.4,288.2 435.6,277.2 475.2,303.6"/><polyline data-i="3" stroke-linecap="round" stroke-linejoin="round" points="475.2,303.6 528.0,281.6 591.8,321.2 644.6,303.6 701.8,336.6 759.0,310.2 750.2,266.2"/><polyline data-i="4" stroke-linecap="round" stroke-linejoin="round" points="750.2,266.2 695.2,246.4 616.0,246.4 576.4,220.0 591.8,187.0"/><polyline data-i="5" stroke-linecap="round" stroke-linejoin="round" points="591.8,187.0 640.2,191.4 686.4,158.4 679.8,127.6 638.0,123.2"/><polyline data-i="6" stroke-linecap="round" stroke-linejoin="round" points="638.0,123.2 545.6,140.8 499.4,167.2 431.2,149.6 371.8,191.4 277.2,169.4 220.0,195.8"/><polyline data-i="7" stroke-linecap="round" stroke-linejoin="round" points="220.0,195.8 178.2,182.6 138.6,198.0 94.6,178.2 72.6,149.6"/><polyline data-i="8" stroke-linecap="round" stroke-linejoin="round" points="72.6,149.6 66.0,116.6 74.8,83.6 99.0,66.0 145.2,52.8"/><polyline data-i="9" stroke-linecap="round" stroke-linejoin="round" points="145.2,52.8 187.0,30.8 242.0,50.6 314.6,33.0 354.2,63.8"/><polyline data-i="10" stroke-linecap="round" stroke-linejoin="round" points="354.2,63.8 413.6,46.2 479.6,63.8 530.2,35.2 598.4,52.8 638.0,39.6 697.4,63.8"/><polyline data-i="11" stroke-linecap="round" stroke-linejoin="round" points="697.4,63.8 734.8,103.4 756.8,171.6 772.2,215.6"/></svg><div id="note" aria-live="polite"></div></section></aside><h2>四　岩壁与林冠决定能看多远</h2>
+<p><strong>地质先行。</strong> 以谷轴、横剖轮廓、渗水带和三组节理生成连续岩体。上缘留峰丛断面，中段做灰白竖向溶蚀槽、横断层和悬挑檐，下部深青湿岩带过渡到赭色冲刷线。石缝能积土才长灌木，背阴渗水面铺苔，洪水扫过处露石。两面崖错位，不做圆桶。入口天光开口收至 8–14 米，折梯上方再收至 2–5 米，林谷放宽到 35–60 米，潭前留出约 70 米横向空腔。侧壁探入，但不得切断初见台到瀑顶的光路。</p>
+<p><strong>三棵树帮助认路。</strong> 第一棵斜伸过洞口，根须从石垒漏下。第二棵在折梯出口，伞状树冠从侧平视逐渐升到头顶。第三棵长在潭沿石缝里，从瀑后可以凭它找到来路。近景保留颗粒清楚的树皮、落叶柄、附生小蕨和分叉根，远处靠轮廓和色温区分树群。</p>
+<table>
+<thead>
+<tr>
+<th>层次</th>
+<th>尺度与形态</th>
+<th>画面控制</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>冠层</td>
+<td>20–34 米偏冠阔叶大树，板根绕石，断枝处透天</td>
+<td>靠天缝一侧亮黄绿，背坡墨绿，间留天空形状。中远距离合并冠簇轮廓。</td>
+</tr>
+<tr>
+<td>林中层</td>
+<td>6–11 米主景桫椤，冠径 5–9 米，近景可见叶柄瘢痕、羽片与卷曲幼叶</td>
+<td>两株可拍标本各留 9–16 米斜视空地。保留现有羽轴生成器，按年龄、受光和坡向改变下垂，避免同高排列。</td>
+</tr>
+<tr>
+<td>林下及附生</td>
+<td>莲座状大型蕨、阔叶、垂藤、岩缝小蕨和苔层</td>
+<td>藤从真实附着点下垂，绕干或触地再生根。风先到冠，再到细叶，潭边才受水脚阵风。</td>
+</tr>
+<tr>
+<td>地面与溪床</td>
+<td>滴水窝、湿叶、砾石、浅色钙华边</td>
+<td>步道外分簇生成。落脚区只保留贴地细节，低叶不挡相机。</td>
+</tr>
+</tbody>
+</table>
+<p>树冠只在枝叶边缘局部透光，天缝光束须有明确光源和承接面。晴天看叶影跨过台阶，雨天看檐口汇流和浓淡不同的雨线，洞内屏蔽室外雨线，夜间用低位暖色脚灯和冷天窗剪影。亮暗适应在局部材质上平滑过渡，保持全域曝光一致。雨夜检验白水仍有灰阶、湿岩仍有轮廓。</p>
+<h2 id="fall">五　巨瀑专项样段</h2>
+<p><strong>先做 702–1,132 米。</strong> 其中 702–988 米先测「听见、初见、追近」，接着走到背面。古龙山以船头低角度的横向白浪和速度见长，通灵靠一道从天而降的水柱、静止的人物和可绕行的岩檐建立尺度。</p>
+<ol>
+<li><strong>水从哪里来。</strong> 西侧集水槽收成约 30 米宽的不规则岩唇。先有几米贴岩急流与卷边，再脱离悬崖。主流保持单级连续，岩齿分出两束偏股和贴壁细流，避免把主瀑做成台阶。三档流量共用岩口，晴天分束清楚，雨后主股加厚、风偏更小，暴雨仍保留侧窗。</li>
+<li><strong>真正能绕看。</strong> 以落高 h 计算飞行时间近似 √(2h/g)，水平初速约 3.4 m/s，对应约 21 米挑距。沿轨迹生成有截面厚度、背面和卷边的多股扫掠网格，截面随速度收束，下段破碎、展宽，低频横风作用于外缘。用同一时间相位驱动水脊纹、飞丝和水脚脉冲，避免整幅纹理等速平移。近中远共享中心线，近处能从斜侧看见股间纵深和岩腔。</li>
+<li><strong>让落点有重量。</strong> 主芯写深度，边缘稀疏泡沫用覆盖裁剪，透明仅留飞丝和薄雾。水脚用倾斜翻涌网格、冲击白沫环和向外扩散的回卷波，合流后清水从侧口被吸走。潭宽约 50 米，深部青黑，浅缘能见碎石。用岸线距离、流向与深度驱动泡沫和折光，首版不用额外全场景反射通道。</li>
+<li><strong>雾有方向。</strong> 贴水高密雾随冲击向外卷，腰部沿风向拆成断续雾带，人物附近用少量有速度的短水滴。靠近才有薄湿镜缘和衣物变深，退开后渐干，摄影模式可关镜缘。按屏幕覆盖限额裁透明层，背后主视线不穿过白芯。阳光从观察者背后进入雾滴时，用视线与反太阳方向约 42°、崖顶遮挡和局部雾量共同裁出短弧，阴雨夜关闭。</li>
+<li><strong>水帘取景孔。</strong> 主股向北偏，南边细股贴岩，洞内靠近 (−470,−158) 做一处偏轴石窗。檐底净高约 4.5–7 米，外窄内宽，露出东侧树冠与吊桥方向，校验可见的是哪一段步道。脚下保留干湿两带，经过细股雾缘才能看清外面。合影位用深色檐口框景，主股在画幅一侧。若灰模挡住对岸，优先移动石窗和水股。</li>
+<li><strong>验画面。</strong> 石隙前用前后两道错缝岩屏遮住水脚与主股，最后 6–10 米逐步放开。晴天初见在 16:9 和竖屏都要同时读出瀑唇、水脚和人物，水体垂直投影目标占画高 55–80%。潭边 90° 侧看有明确厚度，瀑后回看至少三分之一画面能读出对岸。分别抓普通跟随、自由摄影、逆走和同伴遮挡画面，禁止靠专用宣传镜头通过。</li>
+</ol>
+<h2>六　洞中第二条水线与声音</h2>
+<p>入谷洞以高度和一线天为主，瀑后洞以横向弯曲及近处岩质为主。潭北口水位从 −88 逐渐降至 −92 以下，暗河步面始终高于当地水线，低点加溢流槽和护边。九叠小瀑来自侧壁支流，三组不同尺度的钙华浅盘各有三道不同落口，最后汇入暗河。由低角度侧光照出石幔半透明薄缘，水下倒影给出洞顶高度。河道下潜后路抬向亮处，出口暖光反射在右墙上引路。两处支龛都能看见主路的光，不设单向坠落或强制潜水。</p>
+<p><strong>听觉顺序与可测动作</strong></p>
+<table>
+<thead>
+<tr>
+<th>位置</th>
+<th>声源和传播</th>
+<th>检查</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>门内至折梯</td>
+<td>车声被山体切去，洞口近滴、折梯远回声、天缝雨声分开</td>
+<td>在洞口来回走，无突变和双重混响。</td>
+</tr>
+<tr>
+<td>林底至吊桥</td>
+<td>叶面承雨、木板脚步、桥下浅溪。约 620 米起从石缝方向传来低频，水汽高频仍被岩壁挡住</td>
+<td>玩家转头能找方向。听瀑领先见瀑至少 12 秒，冲刺也有提示。</td>
+</tr>
+<tr>
+<td>石隙至潭边</td>
+<td>从岩口虚拟声源过渡到瀑腰宽声像和水脚冲击，近距离才出现左右喷溅</td>
+<td>同位置旋转 180° 声像随之改变，交互提示仍清楚。</td>
+</tr>
+<tr>
+<td>瀑后与暗河</td>
+<td>低声压持续，檐下高频收窄，九叠细水与洞滴接管，出洞恢复风和虫声</td>
+<td>暂停、静音、切世界即停，快速折返无残响叠加。</td>
+</tr>
+</tbody>
+</table>
+<p>已有 <code>AcousticZoneDef</code> 球区可支持远近底声、河声和洞滴。方向层建议由本树新建 <code>tongling-audio.ts</code>，利用已公开静音/解锁状态，按玩家与洞口可达路径、相机方位控制原创建模噪声的声像、滤波和早期反射，低频控制动态范围。先确认与总音量、失焦和暂停联动，不能读私有节点。若只能另开音频上下文或无法跟随总线，先保留原区声，提交最小公共音频接口需求给 M4 领地负责人，方向听辨仍记未通过。声音验证保存各区增益、录音、静音测试和首次体验者听辨结果。</p>
+<h2>七　自由探索和同游</h2>
+<ul>
+<li>保留通灵观瀑章、古龙山漂流章、双峡照片和现有植物图鉴 ID。入口只放去向与预计用时，路上用石缝光线、溪流和栏杆收口指路。红门快捷观景落在初见台内侧，安全区预热后才切入，不伪造走过的里程。直达和步行同样能得观瀑章。</li>
+<li>观瀑在初见、近潭和瀑后分别设有效目标，沿用 1.2 秒停留并加遮挡采样。初见检查唇、腰、脚，近潭检查落水和冲击区，瀑后检查水帘和对岸。穿墙、离场或看向背面清计时，重复走不重复发奖。保留 <code>tongling-photo</code>、<code>tongling-fern-found</code>、<code>tongling-view</code>。标本仍按 34 米内、主体宽度至少占屏 8%、五点入镜且无遮挡判定，补测前景叶遮挡、只拍半冠、隔墙和竖屏。</li>
+<li>三处可错过的发现是折梯雨线、侧龛倒影、晴天局部虹彩。通过构图发现，照片沿用现有存储，不增加经济奖励。错过天气不阻碍主线。洞内古迹只作远观线索，不做开棺、采集珍稀植物等任务。</li>
+<li>沿用原房间与远端步行动画。两人可在折梯上下对望、桥头等候、潭岸与石窗隔帘拍照。两侧设不同色的落脚石，摄影者后退两步能同时容纳同伴与水幕。四人合影在初见台内侧，保留通行带。远端人物现有约 115 米裁剪，关键互动控制在 10–60 米，远景用挑台、栏杆和树作标尺。验证中途加入、掉线重进、各自接驳、步行者与漂流者同房互不改变控制权。</li>
+<li>镇西低路驶入，沿斑马线过红门。修正镇口“过大桥”与西岸低路不一致的引导，停车场标出原车方向。漂流终点 F 上岸走至 (104,−159) 去红门，(109,−159) 取车。原车停在镇内或码头时，取车始终跟随实际停车记录。保留门外 (−119,−24) 和码头 (41,17) 接驳。末厅用现有接驳选项返回停车院，另保留逆走全线，不虚画一条连通高差 81 米的平路。</li>
+</ul>
+<h2>八　改动归属与风险顺序</h2>
+<p>本树独占 <code>worlds/world-gulongshan/src/</code> 下列工作，另建本树验证脚本与 <code>docs/verify-gl-world-04/</code>。主工作区只同步总任务书。既有未提交内容继续叠加保护。</p>
+<table>
+<thead>
+<tr>
+<th>范围</th>
+<th>做法与先决验证</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>index.ts</code>、<code>landscape.ts</code>、<code>scenic-roads.ts</code>、<code>karst.ts</code></td>
+<td>现有 X −244 西墙只在谷口所需范围拆分，外移至新谷外约 X −525 并封两端，核查 Y 全高度。保持北墙、停车院及西侧台地承重。按新谷轮廓切去 Y −26 旧地形和碰撞，排查背景峰穿谷。未开口处保留阻挡。</td>
+</tr>
+<tr>
+<td><code>index.ts</code>、<code>meta.ts</code></td>
+<td>本世界挂载时将 <code>characterFloorY</code> 从 −22 调至拟定 −110，卸载还原。Y &lt; −20 的现有全域送车逻辑改为先判断通灵可行走体积与所在层，使用最近合法落脚点。区外及漂流仍走旧规则。检验直达深谷、相机下限、重生、落水、跨层跳跃、传送回车。同步地标和接驳坐标。</td>
+</tr>
+<tr>
+<td>新 <code>tongling-route.ts</code>、原 <code>tongling-valley.ts</code></td>
+<td>一份三维桩表派生路面、栏杆、镜头阻挡体、导航、拍摄点和救援锚。洞内上下分层按段号与 Y 判定。弯头用扩宽平台，滑动胶囊验证两侧。碰撞体预建低模，视觉分块不改变脚下实体。</td>
+</tr>
+<tr>
+<td><code>tongling-forest.ts</code>、<code>tongling-fall.ts</code>、新增 <code>tongling-caves.ts</code> 与 <code>tongling-audio.ts</code></td>
+<td>原种子生成按地段拆分，瀑布、潭、暗河共用流量和时间。相机视锥、洞门可见性、玩家预加载范围分开计算。摄影机越区要见景，回转不能闪空。</td>
+</tr>
+<tr>
+<td>接口与禁止误改区域</td>
+<td>只读核对 <code>App.tsx</code>、<code>RaftingHud.tsx</code>、<code>remote-players.ts</code>、<code>player-avatar.ts</code>、<code>photo-camera.ts</code> 和音频总线。保留第三阶段 HUD 与艇桨改动。此方案不改公共包、服务端、协议、注册和线上服务。音频总线属任务书 M4 专属范围，有接口缺口单独协调唯一责任窗口。</td>
+</tr>
+</tbody>
+</table>
+<p><strong>加载和释放。</strong> 首屏只构建入口、低模阻挡及远崖轮廓。近门按下一段步速提前至少两区准备几何和材质，冷直达先加载落脚区。树丛按约 32–48 米地块合批，主景标本保留轮廓，远景不投逐叶阴影。洞门切换加滞回，避免当前林木、栈道、潭面一并显示。离开取消异步生成和回调，恢复天气绘制钩子、人物衣色、镜头、物理下限，销毁自有纹理、材质、几何、实例、音源与事件。五轮回港后按对象所有权核数，预热常驻缓存另列，任何新增残留需定位。</p>
+<h2>九　预算及分批验收</h2>
+<p>PC 1920×1080、DPR 1、Ultra，平均及最慢 1% 帧均值换算的 FPS <strong>各 ≥60</strong>，首入可操作 ≤6 秒。完整帧绘制峰值 ≤125，规划主视图 72（岩壁与洞 12、雨林 14、步道 10、水与雾 10、人物及全域背景 26），阴影 20，后处理及其他 25，余量 8。以完整帧总数为准，逐通道列峰值。GPU 目标 ≤13.5 ms，其中瀑潭与透明雾 ≤3 ms、密林 ≤3 ms。主线程更新与提交目标 ≤10 ms，分帧构建每帧 ≤2 ms，CPU 与 GPU 分开测量。超限先裁远区和遮挡区、降远冠阴影及雾层覆盖，保留近景主股厚度和桫椤羽叶。</p>
+<ul>
+<li>[ ] <strong>A　空间与首样。</strong> 按桩表先通全线灰模，验证西墙、角色下限、返程及全域远眺。精做 702–1,132 米，交付石隙前后连续录像、逆向侧视与瀑后同伴合影。未能从正常机位看全、未能听声定位、回望仍无绿谷时继续修改样段。</li>
+<li>[ ] <strong>B　入谷。</strong> 完成 0–702 米石垒、折梯、桫椤、吊桥。选三处同树不同高差截图。晴雨双向走完，手机触控转身、标本拍摄正反例通过，检查接缝、穿顶与脚滑。</li>
+<li>[ ] <strong>C　穿帘与返程。</strong> 补齐背洞、九叠、暗河与返程厅，连通图鉴、章、取车、快捷观景和两端同房。上岸至红门、红门至潭、返回原车分别从无车及有车状态测试。</li>
+<li>[ ] <strong>D　整世界回归。</strong> 新构建独立目录和空闲端口。晴天、雨夜徒步各正反连续三轮，分别跑步与慢行。入口、折梯、林冠、吊桥、石隙、初见、潭边、瀑后、九叠、天窗逐处预热后测 30 秒，另测四人。复跑五车型长短双向 20 组物理及连续自驾、原八机位、长短漂流、两汊、20 门、F 停泊上下艇、Q、触控、双端和四端、五轮跨世界。真机微信目标 ≥30 FPS，模拟单列。5 位新玩家至少 4 位能在 60 秒内找路，听声判断瀑布方向并说出双峡区别。</li>
+<li>[ ] <strong>E　性能归因与交付。</strong> 冷缓存和暖缓存分开各三轮，记录首个可移动帧、资源解码、物理、着色器编译、GPU 占用及长任务。全程无截图计时，另录带桩号证据。逐帧关联 &gt;16.7、&gt;33.3、&gt;50 ms，目标稳态零 &gt;33.3 ms，任一 &gt;50 ms 必须定位重测。重点查雨夜 90–151、1,990 米及首次看见瀑布，用同轨迹逐项关闭雾、林、阴影定位。检查控制台、404、内存、物理、照片和奖励。完成类型检查、构建及上述测试再回写 🟡，由负责人验收。</li>
+</ul>
+<p>批准后在本树执行 <code>pnpm typecheck</code>，再用 <code>pnpm --filter @guanglv/web-client exec vite build --outDir dist-gl04</code> 和 <code>pnpm --filter @guanglv/web-client exec vite preview --outDir dist-gl04 --port 5304 --strictPort --host 127.0.0.1</code>，先核对端口空闲。保留 5299、5303 和公网试玩。以上为设计时的启动安排。2026-12-13 已创建独立预览，不涉及合并、推送或发布。</p><article id="report"><h1>5303 实机勘查记录 · 2026-12-12</h1>
+<p><a href="#top">返回设计稿</a>　｜　<a href="current.html">12 张现场截图</a>　｜　<a href="http://127.0.0.1:5303/?world=world-gulongshan&amp;skipOnboarding=1">当前试玩</a>　｜　<a href="http://127.0.0.1:5303/?world=world-gulongshan&amp;skipOnboarding=1&amp;stop=tongling">现有通灵直达</a></p>
+<p><strong>版本边界。</strong> 本机已有 5303 与本机后端，独立 Chrome 158.0.8127.108 无头会话，RTX 4070 Ti、ANGLE D3D11、1920×1080、Ultra。未重新构建。测试操作通过 Playwright 向游戏输入，车辆与艇按路线反馈给油和转向，步行用 Shift+W 与转向，F 交互。测试未用定位代替步行或跳过航段。真实浏览器物理与渲染，尚无真人盲测、音频听辨或手机实测。</p>
+<h2>三条成立的连接</h2>
+<ol>
+<li>默认出生 (−7,51) → 镇内停车院。第一次靠中巴尾部直走到 Z 约 75 被车体挡住，<a href="current/blocked.jpg">现场</a>。从侧面接近 (23.8,72) F 上车，沿镇西岔口走 X −104 低路到停车院。首轮轨迹约 267.4 米。<a href="route/survey.json">驾驶与各站相机坐标</a> 的 drive 数组为时间、路径序号、车体 XYZ、速度、偏距。驾驶期间截图记录中的 player 是下车前的角色位置，车位以 drive 为准。自动停车压到斑马线，后续验证把车停入划线车位并核对行人净宽。</li>
+<li>下车步行经过 (−119,−34)、首折 (−166,−34)、林下 (−149,−55)、桫椤 (−163,−78)、转角 (−163,−110)、平台 (−186,−110)、潭边 (−186,−134)、洞檐 (−186,−154)、水帘正后方 (−202,−154) 至尽端 (−212,−154)，原路回。首轮在 <a href="route/pickup.jpg">斑马线</a> 按 F 仍步行，第二轮从镇内重新开车并走完全程，回到 <a href="retest/beside.jpg">车身旁</a> (−111.82,−32.10) 再按 F，<a href="retest/pickup.jpg">重新驾驶</a> 成功。首轮经过观瀑位触发事件，未专门按快门测试。脚本已知路径，不能据此推断新玩家不会迷路。</li>
+<li><a href="http://127.0.0.1:5303/?world=world-gulongshan&amp;skipOnboarding=1&amp;stop=launch">码头直达</a> F 登艇，全线到 <a href="river/finish.jpg">终点</a>，F <a href="river/shore.jpg">上岸</a> (95,−14.05,−159)，向东走到 <a href="river/stop.jpg">接驳点</a> X 103.58，F 到 <a href="river/gate.jpg">通灵红门</a> (−116,0.13,−34)。<a href="river/shuttle.json">接驳实际坐标</a>。暴雨夜另跑一次全程到 <a href="storm/shore.jpg">上岸</a>。</li>
+</ol>
+<h2>连续帧基线</h2>
+<p>沿用 <a href="../../scripts/gl_check.py">gl_check.py</a> 的完整帧计数，统计整帧所有 renderBufferDirect 调用增量，含主视图、阴影及后处理。平均为帧间隔数除以总时长，1% Low 为最慢 1% 间隔平均值的倒数，样本数向下取整。长帧按未舍入时间计。截图在计时区间外。自驾含停车，徒步含收步约半秒。采样使用原版脚本逻辑加工作树外临时驱动，计时路径和帧数据留档。</p>
+<table>
+<thead>
+<tr>
+<th>5303 单轮</th>
+<th style="text-align: right;">秒</th>
+<th style="text-align: right;">平均 FPS</th>
+<th style="text-align: right;">1% Low</th>
+<th style="text-align: right;">P99 ms</th>
+<th style="text-align: right;">最长 ms</th>
+<th style="text-align: right;">&gt;16.7 / 33.3 / 50 ms</th>
+<th style="text-align: right;">绘制峰值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>中巴镇内至通灵</td>
+<td style="text-align: right;">53.23</td>
+<td style="text-align: right;">164.79</td>
+<td style="text-align: right;">105.70</td>
+<td style="text-align: right;">8.7</td>
+<td style="text-align: right;">32.5</td>
+<td style="text-align: right;">2 / 0 / 0</td>
+<td style="text-align: right;">120</td>
+</tr>
+<tr>
+<td>下车至瀑后尽端</td>
+<td style="text-align: right;">24.37</td>
+<td style="text-align: right;">164.88</td>
+<td style="text-align: right;">113.57</td>
+<td style="text-align: right;">8.4</td>
+<td style="text-align: right;">15.4</td>
+<td style="text-align: right;">0 / 0 / 0</td>
+<td style="text-align: right;">98</td>
+</tr>
+<tr>
+<td>尽端返回红门外</td>
+<td style="text-align: right;">24.12</td>
+<td style="text-align: right;">164.79</td>
+<td style="text-align: right;">108.45</td>
+<td style="text-align: right;">8.3</td>
+<td style="text-align: right;">24.2</td>
+<td style="text-align: right;">1 / 0 / 0</td>
+<td style="text-align: right;">107</td>
+</tr>
+<tr>
+<td>晴天 2,400 米</td>
+<td style="text-align: right;">247.33</td>
+<td style="text-align: right;">164.93</td>
+<td style="text-align: right;">145.78</td>
+<td style="text-align: right;">6.5</td>
+<td style="text-align: right;">22.0</td>
+<td style="text-align: right;">2 / 0 / 0</td>
+<td style="text-align: right;">117</td>
+</tr>
+<tr>
+<td>暴雨夜 2,400 米</td>
+<td style="text-align: right;">247.33</td>
+<td style="text-align: right;">164.93</td>
+<td style="text-align: right;">144.42</td>
+<td style="text-align: right;">6.6</td>
+<td style="text-align: right;">21.7</td>
+<td style="text-align: right;">1 / 0 / 0</td>
+<td style="text-align: right;">117</td>
+</tr>
+</tbody>
+</table>
+<p><a href="retest/survey.json">中巴和往返原始帧</a> 对应 framesDrive、framesOut、frames。帧列为时间戳、完整帧、主视图、阴影、其他、最后一次计数。两次成功的镇内启动从导航到 isReady 且道路对象存在分别约 3.77 / 3.63 秒，来自外层计时日志。JSON 中 ready 为预热后时间，不是该值。没有清缓存分组、未验证第一个可移动帧，不作为首入验收。</p>
+<p><a href="river/trip.json">晴天行程</a> · <a href="river/frames.json">逐帧</a>　｜　<a href="storm/trip.json">暴雨夜行程</a> · <a href="storm/frames.json">逐帧</a>。与 <a href="../../scripts/gl_north.py">gl_north.py</a> 的 run / wet 同口径。两轮均 20/20 门，零碰撞，挑战分 940，F 成功上岸。按最近的约 100 ms 里程样本匹配，晴 / 雨两轮在 90–151 米最长 7.1 / 7.4 ms，在 1,970–2,010 米最长 12.6 / 6.9 ms。全线最长帧分别靠近 980 / 982 米。保留此处冷加载与资源切换排查，不推断具体原因。</p>
+<p><a href="../verify-gl-world-03/README.md">第三阶段回执</a> 记录晴雨平均 91.13 / 94.01，1% Low 57.60 / 51.27，雨夜最长 99.7 ms，局部复测出现 161.8 ms，首入 7.59 / 6.42 秒。本次未锁定后台负载，启动前单次 GPU 快照约 40%，无法用单轮差异证明修复。当前回归覆盖中巴西路、现有徒步往返和晴雨长漂。五车型全环、短漂、多人、摄影、切换释放和新方案全程待开发后复测。</p>
+<h2>保护清单</h2>
+<p>工作树外 <code>D:\dh\GL04-before-20261212-8339c98\all.zip</code> 共 1,392 项，含主任务书快照、工作树文件及忽略的构建与本地数据，排除 node_modules 和 Git 内部目录，另存工作区及暂存区差异、状态、manifest.txt、SHA256.txt。已逐项解压计算哈希核对。归档 SHA-256 为 <code>d4dd81270590ee43ae9661843bc2ff5a82c307a870514b9711ef788a4c0fe5f5</code>。该包含本地运行数据，仅本机保留。实测后原树逐项复核，变化仅为运行中 SQLite 的 shm、wal 两个旁文件。未还原、清理或覆盖已有工作。</p></article></main><script>const rows=[["01 红门石垒", "0–108 / 108", "0 → 0", "斑马线看见红门，穿石垒看见树冠下方的栏杆。岔口可直达观景位。"], ["02 藤根下切", "108–254 / 146", "0 → −14", "石根挤窄土径，靠墙经过垂藤，回头见门楣。跟滴水找崖缝里的卷芽。"], ["03 天隙折梯", "254–436 / 182", "−14 → −55", "洞顶一线天照湿石，下降三折。隔空能看见上下层同伴，侧台看雨线落入暗槽。"], ["04 桫椤溪谷", "436–601 / 165", "−55 → −68", "跨出洞口，先平视一顶完整的桫椤，再从叶底穿过。板根围出安静的取景窝。"], ["05 吊桥听瀑", "601–702 / 101", "−68 → −75", "约 36 米悬跨，桥下溪水转入石洞。风动索影，站到中点听远雷。"], ["06 石隙初见", "702–783 / 81", "−75 → −78", "先见漂来的雾，贴壁折回，裂口打开，首次看见从瀑唇到水脚的连续白水。"], ["07 沿溪追瀑", "783–988 / 205", "−78 → −84", "退后看全高，向前经过乱石滩、浅汊和水边低桥。回望挑台变成一线。"], ["08 鸳鸯潭", "988–1066 / 78", "−84 → −86", "沿南岸绕过落水区，走上伸向潭心的观水石，逆光找局部虹弧，衣物逐渐变深。"], ["09 水帘回望", "1066–1132 / 66", "−86 → −85", "穿过偏股的雾缘，洞檐压低。停在水股间隙，看见对岸桫椤、挑台和同行者。"], ["10 洞中九叠", "1132–1237 / 105", "−85 → −89", "循石灰岩边缘进盘龙洞意象段，先听后见侧壁九级跌水，支龛看倒映的石幔。"], ["11 暗河天窗", "1237–1403 / 166", "−89 → −84", "路沿河上抬，水钻入落水洞。两孔天窗依次照出浅滩和垂根，侧窗藏一面静水倒影。"], ["12 返程岩厅", "1403–1481 / 78", "−84 → −81", "光斑由小变大，远处露出田畴与檐下候车亭。选回红门、取原车或沿来路返回。"]]
+function show(i){document.querySelectorAll('[data-i]').forEach(x=>x.classList.toggle('on',x.dataset.i==i));let [n,m,y,t]=rows[i];document.getElementById('note').innerHTML='<b>'+n+'</b><br>里程 '+m+' 米<br>高程 '+y+' 米<p>'+t+'</p>'}
+document.querySelectorAll('[data-i]').forEach(x=>x.onclick=()=>show(x.dataset.i));document.querySelectorAll('img').forEach(x=>x.onclick=()=>location.href=x.src);show(5)</script></html>

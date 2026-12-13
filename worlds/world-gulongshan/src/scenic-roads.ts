@@ -1,3 +1,7 @@
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { habitat } from './habitat';
+import { market } from './riverside-town';
+import { buildRoads, roadAt } from './ridge-road';
 import { riverCamp, riverRoad, shoreX } from './river-camp';
 import { westDrive } from './west-drive';
 import { batchStructures, eaves } from './landscape';
@@ -11,7 +15,6 @@ import {
   createNanningPalmTrees,
   createBougainvilleaBeds,
   createInstancedTrees,
-  createKarstMountainRing,
   type WorldRuntimeContext,
 } from '@guanglv/engine-core';
 
@@ -30,6 +33,7 @@ interface CanyonNpc {
   bubbleTimer: number;
   bubbles: string[];
   bubbleIndex: number;
+  bubbleMaps: THREE.CanvasTexture[];
 }
 
 function makeCanvasSign(
@@ -55,11 +59,11 @@ function makeCanvasSign(
     ctx.font = '800 32px "Microsoft YaHei", "PingFang SC", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(subtitle, 512, 74);
+    ctx.fillText(subtitle, 512, 74, 948);
 
     ctx.fillStyle = titleHex;
     ctx.font = '900 76px "Microsoft YaHei", "PingFang SC", sans-serif';
-    ctx.fillText(title, 512, 162);
+    ctx.fillText(title, 512, 162, 948);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -182,6 +186,8 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
   const npcs: CanyonNpc[] = [];
   const disposableTextures: THREE.Texture[] = [];
 
+  const updateMarket = market(root, ctx);
+  const updateHabitat = habitat(root, ctx);
   const grassMat = new THREE.MeshLambertMaterial({
     map: createGrassMeadowTexture(28, 18),
     color: 0x7b9b6e,
@@ -202,6 +208,7 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
   // =========================================================================
   // 1. Non-overlapping Plateau Ground Slabs (leaving Gulong Gorge & Tongling Sinkhole open!)
   // =========================================================================
+  const slabs: THREE.BoxGeometry[] = [];
   const addPlateauSlab = (
     cx: number,
     cz: number,
@@ -210,10 +217,7 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
     yTop = 0,
     thickness = 4
   ) => {
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(w, thickness, d), grassMat);
-    slab.position.set(cx, yTop - thickness * 0.5, cz);
-    slab.receiveShadow = true;
-    root.add(slab);
+    slabs.push(new THREE.BoxGeometry(w, thickness, d).translate(cx, yTop - thickness * 0.5, cz));
     physics.addStaticBox([cx, yTop - thickness * 0.5, cz], [w * 0.5, thickness * 0.5, d * 0.5]);
   };
 
@@ -229,11 +233,20 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
   addPlateauSlab(-170, -229, 180, 46, 0, 24);
   addPlateauSlab(210, -229, 100, 46, 0, 24);
 
+  // 六块台地保留各自的纹理坐标和碰撞体，渲染时只提交一次。
+  const plateau = new THREE.Mesh(mergeGeometries(slabs), grassMat);
+  plateau.name = '双峡台地';
+  plateau.receiveShadow = true;
+  root.add(plateau);
+  for (const slab of slabs) slab.dispose();
+
   // World perimeter safety containment walls
   physics.addStaticBox([0, 8, 222], [250, 12, 2]);
   physics.addStaticBox([0, 8, -242], [260, 12, 2]);
-  physics.addStaticBox([244, 8, -10], [2, 12, 240]);
-  physics.addStaticBox([-244, 8, -10], [2, 12, 240]);
+  physics.addStaticBox([500, 24, -10], [2, 60, 280]);
+  physics.addStaticBox([-244, 8, 127], [2, 12, 103]);
+  physics.addStaticBox([-525, -10, -92], [2, 110, 116]);
+  for (const z of [-208, 24]) physics.addStaticBox([-384, -10, z], [142, 110, 2]);
 
   // =========================================================================
   // 2. S60 合那高速山体隧道出口 (Entry Tunnel at z = +168)
@@ -340,16 +353,16 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
   innerRing.receiveShadow = true;
   root.add(innerRing);
 
-  // East Scenic Road (x = +56, z = -54 .. +64) + Launch Pier Parking Pad
+  // 东岸低路止于桥下步道，向东接入山路。
   riverRoad(root, ctx, asphaltMat, laneWhiteMat, laneGoldMat, concreteMat);
   addFlatRoad(45, 6, 14, 28, 'none'); // Launch Pier Parking Lot
 
-  // Rainbow Waterfall Overlook Road Spur: East (+56 -> +156 at z = +8), then North (+156, z = +8 -> -150)
-  addFlatRoad(106, 8, 108, 11.5, 'x');
-  addFlatRoad(156, -71, 11.5, 166, 'z');
-  addFlatRoad(156, -152, 26, 26, 'none'); // Overlook Parking Pad
+  buildRoads(root, ctx);
+  addFlatRoad(156, -151, 26, 26);
+  addFlatRoad(49, -30, 17, 17);
+  addFlatRoad(-54, 70, 14, 34);
 
-  // West Scenic Road: West Bridge Landing (-64, -52) -> Tongling Gate Parking (-106, -34) -> South to Plaza
+  // 西岸低路保留通灵停车区和接驳点。
   westDrive(root, ctx, asphaltMat, laneWhiteMat, laneGoldMat, concreteMat);
   const block = (
     x: number,
@@ -380,7 +393,7 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
   root.add(canopy);
   block(-126.6, 0.47, -46, 0.7, 0.68, 3.4, woodMat, true);
   for (const [x, z, d] of [
-    [-113, 9, 29],
+    [-113, 14, 12],
     [-95, 10, 36],
     [-95, -25, 12],
   ]) {
@@ -404,11 +417,6 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
   // =========================================================================
   const bridgeY = 6.5;
   const bridgeW = 12.2;
-
-  // East Approach Ramp: x = +52 (y=0.14) -> x = +16 (y=6.5)
-  addSlopedSlab(root, ctx, [52, 0.14, -52], [16, bridgeY, -52], bridgeW, 0.8, asphaltMat);
-  // West Approach Ramp: x = -28 (y=6.5) -> x = -64 (y=0.14)
-  addSlopedSlab(root, ctx, [-28, bridgeY, -52], [-64, 0.14, -52], bridgeW, 0.8, asphaltMat);
 
   // Level Main Bridge Deck: x = +16 -> -28 (center x = -6, length = 44m)
   const mainDeck = new THREE.Mesh(new THREE.BoxGeometry(44.4, 1.1, bridgeW), asphaltMat);
@@ -454,8 +462,6 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
   };
   for (const side of [-1, 1]) {
     const rz = -52 + side * 5.85;
-    addRoadGuardrail(root, ctx, [52, 0.14, rz], [16, bridgeY, rz], 1.05, bridgeRailMat);
-    addRoadGuardrail(root, ctx, [-28, bridgeY, rz], [-64, 0.14, rz], 1.05, bridgeRailMat);
     if (side > 0) rail(-28, 16, rz);
     else {
       rail(-28, 2, rz);
@@ -604,8 +610,9 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
   // Carved Limestone Landmark Boulder beside the Gate (video 00:57 red stone carving!)
   const limestoneMat = styleUnifier.getToonMaterial(0x7c847e);
   const stoneMonument = new THREE.Mesh(new THREE.DodecahedronGeometry(2.8, 1), limestoneMat);
-  stoneMonument.scale.set(1.25, 1.45, 0.72);
-  stoneMonument.position.set(-14.5, 2.8, 34);
+  stoneMonument.scale.set(1.2, 0.93, 0.69);
+  stoneMonument.rotation.z = 0.24;
+  stoneMonument.position.set(-14.5, 1.94, 34);
   stoneMonument.castShadow = true;
   root.add(stoneMonument);
   const boulderTex = makeCanvasSign(
@@ -621,7 +628,7 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
     new THREE.PlaneGeometry(3.4, 1.6),
     new THREE.MeshBasicMaterial({ map: boulderTex })
   );
-  boulderFace.position.set(-14.5, 3.0, 36.15);
+  boulderFace.position.set(-14.5, 2.24, 36.15);
   root.add(boulderFace);
   physics.addStaticBox([-14.5, 2.8, 34], [3.2, 3.0, 2.1]);
 
@@ -710,7 +717,8 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
 
   addWoodenBench(-22, 0.16, 56, Math.PI * 0.5, 'gl-hub-bench-1', '游客广场休憩长椅');
   addWoodenBench(-22, 0.16, 68, Math.PI * 0.5, 'gl-hub-bench-2', '游客广场休憩长椅');
-  addWoodenBench(20, 0.16, 42, -Math.PI * 0.5, 'gl-hub-bench-3', '古龙山牌坊观景长椅');
+  addWoodenBench(-115, 0.03, 5, -Math.PI / 2, 'gl-creek-bench', '竹溪小憩');
+  addWoodenBench(13, 0.16, 46, -Math.PI * 0.5, 'gl-hub-bench-3', '古龙山牌坊观景长椅');
 
   // 5C. Walkable Scenic Descent Boardwalk from Hub Gate / Launch Parking -> 古劳峡起漂码头 (+19.5, -5.6, +12)
   const deckMat = styleUnifier.getToonMaterial(0x9a6b3e);
@@ -758,7 +766,7 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
   root.add(pierDeck);
   physics.addStaticBox([20.5, -5.75, 12], [4.75, 0.25, 7]);
 
-  const lanterns = riverCamp(root, ctx, woodMat, roofDarkMat, redArchMat, goldTrimMat);
+  riverCamp(root, ctx, woodMat, roofDarkMat, redArchMat, goldTrimMat);
   const pierSignTex = makeCanvasSign(
     '古劳峡 · 暗河漂流起漂码头',
     '按 [F] 穿救生衣登艇 · 自己掌舵 / 随水漂流',
@@ -817,19 +825,8 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
   }
 
   // =========================================================================
-  // 7. Guangxi Karst Mountain Horizon Ring + Subtropical Trees along Scenic Drives
+  // 7. 景区行道树与停车院绿化
   // =========================================================================
-  // Push distant horizon Karst ring outside r >= 285m so it NEVER invades Tongling Sinkhole or Gulong Waterfall!
-  root.add(
-    createKarstMountainRing(styleUnifier, {
-      innerRadius: 410,
-      outerRadius: 490,
-      count: 48,
-      seed: 917,
-      clearAngles: [{ angle: Math.PI * 0.5, spread: 0.16 }],
-    })
-  );
-
   const treePositions: Array<[number, number, number]> = [];
   const tryTree = (x: number, z: number) => {
     // Keep all roads, plazas, canyon gorges, and sinkhole clean
@@ -860,24 +857,11 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
     const tz = 18 + Math.sin(angle) * radius;
     tryTree(tx, tz);
   }
-  // Avenue trees flanking the entry highway
-  for (let z = 98; z <= 156; z += 14) {
-    treePositions.push([-14, 0, z], [14, 0, z]);
-  }
   const palms: Vec3Tuple[] = [],
     beds: Vec3Tuple[] = [];
   for (const side of [-1, 1]) {
-    for (let i = 0; i < 14; i++) {
-      const z = 101 + i * 4.25;
-      treePositions.push(
-        [side * (19 + 3 * Math.sin(i)), 0, z],
-        [side * (26 + 3 * Math.cos(i)), 0, z + 4]
-      );
-      beds.push([side * 10, 0, z]);
-    }
-    for (let j = 0; j < 5; j++) palms.push([side * 11, 0, 106 + j * 11]);
-    for (const z of [36, 48, 78, 90]) {
-      const x = side * 17;
+    for (const z of [90]) {
+      const x = side * 19;
       const border = new THREE.Mesh(new THREE.CylinderGeometry(2.55, 2.75, 0.56, 24), concreteMat);
       border.position.set(x, 0.28, z);
       root.add(border);
@@ -886,7 +870,7 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
       for (let i = 0; i < 8; i++)
         beds.push([x + 1.62 * Math.cos(i * 0.785), 0.55, z + 1.62 * Math.sin(i * 0.785)]);
     }
-    for (let i = 0; i < 11; i++) treePositions.push([side * (10 + i * 2.5), 0, 25.5 + Math.sin(i)]);
+    treePositions.push([side * 13, 0, 25.6], [side * 42, 0, 25.3]);
     if (side > 0)
       for (let i = 0; i < 13; i += 3) {
         const z = -38 + i * 2.9;
@@ -899,8 +883,6 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
           0,
           -11 + i * 3.15 + Math.cos(i),
         ]);
-      treePositions.push([156 + side * 10, 0, -123 + i * 6.45]);
-      treePositions.push([68 + i * 4, 0, 8 + side * 10]);
     }
   }
   // 终点栈道沿水留出接驳出入口，两侧栏柱阻止误入深潭。
@@ -931,6 +913,7 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
   for (let i = treePositions.length - 1; i >= 0; i--) {
     const [x, , z] = treePositions[i];
     if (
+      roadAt(x, z).d < 9 ||
       (x < -88 && x > -131 && z < -14 && z > -61) ||
       Math.hypot(x - 65, z + 42) < 5.5 ||
       Math.hypot(x - 144, z - 15) < 5.5
@@ -980,7 +963,48 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
   };
   fence(-36, 24, 38, 24);
   fence(38, 24, 38, 14.6);
-  fence(38, 9.4, 38, -45);
+  fence(38, 9.4, 38, -28);
+  fence(38, -32, 38, -45);
+  // 低岸步道从停车侧袋折向桥腹，向北看桥塔和河道。
+  addSlopedSlab(
+    root,
+    ctx,
+    [38, 0.15, -30],
+    [24, 0.15, -30],
+    4,
+    0.44,
+    deckMat,
+    'pbr-wood-boardwalk'
+  );
+  addSlopedSlab(
+    root,
+    ctx,
+    [24, 0.15, -28],
+    [24, 0.15, -44],
+    4.1,
+    0.44,
+    deckMat,
+    'pbr-wood-boardwalk'
+  );
+  addSlopedSlab(
+    root,
+    ctx,
+    [21, 0.15, -42],
+    [27, 0.15, -42],
+    5,
+    0.54,
+    deckMat,
+    'pbr-wood-boardwalk'
+  );
+  fence(38, -28, 22, -28);
+  fence(38, -32, 26, -32);
+  fence(26, -32, 26, -39.5);
+  fence(22, -28, 22, -39.5);
+  fence(21, -44.5, 27, -44.5);
+  fence(21, -39.5, 21, -44.5);
+  fence(27, -39.5, 27, -44.5);
+  for (const z of [-30, -36, -43])
+    for (const x of [22.5, 25.5]) block(x, -5, z, 0.39, 10, 0.4, woodMat);
   fence(-36, 24, -36, -45);
   block(-36, 0.17, -10.5, 0.48, 0.34, 69, rockMat);
   block(-36, 0.17, -86, 0.48, 0.34, 52, rockMat);
@@ -1017,8 +1041,6 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
     bubbles: string[]
   ) => {
     const g = new THREE.Group();
-    g.position.set(pos[0], pos[1], pos[2]);
-    g.rotation.y = yaw;
 
     const legs = new THREE.Mesh(
       new THREE.CylinderGeometry(0.22, 0.24, 0.85, 8),
@@ -1032,7 +1054,7 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
       styleUnifier.getToonMaterial(shirtHex)
     );
     torso.position.y = 1.15;
-    torso.castShadow = true;
+    torso.castShadow = false;
     g.add(torso);
 
     const head = new THREE.Mesh(
@@ -1046,11 +1068,16 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
       new THREE.CylinderGeometry(0.26, 0.29, 0.16, 10),
       styleUnifier.getToonMaterial(hatHex)
     );
-    hat.position.y = 1.84;
-    g.add(hat);
+    hat.position.y = 0.16;
+    head.add(hat);
+    // 局部坐标合批身体，帽子随头部响应鸣笛。
+    batchStructures(g, new Set([head]));
+    g.position.set(pos[0], pos[1], pos[2]);
+    g.rotation.y = yaw;
 
-    const bTex = makeBubbleTexture(bubbles[0]);
-    disposableTextures.push(bTex);
+    const bubbleMaps = bubbles.map(makeBubbleTexture);
+    const bTex = bubbleMaps[0];
+    disposableTextures.push(...bubbleMaps);
     const bMat = new THREE.SpriteMaterial({ map: bTex, transparent: true, depthWrite: false });
     const sprite = new THREE.Sprite(bMat);
     sprite.position.set(0, 2.55, 0);
@@ -1067,12 +1094,15 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
       bubbleTimer: 4 + Math.random() * 4,
       bubbles,
       bubbleIndex: 0,
+      bubbleMaps,
     });
   };
 
+  spawnNpc([24, 0.16, 39.5], 0.5, 0x9d5244, 0xebce91, ['今天有新腌的酸芒果。']);
+  spawnNpc([-31, 0.16, 42], 2.8, 0x553451, 0xe3ab6a, ['过桥以后，回头能看见整个镇子。']);
   spawnNpc([7, 0.16, 33], 0.3, 0x0f766e, 0xfacc15, [
     '欢迎来到古龙山·通灵大峡谷！',
-    '开车过前面的高空大桥就能到通灵峡谷哦~',
+    '沿镇西低路去通灵，往高空大桥看漂流。',
   ]);
   spawnNpc([-25, 0.16, 60], Math.PI * 0.45, 0x0284c7, 0xffffff, [
     '两座峡谷车程仅3分钟，一漂一走最地道！',
@@ -1088,7 +1118,7 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
   ]);
   spawnNpc([-120, 0.16, -30], Math.PI * 0.5, 0x10b981, 0x065f46, [
     '欢迎走进通灵大峡谷“侏罗纪植物走廊”！',
-    '记得按 [F] 解锁桫椤和观音莲座蕨科普牌哦！',
+    '按 P 拍下完整桫椤，收进双峡相册。',
   ]);
 
   const unsubHorn = ctx.onHorn((actorPos) => {
@@ -1126,11 +1156,13 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
   };
 
   addRoadSignPost(48, 36, -Math.PI * 0.15, '↑ 起漂码头 / 高空大桥', '东行 → 彩虹大瀑布观景台');
-  addRoadSignPost(65, -42, -Math.PI * 0.5, '← 古龙高空峡谷大桥', '直通通灵大峡谷（车程3分钟）');
-  addRoadSignPost(-95, -14, -0.3, '← 通灵入口 · 停车', '沿主路右转上大桥');
+  addRoadSignPost(65, 16, -0.6, '东岭自驾 →', '峡谷大桥 · 观瀑台');
+  addRoadSignPost(165, -39, -0.7, '← 通灵 · 峡谷大桥', '前方观瀑台 · 东岭长线');
+  addRoadSignPost(168, -139, 0, '← 观瀑台', '东岭隧道 · 山顶茶亭 →');
+  addRoadSignPost(-95, -14, -0.3, '← 通灵入口 · 停车', '原路返回至桥头岔口');
   addRoadSignPost(-123, -43, 1.2, '接驳候车', '前往起漂码头');
   addRoadSignPost(-119, -21, 0.92, '电驴停放 · 取车', '沿斑马线步行入谷');
-  addRoadSignPost(144, 15, Math.PI, '↑ 128m 古龙彩虹瀑布', '悬崖观景台 & 生态停车场');
+  addRoadSignPost(-74, 42, 0, '↑ 峡谷大桥', '左侧低路 · 通灵入口');
   addRoadSignPost(-73, 49, 1.35, '通灵入口 ↗', '左转 · S60 返程');
 
   addRoadSignPost(-9.4, 99, 0.22, '← 通灵大峡谷', '雨林栈道  ·  水帘洞');
@@ -1138,29 +1170,82 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
   addRoadSignPost(-24, 71, 0.95, '双峡接驳站', '码头  ·  通灵雨林');
   addRoadSignPost(39, 7, 0.9, '↓ 起漂码头', '沿木栈道步行至河岸');
   batchStructures(root, new Set(npcs.map((n) => n.root)));
-  const signs: THREE.Mesh[] = [];
-  root.traverse((obj) => {
-    if (obj instanceof THREE.Mesh && obj.material.map) signs.push(obj);
+  // 固定路牌只算一次世界坐标，靠近时逐帧预上传，避免转身时集中上传画布。
+  const signs: { mesh: THREE.Mesh; center: THREE.Vector3; range: number; map: THREE.Texture }[] = [];
+  root.traverse((mesh) => {
+    if (!(mesh instanceof THREE.Mesh) || !(mesh.material instanceof THREE.MeshBasicMaterial) || !mesh.material.map) return;
+    signs.push({
+      mesh, center: mesh.getWorldPosition(new THREE.Vector3()),
+      range: mesh.geometry.parameters?.width > 8 ? 75 : 47, map: mesh.material.map,
+    });
   });
-  const p = new THREE.Vector3();
+  const prepared = new Set<THREE.Texture>();
+  let pending: THREE.Texture | undefined;
+  // 场景增强器在建场后替换材质。取替换后的贴图，按帧上传已解码的图层。
+  // 即使从谷底进入、公路尚未可见，也能在回到红门之前完成准备。
+  const afterScene = scene.onAfterRender;
+  const surfaces: THREE.Mesh[] = [plateau, plaza];
+  let layer = 0;
+  scene.onAfterRender = function (...args) {
+    afterScene.apply(this, args);
+    const renderer = args[0];
+    while (layer < surfaces.length * 3) {
+      const material = surfaces[Math.floor(layer / 3)].material;
+      if (!(material instanceof THREE.MeshStandardMaterial)) {
+        layer += 3;
+        continue;
+      }
+      const map = [material.map, material.normalMap, material.roughnessMap][layer % 3];
+      if (map && !map.image?.width) break;
+      layer++;
+      if (map) {
+        renderer.initTexture(map);
+        return;
+      }
+    }
+    if (!pending) return;
+    renderer.initTexture(pending);
+    prepared.add(pending);
+    pending = undefined;
+  };
   // Unused color reference check guard
   void redArchMat;
   void goldTrimMat;
 
   let elapsed = 0;
+  let cover: THREE.Object3D | undefined;
 
   return {
     portals,
     update(dt: number, actorPos: Vec3Tuple) {
       elapsed += dt;
+
       root.visible =
-        actorPos[0] > -154 && !(actorPos[1] < -8 && actorPos[2] > -144 && actorPos[2] < -85);
-      for (const m of signs)
-        if (m.material instanceof THREE.MeshBasicMaterial)
-          m.visible =
-            m.getWorldPosition(p).distanceTo(ctx.camera.position) <
-            ((m.geometry as THREE.BoxGeometry).parameters?.width > 8 ? 75 : 47);
-      palmsGroup.visible = flowerGroup.visible = actorPos[2] > -36;
+        actorPos[2] > -315 && actorPos[0] > -154 && !(actorPos[1] < -8 && actorPos[2] > -144 && actorPos[2] < -85);
+      pending = undefined;
+      let nearest = Infinity;
+      for (const { mesh, center, range, map } of signs) {
+        const distance = center.distanceTo(ctx.camera.position);
+        mesh.visible = distance < range;
+        if (distance < range + 32 && distance < nearest && !prepared.has(map)) {
+          pending = map;
+          nearest = distance;
+        }
+      }
+      // 车辆穿越山体时屏蔽隧道内部的雨丝。水路由原控制器独立接管。
+      const tunnel =
+        (actorPos[0] > 284 && actorPos[0] < 359 && Math.abs(actorPos[2] + 146) < 8) ||
+        (Math.abs(actorPos[0]) < 8 && actorPos[2] > 161);
+      if (tunnel) {
+        cover ??= ctx.scene.getObjectByName('guanglv-weather-fx');
+        if (cover) cover.visible = false;
+      } else if (cover) {
+        cover.visible = true;
+        cover = undefined;
+      }
+      updateMarket();
+      updateHabitat(elapsed);
+      palmsGroup.visible = flowerGroup.visible = actorPos[2] > 8 && Math.abs(actorPos[0]) < 105;
       grove.visible = actorPos[1] > -9;
       fringe.visible = actorPos[2] < 3;
 
@@ -1178,28 +1263,23 @@ export function buildScenicRoadsAndHub(ctx: WorldRuntimeContext): ScenicRoadsHan
           npc.bubbleTimer = 5.5 + Math.random() * 4;
           npc.bubbleIndex = (npc.bubbleIndex + 1) % npc.bubbles.length;
           const mat = npc.bubbleSprite.material as THREE.SpriteMaterial;
-          const oldMap = mat.map;
-          const nextMap = makeBubbleTexture(npc.bubbles[npc.bubbleIndex]);
-          mat.map = nextMap;
-          mat.needsUpdate = true;
-          if (oldMap) {
-            oldMap.dispose();
-            const idx = disposableTextures.indexOf(oldMap);
-            if (idx >= 0) disposableTextures.splice(idx, 1);
-          }
-          disposableTextures.push(nextMap);
+          mat.map = npc.bubbleMaps[npc.bubbleIndex];
         }
         // Only show speech bubble within 32m for crisp readability
         const dist = Math.hypot(
           npc.root.position.x - actorPos[0],
           npc.root.position.z - actorPos[2]
         );
-        npc.root.visible = dist < 26;
+        npc.root.visible = dist < 21;
         npc.bubbleSprite.visible = dist < 9 && dist > 3 && actorPos[1] > -4;
       }
     },
     dispose() {
-      lanterns.dispose();
+      scene.onAfterRender = afterScene;
+      if (cover) cover.visible = true;
+      root.traverse((o) => {
+        if (o instanceof THREE.InstancedMesh) o.dispose();
+      });
       unsubHorn();
       for (const tex of disposableTextures) {
         tex.dispose();

@@ -1,3 +1,6 @@
+import { longRoute, shortRoute } from './river-graph';
+import { highlands } from './karst';
+import { roadAt } from './ridge-road';
 import { shoreX } from './river-camp';
 import { westAsphalt } from './west-drive';
 import * as THREE from 'three';
@@ -31,11 +34,13 @@ class GulongshanWorld implements IWorldModule<WorldRuntimeContext> {
   public readonly meta = GULONGSHAN_WORLD_META;
 
   private roads: ScenicRoadsHandle | null = null;
+  private north: GulongCanyonHandle | null = null;
   private canyon: GulongCanyonHandle | null = null;
   private tongling: TonglingValleyHandle | null = null;
   private rafting: RaftingControllerHandle | null = null;
   private activeCtx: WorldRuntimeContext | null = null;
   private elapsed = 0;
+  private updateHills?: (elapsed: number) => void;
   private ferries: THREE.Group[] = [];
   private vehicles: THREE.Object3D[] = [];
   private nearBridge = false;
@@ -48,7 +53,8 @@ class GulongshanWorld implements IWorldModule<WorldRuntimeContext> {
   public async mount(ctx: WorldRuntimeContext): Promise<void> {
     this.elapsed = 0;
     this.activeCtx = ctx;
-    ctx.physics.characterFloorY = -22;
+    ctx.physics.characterFloorY = -110;
+    ctx.physics.vehicleFloorY = -110;
 
     ctx.styleUnifier.applyAtmosphere(ctx.scene, {
       skyColor: 0xc2ecff,
@@ -63,21 +69,47 @@ class GulongshanWorld implements IWorldModule<WorldRuntimeContext> {
     this.roads = buildScenicRoadsAndHub(ctx);
 
     // 林荫峡谷、暗河与飞瀑潭共用连续河道。
-    this.canyon = buildGulongCanyonRiver(ctx);
+    this.canyon = buildGulongCanyonRiver(ctx, shortRoute);
+    this.north = buildGulongCanyonRiver(ctx, longRoute);
+    this.north.root.name = '古龙山北部探险';
+    // 旧服务没有艇字段时，仅接受坐姿且贴近水面的玩家。
+    const water = [this.canyon, this.north].flatMap((c) =>
+      Array.from({ length: Math.ceil(c.totalLengthM / 3) }, (_, i) =>
+        c.sampleAt((i * 3) / c.totalLengthM)
+      )
+    );
+    ctx.scene.userData.onRaftWater = ([x, y, z]: number[]) =>
+      water.some((r) => {
+        const dx = x - r.point.x,
+          dz = z - r.point.z;
+        return (
+          Math.abs(y - r.point.y) < 0.43 &&
+          Math.abs(dx * r.tangent.x + dz * r.tangent.z) < 2.5 &&
+          Math.abs(dx * r.right.x + dz * r.right.z) < r.halfWidth - 1
+        );
+      });
 
     // 船上视角与漂流操控。
-    this.rafting = createRaftingController(ctx, this.canyon);
+    this.rafting = createRaftingController(ctx, this.canyon, this.north);
 
     // 通灵徒步与瀑后观察点。
     this.tongling = buildTonglingGrandCanyon(ctx);
 
-    const relief = buildRelief(this.canyon);
+    const relief = buildRelief(this.canyon, this.north);
     ctx.scene.add(relief);
+    this.updateHills = highlands(relief, ctx);
     ctx.physics.addTerrain(
       new Float32Array(relief.geometry.attributes.position.array),
       new Uint32Array(relief.geometry.index!.array)
     );
-    ctx.setRemoteRaftFactory(createRaftModel);
+    ctx.setRemoteRaftFactory((id = '') => {
+      const tint = [0x19c9df, 0xec5267, 0x82ce50, 0xb18aff][
+        Array.from(id).reduce((n, c) => n + c.charCodeAt(0), 0) % 4
+      ];
+      const raft = createRaftModel(true, tint);
+      raft.name = '同行玩家皮划艇';
+      return raft;
+    });
     this.ferries = [0xe83957, 0xfaaa21].map((color) => createRaftModel(true, color));
     for (const boat of this.ferries) {
       boat.name = '回湾观光艇';
@@ -138,6 +170,7 @@ class GulongshanWorld implements IWorldModule<WorldRuntimeContext> {
 
   public update(dt: number, ctx: WorldRuntimeContext): void {
     this.elapsed += dt;
+    this.updateHills?.(this.elapsed);
     const actorPos = ctx.getActiveActorPosition?.() ?? ctx.player.getPosition();
     const [x, y, z] = actorPos;
     // 人物配饰不重复写入三级阴影图。只让面积最大的蒙皮投影，保留脚底接触影。
@@ -178,11 +211,22 @@ class GulongshanWorld implements IWorldModule<WorldRuntimeContext> {
     }
     for (const v of this.vehicles) {
       const distance = Math.hypot(x - v.position.x, z - v.position.z);
-      v.visible = distance < (v.visible ? 54 : 49);
+      v.visible = distance < (v.visible ? 42 : 37);
     }
-    if (y < -20 && !this.rafting?.isActive()) this.onWorldCommand('shuttle-to-car');
+    if ((y < -20 || (x < -136 && y < -4 && ctx.vehicle.isDriving)) && !this.rafting?.isActive()) {
+      if (x < -136 && x > -522 && z < 10 && z > -206) {
+        this.tongling?.rescue(x, y, z);
+      } else if (ctx.vehicle.isDriving) {
+        ctx.vehicle.teleport([-116, 0.25, -34], Math.PI / 2);
+      } else this.onWorldCommand('shuttle-to-car');
+    }
     this.roads?.update(dt, actorPos);
-    this.canyon?.update(dt, this.elapsed);
+    const north = this.rafting?.isActive() && this.rafting.isLong();
+    if (this.north && this.canyon) {
+      const current = north ? this.north : this.canyon;
+      (north ? this.canyon : this.north).root.visible = false;
+      current.update(dt, this.elapsed);
+    }
     this.rafting?.update(dt);
     this.tongling?.update(dt, this.elapsed);
   }
@@ -218,7 +262,7 @@ class GulongshanWorld implements IWorldModule<WorldRuntimeContext> {
       return;
     }
     if (command === 'shuttle-to-tongling-pool') {
-      this.activeCtx?.teleportPlayerOnFoot([-184, -11.2, -108], 0.4);
+      this.activeCtx?.teleportPlayerOnFoot([-210, -77.8, -155], Math.PI / 2);
       return;
     }
     if (command === 'shuttle-to-launch') {
@@ -232,10 +276,18 @@ class GulongshanWorld implements IWorldModule<WorldRuntimeContext> {
   }
 
   public unmount(): void {
+    this.updateHills = undefined;
     this.rafting?.dispose();
     this.rafting = null;
+    if (this.activeCtx) delete this.activeCtx.scene.userData.onRaftWater;
+    this.north?.dispose();
+    this.north = null;
     this.canyon?.dispose();
     this.canyon = null;
+    if (this.activeCtx) {
+      this.activeCtx.physics.characterFloorY = 0;
+      this.activeCtx.physics.vehicleFloorY = 0;
+    }
     this.tongling?.dispose();
     this.tongling = null;
     this.roads?.dispose();
@@ -257,8 +309,9 @@ class GulongshanWorld implements IWorldModule<WorldRuntimeContext> {
     if (!fromWorldId && typeof window !== 'undefined') {
       const stop = new URLSearchParams(window.location.search).get('stop');
       if (stop === 'launch') return { position: [19.5, -5.25, 12], yaw: Math.PI / 2 };
+      if (stop === 'falls') return { position: [-210, -77.8, -155], yaw: Math.PI / 2 };
       if (stop === 'tongling') return { position: [-116, 0.25, -34], yaw: Math.PI / 2 };
-      return { position: [31, 0.3, 72], yaw: 0 };
+      return { position: [-7, 0.3, 51], yaw: -0.39 };
     }
     return this.meta.spawnPoint;
   }
@@ -269,23 +322,91 @@ class GulongshanWorld implements IWorldModule<WorldRuntimeContext> {
 
   public querySurface(pos: Vec3Tuple, slopeRad = 0): VehicleSurfaceKind {
     const [x, y, z] = pos;
-    if (y > 1.2 || Math.abs(slopeRad) > 0.08) return 'asphalt'; // Sky Bridge & smooth ramps
+    const route = roadAt(x, z);
+    if (route.d <= 6.2 && Math.abs(route.y - y) < 1.6) return 'asphalt';
+    if (
+      (Math.abs(x - 156) < 13 && Math.abs(z + 151) < 13) ||
+      (Math.abs(x - 49) < 8.5 && Math.abs(z + 30) < 8.5)
+    )
+      return 'asphalt';
     if (Math.abs(x) <= 54 && z >= 26 && z <= 96) return 'granite'; // Hub Plaza
     if (Math.abs(x) <= 10 && z >= 90 && z <= 172) return 'asphalt'; // S60 Entry Avenue
     if (
-      (Math.abs(x - shoreX(z)) <= 6.25 && z >= -58 && z <= 66) ||
+      (Math.abs(x - shoreX(z)) <= 6.25 && z >= -32 && z <= 66) ||
       (x >= 38 && x <= 52 && z >= -8 && z <= 20)
     )
       return 'asphalt'; // East Scenic Drive
+    if (x >= -61 && x <= -47 && z >= 53 && z <= 87) return 'asphalt';
     if (westAsphalt(x, z)) return 'asphalt';
-    if (Math.abs(z + 52) <= 9 && x >= -64 && x <= 62) return 'asphalt'; // Sky Bridge Axis
-    if (Math.abs(z - 8) <= 9 && x >= 44 && x <= 164) return 'asphalt'; // Overlook East Spur
-    if (Math.abs(x - 156) <= 12 && z >= -166 && z <= 14) return 'asphalt'; // Overlook North Spur
+    if (Math.abs(z + 52) <= 6.1 && x >= -28 && x <= 16) return 'asphalt'; // Sky Bridge Axis
+
     return 'grass';
   }
 
   public getAcousticZones(): readonly AcousticZoneDef[] {
-    return [...(this.canyon?.acousticZones ?? []), ...(this.tongling?.acousticZones ?? [])];
+    return [
+      ...(this.canyon?.acousticZones ?? []),
+      ...(this.north?.acousticZones.filter((z) => z.id.startsWith('gl-north-')) ?? []),
+      {
+        id: 'gl-underground-falls',
+        kind: 'waterfall',
+        shape: 'sphere',
+        center: longRoute.curve.getPointAt(1340 / 2443).toArray(),
+        radiusM: 23,
+        falloffM: 65,
+      },
+      {
+        id: 'gl-north-river',
+        kind: 'river',
+        shape: 'box',
+        center: [70, -10, -650],
+        halfExtents: [285, 330],
+        falloffM: 38,
+        intensity: 0.62,
+      },
+      ...(this.tongling?.acousticZones ?? []),
+      {
+        id: 'gl-market',
+        kind: 'market',
+        shape: 'box',
+        center: [0, 1, 41],
+        halfExtents: [39, 8],
+        falloffM: 15,
+        intensity: 0.58,
+      },
+      {
+        id: 'gl-bamboo',
+        kind: 'forest',
+        shape: 'sphere',
+        center: [-111, 2, 7],
+        radiusM: 28,
+        falloffM: 23,
+      },
+      {
+        id: 'gl-creek',
+        kind: 'river',
+        shape: 'sphere',
+        center: [-120, 0, 5],
+        radiusM: 9,
+        falloffM: 16,
+      },
+      {
+        id: 'gl-tunnel',
+        kind: 'cave',
+        shape: 'box',
+        center: [321, 10, -146],
+        halfExtents: [32, 7],
+        falloffM: 8,
+      },
+      {
+        id: 'gl-ridge',
+        kind: 'forest',
+        shape: 'sphere',
+        center: [260, 31, -43],
+        radiusM: 48,
+        falloffM: 45,
+      },
+    ];
   }
 }
 

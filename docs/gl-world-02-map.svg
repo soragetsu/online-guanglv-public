@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 770" width="1000" height="770">
+ <rect width="1000" height="770" fill="#f7f4ea"/>
+ <g font-family="Microsoft YaHei, sans-serif" fill="#173e39">
+ <text x="42" y="52" font-size="29" font-weight="bold">靖西双峡　｜　从檐下到云上</text>
+ <text x="43" y="83" font-size="16">第二阶段游线草案　·　上北下南　·　示意比例，非景区实测地图</text>
+ <path fill="#e0ead9" d="M35 114H965V677H35Z"/>
+ <path fill="#accbb8" d="M35 114H270Q334 212 259 257T194 429Q80 479 35 407ZM350 114H965V214Q809 161 755 254L654 266Q573 157 350 187ZM35 503Q154 441 218 535T433 677H35ZM610 677Q646 565 742 568T965 426V677Z"/>
+ <path fill="#78a78f" d="M59 124H225Q308 200 189 216T59 348ZM743 628Q769 564 843 544T957 485V663H695Z"/>
+ <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <path stroke="#287e81" stroke-dasharray="6 10" stroke-width="4" d="M485 185Q360 188 378 124M627 168L675 120"/>
+ <path stroke="#38a5aa" stroke-width="13" d="M496 473Q467 435 484 369C505 304 386 268 477 195S703 154 643 203S534 259 679 274"/>
+ <path stroke="#efae54" stroke-width="13" d="M459 650Q488 573 423 559C331 538 279 583 240 524S173 429 252 387Q291 369 351 369H580C660 369 519 460 595 519Q611 565 423 559M240 524Q288 570 263 637"/>
+ <path stroke="#c87743" stroke-width="11" d="M580 369C676 369 661 309 748 290S935 222 890 349S709 374 750 450S692 548 595 519"/>
+ <path stroke="#794835" stroke-width="13" stroke-dasharray="4 8" d="M906 284Q905 313 890 349"/>
+ <path stroke="#fff" stroke-width="5" d="M381 369H557"/>
+ <path stroke="#315e4f" stroke-width="4" stroke-dasharray="4 7" d="M252 387Q120 394 142 260M337 520Q376 470 496 473L531 412Q523 371 509 339M748 290L679 274"/>
+ </g>
+ <g fill="#fff7dd" stroke="#784927" stroke-width="4">
+ <circle cx="252" cy="387" r="8"/><circle cx="484" cy="369" r="8"/><circle cx="496" cy="473" r="8"/><circle cx="748" cy="290" r="8"/><circle cx="423" cy="559" r="8"/><circle cx="750" cy="450" r="8"/><circle cx="580" cy="369" r="8"/>
+ </g>
+ <g font-size="18" font-weight="bold">
+ <text x="72" y="246">通灵雨林与高瀑</text><text x="84" y="363">通灵红门</text>
+ <text x="421" y="141">北侧留谷　·　后续长漂流</text>
+ <text x="467" y="231">暗河与天光湖</text><text x="589" y="302">上岸亭</text>
+ <text x="743" y="259">俯瀑台</text><text x="783" y="334">穿山短隧</text>
+ <text x="336" y="345">双汊大桥</text><text x="591" y="398">东桥头</text>
+ <text x="281" y="437">竹溪弯</text><text x="422" y="452">码头</text>
+ <text x="772" y="454">茶亭回望</text><text x="353" y="526">檐街与游客中心</text>
+ <text x="165" y="653">返程回港</text><text x="488" y="642">迎宾隧道</text>
+ <text x="683" y="614">东岭外环预留扩界</text>
+ </g>
+ <g font-size="17"><text x="45" y="727" fill="#925710">━　双峡短环</text><text x="254" y="727" fill="#a75529">━　东岭长线</text><text x="464" y="727" fill="#14777a">━　现有漂流</text><text x="672" y="727">┄　步道与接驳联系</text></g>
+ </g>
+</svg>

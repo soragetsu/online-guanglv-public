@@ -1,0 +1,19 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>穿山入谷 · 双峡自驾</title>
+<style>
+*{box-sizing:border-box}body{max-width:1250px;margin:auto;padding:36px 5vw 72px;background:#f4f2e9;color:#143f37;font:16px/1.7 "Microsoft YaHei",sans-serif}small{letter-spacing:.12em}h1{font: bold clamp(33px,5vw,68px)/1.2 SimSun,serif;margin:15px 0}h2{margin:36px 0 12px}header,nav,footer{display:flex;gap:15px;align-items:center;justify-content:space-between;flex-wrap:wrap}button,a{text-decoration:none;color:inherit}button{border:0;background:#e5e6d9;border-radius:22px;padding:10px 18px;font:inherit;cursor:pointer}button[aria-pressed=true],header a{background:#125b4e;color:#fff;border-radius:24px;padding:10px 22px}figure{margin:20px 0}img,video{width:100%;display:block;border-radius:10px;background:#153832;aspect-ratio:16/9}figcaption{margin-top:7px}nav{justify-content:start;gap:8px}section{display:grid;grid-template-columns:1fr 1fr;gap:20px}section figure{margin:0}footer{border-top:1px solid #b3c3b7;margin-top:32px;padding-top:14px}@media(max-width:660px){section{grid-template-columns:1fr}button{font-size:14px;padding:7px 11px}}
+</style>
+<header><small>网上广旅　/　靖西双峡　/　第二阶段</small><a href="http://127.0.0.1:5299/?world=world-gulongshan&amp;skipOnboarding=1">进入本地预览 ↗</a></header>
+<h1>从檐下到云上</h1><p>在镇口看见桥塔，穿过竹林，驶进山腹。沿东岭的弯道下山，回到灯亮起来的街市。</p>
+<nav id="tabs"></nav><figure><a id="original"><img id="photo" alt=""></a><figcaption id="note"></figcaption></figure>
+<h2>把车开回出发的地方</h2>
+<video controls preload="metadata" poster="views/v2.jpg" src="drive.mp4"></video><p>中巴实机连续行驶。开头在西引桥南端定位，之后由测试脚本控制油门、转向和刹车。录制与帧率测试分开进行。</p>
+<p><a href="reverse.mp4">反向驾驶完整录像 ↗</a></p><h2>同一个世界里的三个高度</h2>
+<section id="album"></section>
+<footer><a href="README.md">验收记录 ↗</a><a href="../gl-world-02/README.md">重制前档案 ↗</a><a href="http://127.0.0.1:5299/?world=world-gulongshan&amp;skipOnboarding=1&amp;stop=launch">直达起漂台 ↗</a></footer>
+<script>
+const entries=[['镇口','town/street','迎宾牌楼与沿街商铺'],['檐街','town/town0','染布、木柱和连廊'],['竹溪','town/town6','通灵停车院前的溪边小径'],['上桥','views/v2','西侧引桥抬升，桥塔从林间露出来'],['穿山','views/v6','东岭短隧道'],['山弯','views/v8','盘山路与谷底错层'],['桥下','walk/underbridge','沿东岸步道走到桥下'],['停车院','facade/parking','停车院对面的广旅小集'],['夜灯','dusk/town2','檐下暖灯与染布']];
+entries.forEach(([name,path,desc],i)=>{const b=document.createElement('button');b.innerText=name;b.onclick=()=>{for(const child of tabs.children)child.setAttribute('aria-pressed',String(child===b));photo.src=original.href=path+'.jpg';photo.alt=note.textContent=desc};tabs.appendChild(b);if(!i)b.click()});
+for(const [img,label] of [['profile/bridge','桥上　·　回望双汊'],['profile/launch','水岸　·　起漂营地'],['profile/forest','西谷　·　桫椤林径'],['views/v9','东岭　·　高处回转']]){
+ const f=document.createElement('figure');f.innerHTML='<a href="'+img+'.jpg"><img loading="lazy" src="'+img+'.jpg" alt="'+label+'"></a><figcaption>'+label+'</figcaption>';album.appendChild(f);
+}
+</script></html>

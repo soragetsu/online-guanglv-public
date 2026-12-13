@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>双峡实机巡检 · 第五阶段</title>
+<style>
+*{box-sizing:border-box}body{background:#f6f5ef;color:#163e36;font:16px/1.7 system-ui,'Microsoft YaHei';margin:0}main{max-width:1160px;margin:auto;padding:36px 4%}h1{font-size:clamp(27px,4vw,48px);margin:8px 0}small{letter-spacing:.18em}h2{margin:36px 0 12px}nav{display:flex;gap:10px;flex-wrap:wrap;margin:20px 0}nav a,button{color:#fff;background:#156552;border-radius:6px;padding:8px 14px;text-decoration:none;border:0;cursor:pointer;font:inherit}button[aria-pressed=true]{background:#92401f}img{display:block;width:100%;border-radius:8px}figure{margin:0}figcaption{padding:6px 0}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr));gap:18px}a{color:#176354}#route button{font-size:14px;padding:6px 10px}p{max-width:54em}footer{border-top:1px solid #b9c9c4;margin-top:30px;padding:15px 0}
+</style>
+<main><small>靖西 · 古龙山与通灵大峡谷　/　2026.12.13</small><h1>双峡实机巡检</h1>
+<p>第五阶段本地预览。漫游从游客中心出发，沿镇西低路进入通灵，或去东岸码头按 F 上艇。下方截图来自本机浏览器。</p>
+<nav id="links"></nav>
+<h2>沿步道看通灵</h2><figure><img id="hero" src="check/views/29.jpg" alt="观瀑台"><figcaption id="caption"></figcaption></figure><nav id="route"></nav>
+<h2>近景复查</h2><section><figure><img src="gate.jpg" alt="通灵红门"><figcaption>红门停车区与导游</figcaption></figure><figure><img src="steps.jpg" alt="九叠瀑"><figcaption>盘龙洞内的九叠瀑</figcaption></figure><figure><img src="steps2.jpg" alt="九叠瀑侧面"><figcaption>从栈道侧望沉积岩台</figcaption></figure></section>
+<h2>同行与返程</h2><section><figure><img src="group/four.jpg" alt="四人会合"><figcaption>同机四端会合</figcaption></figure><figure><img src="check/photos/fern.jpg" alt="桫椤摄影"><figcaption>桫椤摄影实拍</figcaption></figure><figure><img src="short/shore.jpg" alt="上岸"><figcaption>短漂上岸接驳区</figcaption></figure></section>
+<footer><a href="README.md">查看实测结果与限制</a>　<a href="clearance.txt">净空抽检</a>　<a href="check/loop/loop.json">复游奖励与取车</a>　<a href="retest/switch/switch.json">跨世界释放</a></footer></main>
+<script>
+const byId=id=>document.getElementById(id);
+for(const [label,stop] of [['漫游入口',''],['起漂码头','launch'],['通灵红门','tongling'],['直达观瀑台','falls']]){
+ const a=document.createElement('a');a.href='http://127.0.0.1:5305/?world=world-gulongshan&skipOnboarding=1'+(stop?'&stop='+stop:'');a.textContent=label;byId('links').append(a)
+}
+const names=['红门','石垒','折梯','石隙','桫椤','林下','吊桥','峡谷','入潭','观瀑台','鸳鸯潭','沿溪','水帘前','穿帘','瀑后','洞口','九叠瀑','暗河','天窗','返程厅'];
+[0,4,9,11,15,17,22,25,27,29,31,34,36,38,40,42,45,48,53,56].forEach((n,i)=>{
+ const b=document.createElement('button');b.textContent=names[i];byId('route').append(b);
+ b.onclick=()=>{byId('hero').src=`check/views/${n}.jpg`;byId('hero').alt=names[i];byId('caption').textContent=`${i+1} / 20　${names[i]}　·　路线点 ${n}`;for(const x of byId('route').children)x.setAttribute('aria-pressed',String(x===b))};if(n===29)b.click()
+})
+</script></html>
+

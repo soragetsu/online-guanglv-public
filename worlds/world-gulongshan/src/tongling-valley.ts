@@ -3,67 +3,18 @@ import type { AcousticZoneDef, Vec3Tuple } from '@guanglv/shared-protocol';
 import type { WorldRuntimeContext } from '@guanglv/engine-core';
 import { TONGLING_BOTANY_GUIDES } from './meta';
 import { growForest, V, ValleyBatch } from './tongling-forest';
-import { carveValley, makeFall } from './tongling-fall';
+import { makeFall } from './tongling-fall';
+import { carveValley } from './tongling-caves';
+import { trail, buildTrail, edge, ground, locate } from './tongling-route';
 
 export interface TonglingValleyHandle {
   acousticZones: AcousticZoneDef[];
   update(dt: number, elapsed: number): void;
   dispose(): void;
+  rescue(x: number, y: number, z: number): void;
 }
 
 const { PI, abs, cos, sin, hypot, min, max } = Math;
-const HALF = 2.5;
-// 每个转角都有水平平台，坡面只在两平台边缘之间铺设。
-const landings = [
-  [-132.5, 0, -34],
-  [-166, -2.2, -34],
-  [-166, -4.1, -55],
-  [-149, -5.4, -55],
-  [-149, -7.2, -78],
-  [-163, -8.3, -78],
-  [-163, -11.3, -110],
-  [-186, -11.3, -110],
-  [-186, -11.3, -154],
-  [-212, -11.3, -154],
-].map(([x, y, z], i) => ({ p: new V(x, y, z), r: i === 7 ? 6 : HALF }));
-const flights = landings.slice(1).map(({ p, r }, i) => {
-  const start = landings[i];
-  const dir = p.clone().sub(start.p).setY(0).normalize();
-  const a = start.p.clone().addScaledVector(dir, start.r);
-  const b = p.clone().addScaledVector(dir, -r);
-  const span = b.clone().sub(a);
-  return { a, b, dir, span, len: hypot(span.x, span.z) };
-});
-
-function ground(x: number, z: number) {
-  let d = Infinity,
-    y = 0;
-  for (const { a, dir, span, len } of flights) {
-    const t = max(0, min(1, ((x - a.x) * dir.x + (z - a.z) * dir.z) / len));
-    const dist = hypot(a.x + span.x * t - x, a.z + span.z * t - z);
-    if (dist < d) {
-      d = dist;
-      y = a.y + span.y * t;
-    }
-  }
-  for (const { p, r } of landings) {
-    const dist = hypot(max(0, abs(x - p.x) - r), max(0, abs(z - p.z) - r));
-    if (dist < d) {
-      d = dist;
-      y = p.y;
-    }
-  }
-  const shore = hypot((x + 202) / 28.8, (z + 139) / 22.4);
-  const rough = sin(x * 0.41 + z * 0.5) * 0.57 + cos(x * 0.54 - z * 0.13) * 0.33;
-  if (shore < 1.2)
-    return min(
-      -13.8 + min(1, max(0, (shore - 0.83) * 3.9)) * (2.58 + rough * 0.39),
-      y - 0.44 + min(1, d / 5)
-    );
-  if (x >= -130) return 0;
-  return y - 1.38 + rough * 0.52 + min(6, max(0, d - 6) * 0.38) * (1 + rough * 0.56);
-}
-
 function makeRedGateSign(title: string, sub: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
@@ -92,7 +43,11 @@ function makeRedGateSign(title: string, sub: string): THREE.CanvasTexture {
   return tex;
 }
 
-function makeBotanyPlaqueTexture(title: string, tag: string): THREE.CanvasTexture {
+function makeBotanyPlaqueTexture(
+  title: string,
+  tag: string,
+  footer = '林下观察 · 靠近阅读图鉴'
+): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 256;
@@ -116,7 +71,7 @@ function makeBotanyPlaqueTexture(title: string, tag: string): THREE.CanvasTextur
 
     ctx.fillStyle = '#047857';
     ctx.font = '700 22px "Microsoft YaHei", "PingFang SC", sans-serif';
-    ctx.fillText('林下观察 · 靠近阅读图鉴', 256, 206);
+    ctx.fillText(tag === '返程接驳' ? '靠近乘车 · 返回地面' : footer, 256, 206);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -167,7 +122,28 @@ export function buildTonglingGrandCanyon(ctx: WorldRuntimeContext): TonglingVall
       float shadow=band(p.xz*.46+p.y*vec2(.21,-.43));
       float flecks=band(p.xz*1.32+p.y*.97);
       float spot=smoothstep(.51,.74,shadow*.69+flecks*.31);
-      diffuseColor.rgb*=.87+.18*shadow+.13*spot;
+      // 树叶投下细碎光斑，岩壁按局部朝向压暗；洞内只保留天窗与暖色路灯。
+      vec3 n=normalize(cross(dFdx(p),dFdy(p)));
+      float sun=clamp(dot(n,normalize(vec3(.45,.83,.26))),0.,1.);
+      float shaft=band(p.xz*.118+p.y*vec2(.044,.027));
+      float beam=smoothstep(.49,.76,shaft*.78+.22*shadow);
+      float low=1.-smoothstep(-10.,45.,p.y);
+      float rainForest=smoothstep(-150.,-110.,p.z)*smoothstep(-310.,-275.,p.x);
+      float cavern=1.-smoothstep(-181.,-169.,p.z);
+      float windowLight=max(1.-smoothstep(1.,10.,abs(p.x+298.)),1.-smoothstep(1.,11.,abs(p.x+225.)));
+      float stair=(1.-smoothstep(28.,39.,abs(p.x+321.)))*(1.-smoothstep(20.,32.,abs(p.z+64.)));
+      float skylight=1.-smoothstep(.5,7.,abs(p.x+321.+p.y*.14));
+      float room=mix(1.,.45+1.4*windowLight,cavern*low)*mix(1.,.42+1.3*skylight,stair*low);
+      float dapple=mix(.82, .54+.96*spot+.37*beam, rainForest);
+      diffuseColor.rgb*=(.54+.44*sun+.25*beam+.12*shadow)*dapple*room;
+      // 立柱灯罩使用专用顶点色，夜间沿通行面补一条低亮度暖色引导。
+      vec3 tint=base/max(diffuse,vec3(.001));
+      float dusk=1.-smoothstep(.2,.84,diffuse.r);
+      if(tint.r>.04 && tint.r>tint.g*1.15 && n.y>.55){
+        diffuseColor.rgb+=vec3(.125,.072,.034)*dusk*(.48+.52*shaft);
+      }
+      if(tint.b>1.2 && tint.r>1.2) diffuseColor.rgb=vec3(1.5,.76,.24);
+      if(base.r>base.g*1.08&&base.r<.6)diffuseColor.rgb*=.74+.51*band(p.xz*vec2(2.,13.));
       if(base.g>base.r*1.09){
         if(base.b>base.g*.8){
           float grainLine=band(vec2((p.x+p.z)*3.8,p.y*.15)+flecks*.12);
@@ -178,11 +154,59 @@ export function buildTonglingGrandCanyon(ctx: WorldRuntimeContext): TonglingVall
           diffuseColor.rgb*=.88+.16*flecks+.09*smoothstep(.57,.66,flecks);
         }
       }
+      float farMist=smoothstep(7.,120.,distance(cameraPosition,p))*.37;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.09,.215,.208)*diffuse,farMist*low);
     `
       );
   };
-  const wall = carveValley(root, mat, rand, ground);
-  const forest = growForest(root, mat, rand, ground);
+  const { wall, shafts, barrier, faces } = carveValley(root, mat, rand);
+  physics.addTerrain(new Float32Array(barrier), new Uint32Array(faces));
+  barrier.length = faces.length = 0;
+  const plants: number[][] = [],
+    trees: number[][] = [],
+    margins: number[][] = [];
+  for (let i = 1; i < trail.length - 1; i++) {
+    const zone = trail[i + 1].zone;
+    if (![1, 2, 4, 5, 7, 8].includes(zone)) continue;
+    for (const side of [-1, 1]) {
+      const at = (t: number, w: number) => edge(i, t, side * w);
+      const a = at(0.08, 2.24),
+        b = at(0.94, 2.24);
+      if ((zone >= 7 && a.z < -145) || i === 22) continue;
+      margins.push([a.x, a.z, b.x, b.z]);
+      const p = at(0.27, 2.97),
+        q = at(0.72, 4.1);
+      if (locate(p.x, p.z).dist > 4.6 && p.x < -139 && p.z > -145) plants.push([p.x, p.z]);
+      if (locate(q.x, q.z).dist > 5 && q.x < -139 && q.z > -144) trees.push([q.x, q.z]);
+    }
+  }
+  // 同一棵树及其附着物放在同一批次，拍照时只检测当前可见的标本。
+  const buckets = new Map<string, { plants: number[][]; trees: number[][]; margins: number[][] }>();
+  for (const [kind, items] of Object.entries({ plants, trees, margins }) as [
+    'plants' | 'trees' | 'margins',
+    number[][],
+  ][]) {
+    for (const item of items) {
+      const key = Math.floor(item[0] / 64) + '/' + Math.floor(item[1] / 64);
+      if (!buckets.has(key)) buckets.set(key, { plants: [], trees: [], margins: [] });
+      buckets.get(key)![kind].push(item);
+    }
+  }
+  const groves = Array.from(buckets.values(), (b) => {
+    const grove = growForest(root, mat, rand, ground, b.plants, b.trees, b.margins);
+    const sphere = new THREE.Sphere();
+    for (const m of [grove.trees, grove.leaves]) {
+      if (!m.geometry.getAttribute('position').count) {
+        root.remove(m);
+        m.geometry.dispose();
+        continue;
+      }
+      m.geometry.computeBoundingSphere();
+      sphere.union(m.geometry.boundingSphere!);
+    }
+    return { ...grove, sphere };
+  });
+  const paths = buildTrail(ctx, root, mat, rand);
   // 天气层在世界更新后重设实例数，只在绘制期间按实际冠幅减少雨线。
   let cover = 0;
   let restoreRain: (() => void) | undefined;
@@ -197,7 +221,7 @@ export function buildTonglingGrandCanyon(ctx: WorldRuntimeContext): TonglingVall
     drops.onBeforeRender = function (...args) {
       before.apply(this, args);
       count = drops.count;
-      drops.count = Math.round(count * (1 - cover * 0.74));
+      drops.count = Math.round(count * (1 - cover));
     };
     drops.onAfterRender = function (...args) {
       drops.count = count;
@@ -245,122 +269,8 @@ export function buildTonglingGrandCanyon(ctx: WorldRuntimeContext): TonglingVall
       timber.solid(p.clone().add(new V(0, 1.16, 0)), new V(0.17, 0.045, 0.17), 0xddad57);
     }
   }
-  function deck(a: THREE.Vector3, b: THREE.Vector3, width: number) {
-    const axis = b.clone().sub(a);
-    const yaw = Math.atan2(axis.x, axis.z),
-      pitch = -Math.atan2(axis.y, hypot(axis.x, axis.z));
-    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
-    const mid = a
-      .clone()
-      .lerp(b, 0.5)
-      .add(new V(0, -0.18, 0).applyQuaternion(q));
-    physics.addStaticBox(
-      mid.toArray(),
-      [width * 0.5, 0.18, axis.length() * 0.5 + 0.014],
-      yaw,
-      pitch
-    );
-    timber.solid(
-      mid.clone().add(new V(0, -0.065, 0).applyQuaternion(q)),
-      new V(width, 0.29, axis.length() + 0.02),
-      0x50392b,
-      0.9,
-      false,
-      q
-    );
-    const n = Math.ceil(axis.length() / 0.39);
-    for (let i = 0; i < n; i++) {
-      const p = a
-        .clone()
-        .lerp(b, (i + 0.5) / n)
-        .add(new V(0, -0.058, 0).applyQuaternion(q));
-      const shade = 0.67 + 0.26 * rand();
-      // 按林冠高度给栈道投下斑驳天光，越往谷底越湿暗。
-      const edge = new V(width * 0.5, 0, 0).applyQuaternion(q);
-      const face = new V(0, 0.058, 0).applyQuaternion(q);
-      const step = new V(0, 0, (axis.length() / n) * 0.5 - 0.006).applyQuaternion(q);
-      const count = 6;
-      const light = (x: number, z: number) => {
-        const spot =
-          sin(0.86 * x + 0.69 * z) +
-          0.9 * cos(0.64 * x - 0.41 * z) +
-          0.52 * sin(2.13 * z + 0.62 * x);
-        return z < -150
-          ? 0.22 + 0.08 * sin(x * 1.31)
-          : 0.5 +
-              0.45 * THREE.MathUtils.smoothstep(spot, -1, 1.1) +
-              0.23 * THREE.MathUtils.smoothstep(spot, 1.1, 2.3);
-      };
-      const board = p.clone().add(face);
-      let left = board.clone().sub(edge);
-      for (let j = 1; j <= count; j++) {
-        const right = board.clone().addScaledVector(edge, (j * 2) / count - 1);
-        const k = shade * light((left.x + right.x) * 0.5, (left.z + right.z) * 0.5);
-        timber.quad(
-          left.clone().sub(step),
-          left.clone().add(step),
-          right.clone().add(step),
-          right.clone().sub(step),
-          0xa5774f,
-          k
-        );
-        if (rand() < 0.027 && p.z > -116) {
-          const leaf = left
-            .clone()
-            .lerp(right, 0.5)
-            .add(new V(0, 0.009, 0));
-          const tip = new V(0.069, 0, 0.079).applyQuaternion(q),
-            side = new V(0.052, 0, -0.024).applyQuaternion(q);
-          timber.quad(
-            leaf.clone().sub(tip),
-            leaf.clone().add(side),
-            leaf.clone().add(tip),
-            leaf.clone().sub(side),
-            rand() < 0.5 ? 0xe9b350 : 0x7d9231,
-            k
-          );
-        }
-        left = right;
-      }
-    }
-    const posts = Math.ceil(axis.length() / 5);
-    for (const side of [-1, 1]) {
-      const offset = new V(side * (width * 0.5 - 0.35), 0, 0).applyQuaternion(q);
-      for (let i = 0; i < posts; i++) {
-        const p = a
-          .clone()
-          .lerp(b, (i + 0.5) / posts)
-          .add(offset);
-        timber.stem(p.clone().setY(min(p.y - 1, ground(p.x, p.z) - 1.2)), p, 0.18, 0x584534);
-      }
-    }
-  }
-
-  // 西侧停车场与谷地之间仅在门径留出口。
   rail(new V(-129.86, 0, -112), new V(-129.86, 0, -36.5));
   rail(new V(-129.86, 0, -31.5), new V(-129.86, 0, 24));
-  for (const { a, b, dir } of flights) {
-    deck(a, b, HALF * 2);
-    for (const side of [-1, 1]) {
-      const offset = new V(dir.z, 0, -dir.x).multiplyScalar(side * (HALF - 0.12));
-      rail(a.clone().add(offset), b.clone().add(offset));
-    }
-  }
-  landings.forEach(({ p, r }, i) => {
-    deck(p.clone().add(new V(0, 0, -r)), p.clone().add(new V(0, 0, r)), r * 2);
-    for (const dir of [new V(1, 0, 0), new V(-1, 0, 0), new V(0, 0, 1), new V(0, 0, -1)]) {
-      const opening =
-        (i === 0 && dir.x === 1) ||
-        flights[i - 1]?.dir.dot(dir) === -1 ||
-        flights[i]?.dir.dot(dir) === 1;
-      const edge = p.clone().addScaledVector(dir, r - 0.12);
-      const across = new V(dir.z, 0, -dir.x);
-      const at = (u: number) => edge.clone().addScaledVector(across, u);
-      if (!opening) rail(at(-r), at(r));
-      else if (r > HALF) for (const side of [-1, 1]) rail(at(side * HALF), at(side * r));
-    }
-  });
-
   // 门楼坡屋面沿屋脊逐段起翘，金色牌匾朝向停车场。
   for (const s of [-1, 1]) {
     const post = new V(-132, 0, -34 + s * 3.2);
@@ -412,68 +322,66 @@ export function buildTonglingGrandCanyon(ctx: WorldRuntimeContext): TonglingVall
       prev = p;
     }
   }
-  // 实体长椅和座位共用中心点。
-  timber.solid(new V(-185, -10.88, -105.7), new V(3, 0.16, 0.55), 0x82532f);
-  timber.solid(new V(-185, -10.48, -105.39), new V(3, 0.68, 0.12), 0x845637);
-  for (const x of [-186, -184])
-    timber.solid(new V(x, -11.11, -105.7), new V(0.22, 0.4, 0.44), 0x54301e);
-  physics.addStaticBox([-185, -10.82, -105.7], [1.5, 0.48, 0.31]);
-  ctx.registerBenchSeats('tl-pool-bench', '通灵大瀑布观瀑长椅', -185, -105.7, -10.8, 0, 3, 2, true);
-
-  // 瀑后避雨石廊，天花板与后壁留出相机净空。
-  for (let i = 0; i < 20; i++) {
-    const x = -216 + i * 1.84,
-      y = -4.8 + rand() * 0.9;
-    timber.solid(
-      new V(x, y, -157),
-      new V(3.8, 1.7, 6 + rand() * 2),
-      0x34474b,
-      0.68 + rand() * 0.4,
-      true
-    );
-    timber.solid(
-      new V(x, -8.3, -159),
-      new V(3.6, 7.1, 1.8 + rand() * 0.58),
-      0x354b49,
-      0.71 + rand() * 0.44,
-      true
-    );
-    for (let j = 0; j < 9; j++) {
-      const p = new V(x + rand(), -12 + rand() * 6, -157.45);
-      timber.solid(
-        p,
-        new V(0.9 + rand(), 0.6 + rand(), 0.32 + rand() * 0.4),
-        j % 3 ? 0x42585a : 0x445d3b,
-        0.49 + rand() * 0.5,
-        true
-      );
-    }
-    if (i % 2 === 0) {
-      timber.stem(
-        new V(x, -5.15, -151.8),
-        new V(x + 0.14, -6.55 - rand() * 1.3, -151.7),
-        0.65,
-        0x475857,
-        0.05,
-        7
-      );
+  // 古石垒顺坡退台，留出净宽，门内只从缝隙看见下一折。
+  const masonry = new ValleyBatch();
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 18; i++) {
+      const a = edge(4, i / 18, side * 1.76),
+        b = edge(4, (i + 1) / 18, side * 1.76);
+      const axis = b.clone().sub(a);
+      const q = new THREE.Quaternion().setFromAxisAngle(new V(0, 1, 0), Math.atan2(axis.x, axis.z));
+      const height = 3 + Math.floor((1 + cos(i * 0.4 + side)) * 2.1);
+      for (let k = 0; k < height; k++) {
+        const mid = a.clone().lerp(b, k % 2 ? 0.64 : 0.48);
+        mid.y += k * 0.33 - 0.4;
+        masonry.solid(
+          mid,
+          new V(0.85 - 0.05 * k, 0.35, axis.length() * 0.98),
+          k % 2 ? 0x717665 : 0x7d8069,
+          0.84 + 0.1 * cos(i + k),
+          false,
+          q
+        );
+      }
+      if (i % 2 === 1)
+        masonry.solid(
+          a.clone().add(new V(0, height * 0.33 - 0.52, 0)),
+          new V(0.55, 0.24, 0.92),
+          0x599043,
+          0.76,
+          true
+        );
     }
   }
-  physics.addStaticBox([-199, -8.3, -159], [19, 6, 2]);
-  physics.addStaticBox([-199, -5.55, -155], [19, 1.04, 4.8]);
-
-  const spots = [
-    [-157, -34, 0, 1],
-    [-166, -55, -1, 0],
-    [-149, -78, 0, -1],
-    [-163, -110, 0, -1],
-  ];
-  spots.forEach(([x, z, sx, sz], i) => {
+  const rampart = masonry.mesh(root, '通灵·古石垒', mat);
+  const seat = new V(-210, -77.55, -151.9);
+  timber.solid(seat, new V(3, 0.18, 0.55), 0x906239);
+  timber.solid(seat.clone().add(new V(0, 0.46, 0.3)), new V(3, 0.76, 0.13), 0x83532f);
+  for (const x of [-211, -209])
+    timber.solid(new V(x, -77.8, -151.9), new V(0.24, 0.48, 0.45), 0x584133);
+  physics.addStaticBox([-210, -77.5, -151.9], [1.5, 0.52, 0.31]);
+  for (const [i, offset] of [-0.84, 0.84].entries()) {
+    ctx.registerSeat({
+      id: `tl-pool-bench-${i}`,
+      label: '通灵大瀑布观瀑长椅',
+      x: seat.x + offset,
+      z: seat.z,
+      seatTopY: seat.y + 0.09,
+      platformY: -78,
+      facingYaw: 0,
+      hasBackrest: true,
+    });
+  }
+  const spots = [15, 17, 4, 21];
+  spots.forEach((idx, i) => {
     const guide = TONGLING_BOTANY_GUIDES[i];
-    const p = landings[[1, 2, 4, 6][i]].p.clone();
-    p.x = x + sx * 2.36;
-    p.z = z + sz * 2.36;
-    if (i === 0) p.y = flights[0].a.y + (flights[0].span.y * 22) / flights[0].len;
+    const p = edge(idx, 0.45, 0.94);
+    const n = p
+      .clone()
+      .sub(edge(idx, 0.45, 0))
+      .normalize();
+    const sx = n.x,
+      sz = n.z;
     timber.stem(p, p.clone().add(new V(0, 1.43, 0)), 0.065, 0x533824);
     const yaw = Math.atan2(-sx, -sz);
     timber.solid(
@@ -508,8 +416,8 @@ export function buildTonglingGrandCanyon(ctx: WorldRuntimeContext): TonglingVall
     id: 'tongling-return-shuttle',
     kind: 'activity',
     label: '乘接驳车返回通灵停车场',
-    sublabel: '谷底接驳站',
-    position: [-181, -11.3, -106],
+    sublabel: '继续沿溪前行可进入水帘洞',
+    position: [-210, -78, -155],
     radiusM: 3.5,
     payload: { gulongAction: 'shuttle-to-tongling-gate' },
   });
@@ -522,23 +430,122 @@ export function buildTonglingGrandCanyon(ctx: WorldRuntimeContext): TonglingVall
     radiusM: 4.6,
     payload: { gulongAction: 'shuttle-to-tongling-pool' },
   });
+  // 小路牌沿步行方向设置，避免低头看地图错过转角。
+  for (const [idx, title, tag] of [
+    [8, '天隙折梯', '入谷 254 m'],
+    [22, '听瀑吊桥', '巨瀑前方'],
+    [30, '鸳鸯潭', '沿溪走近瀑布'],
+    [37, '水帘洞', '穿帘后可沿暗河返回'],
+    [44, '盘龙洞 · 九叠瀑', '前往返程岩厅'],
+  ] as const) {
+    // 桥面有垂直吊索，把牌设在上桥前。其余牌也从内侧斜向来客。
+    const span = idx === 22 ? idx - 1 : idx;
+    const t = idx === 22 ? 0.72 : 0.25;
+    const back = trail[span].p.clone().sub(trail[span + 1].p).setY(0).normalize();
+    const inward = new V(back.z, 0, -back.x);
+    const front = back.clone().addScaledVector(inward, 0.85).normalize();
+    const yaw = Math.atan2(front.x, front.z);
+    const foot = edge(span, t, 1).addScaledVector(inward, 0.69);
+    const centre = foot.clone().add(new V(0, 1.64, 0));
+    timber.stem(foot, centre.clone().add(new V(0, -0.4, 0)), 0.07, 0x513b2b);
+    timber.solid(
+      centre,
+      new V(1.61, 0.84, 0.1),
+      0x513b2b,
+      1,
+      false,
+      new THREE.Quaternion().setFromAxisAngle(new V(0, 1, 0), yaw)
+    );
+    sign(
+      makeBotanyPlaqueTexture(title, tag, '通灵大峡谷  ·  徒步导览'),
+      centre.clone().addScaledVector(front, 0.06),
+      1.55,
+      0.78,
+      yaw
+    );
+  }
   const path = timber.mesh(root, '通灵·折返栈道与瀑后廊', mat);
 
+  for (const [i, action, label] of [
+    [56, 'tongling-gate', '返回通灵红门'],
+    [55, 'car', '接驳取回原车'],
+  ] as const) {
+    const p = trail[i].p;
+    ctx.registerInteractable({
+      id: 'tl-exit-' + action,
+      kind: 'activity',
+      label,
+      sublabel: '暗河出口 · 返程岩厅',
+      position: p.toArray(),
+      radiusM: 4.6,
+      payload: { gulongAction: 'shuttle-to-' + action },
+    });
+    sign(
+      makeBotanyPlaqueTexture(label, '返程接驳'),
+      p.clone().add(new V(1.8, 2, 0)),
+      2.9,
+      1.45,
+      -Math.PI * 0.68
+    );
+  }
   const acousticZones: AcousticZoneDef[] = [
+    ...[10, 12, 14, 43, 46, 49, 51, 53].map((i) => ({
+      id: 'tl-cave-' + i,
+      kind: 'cave' as const,
+      shape: 'sphere' as const,
+      center: trail[i].p.toArray(),
+      radiusM: 12,
+      falloffM: 21,
+    })),
+    {
+      id: 'tl-creek',
+      kind: 'river',
+      shape: 'sphere',
+      center: [-200, -75, -99],
+      radiusM: 16,
+      falloffM: 62,
+    },
+    {
+      id: 'tl-listen',
+      kind: 'waterfall',
+      shape: 'sphere',
+      center: [-223, -77, -150],
+      radiusM: 27,
+      falloffM: 57,
+      intensity: 0.32,
+    },
+    {
+      id: 'tl-stream',
+      kind: 'waterfall',
+      shape: 'sphere',
+      center: [-313, -82, -142],
+      radiusM: 24,
+      falloffM: 98,
+      intensity: 0.54,
+    },
+    {
+      id: 'tl-nine',
+      kind: 'waterfall',
+      shape: 'sphere',
+      center: [-389, -85, -193],
+      radiusM: 8,
+      falloffM: 31,
+      intensity: 0.78,
+    },
     {
       id: 'tongling-grand-waterfall-zone',
       kind: 'waterfall',
       shape: 'sphere',
-      center: [-202, -10, -146],
+      center: [-459, -86, -155],
       radiusM: 17,
-      falloffM: 93,
+      falloffM: 169,
       intensity: 1.12,
     },
     {
       id: 'tongling-water-curtain-cave',
       kind: 'cave',
       shape: 'sphere',
-      center: [-202, -10, -156],
+      center: [-470, -85, -158],
       radiusM: 5,
       falloffM: 9,
       intensity: 0.83,
@@ -546,13 +553,19 @@ export function buildTonglingGrandCanyon(ctx: WorldRuntimeContext): TonglingVall
   ];
 
   function onPhoto() {
-    if (!forest.leaves.visible) return;
+    if (!root.visible) return;
     camera.updateMatrixWorld();
     const ray = new THREE.Raycaster();
-    const blockers = [wall, path, forest.trees, ...boards];
+    const blockers = [
+      wall,
+      path,
+      ...paths,
+      ...groves.filter((g) => g.trees.visible).map((g) => g.trees),
+      ...boards,
+    ];
     const right = new V().setFromMatrixColumn(camera.matrixWorld, 0);
     const up = new V().setFromMatrixColumn(camera.matrixWorld, 1);
-    for (const { center, radius } of forest.specimens) {
+    for (const { center, radius } of groves.flatMap((g) => (g.leaves.visible ? g.specimens : []))) {
       const distance = center.distanceTo(camera.position);
       if (distance > 34 || distance < radius) continue;
       const samples = [
@@ -583,11 +596,17 @@ export function buildTonglingGrandCanyon(ctx: WorldRuntimeContext): TonglingVall
     }
   }
   window.addEventListener('tongling-photo', onPhoto);
+  const zones = acousticZones.map((zone) => ({
+    zone,
+    base: zone.intensity ?? 1,
+  }));
+  let inOverlook = false;
+  let inWindow = false;
   let viewTime = 0,
     viewed = false,
     wetness = 0;
   const look = new V(),
-    target = new V(-202, -7, -146);
+    target = new V(-459, -73, -155);
   const wardrobe = new Map<THREE.MeshStandardMaterial, THREE.Color>();
   function updateDamp(amount: number) {
     if (!wardrobe.size && amount > 0)
@@ -604,36 +623,116 @@ export function buildTonglingGrandCanyon(ctx: WorldRuntimeContext): TonglingVall
   }
   return {
     acousticZones,
+    rescue(x, y, z) {
+      const r = locate(x, z);
+      if (y < r.y - 4 || r.dist > 8) {
+        const p = trail[r.i].p;
+        if (ctx.vehicle.isDriving) {
+          // 保留驾驶状态，沿当前路段中心线摆正，避开急弯接缝。
+          const next = trail[r.i + 1].p;
+          const safe = p.clone().lerp(next, THREE.MathUtils.clamp(r.t, 0.2, 0.8));
+          let yaw = Math.atan2(p.x - next.x, p.z - next.z);
+          if (cos(ctx.vehicle.getYaw() - yaw) < 0) yaw += PI;
+          ctx.vehicle.teleport([safe.x, safe.y + 0.25, safe.z], yaw);
+        } else {
+          ctx.teleportPlayerOnFoot([p.x, p.y + 0.2, p.z], 0);
+        }
+      }
+    },
     update(dt, elapsed) {
       const [x, y, z] = ctx.getActiveActorPosition?.() ?? ctx.player.getPosition();
-      const range = hypot(max(0, x + 130), max(0, z + 15));
-      const close = range < (path.visible ? 83 : 72);
-      path.visible = forest.trees.visible = forest.leaves.visible = falls.basin.visible = close;
+      const range = hypot(max(0, x + 130), max(0, z + 15, -z - 207));
+      const close = range < (root.visible ? 83 : 72);
+      // 不跨层串音。引擎距离按水平面算，谷内补上竖向与岩屏遮挡。
+      for (const { zone, base } of zones) {
+        const level = THREE.MathUtils.smoothstep(abs(y - zone.center[1]), 9, 28);
+        const muffled = zone.id === 'tongling-grand-waterfall-zone' && z < -174 && x > -427;
+        zone.intensity = base * (1 - level) * (muffled ? 0.21 : 1);
+      }
+      // 石窗正中向东看，人物转动视角时不再接管。
+      const onDeck = hypot(x + 210, z + 155) < 5.5 && abs(y + 78) < 2;
+      if (onDeck && !inOverlook && !ctx.getInputState().throttle && !ctx.getInputState().brake) {
+        const orbit = ctx.getCameraState();
+        if (!orbit.isActiveLook && cos(orbit.yaw - PI * 0.5) > 0.94) ctx.alignCameraTo(1.39, -0.25);
+      }
+      inOverlook = onDeck && !ctx.getInputState().throttle && !ctx.getInputState().brake;
+      const windowSpot = hypot(x + 470, z + 158) < 2.6 && abs(y + 85.77) < 1.6;
+      if (windowSpot && !inWindow) {
+        const orbit = ctx.getCameraState();
+        if (
+          !orbit.isActiveLook &&
+          Math.abs(cos(orbit.yaw)) > 0.72 &&
+          !ctx.getInputState().throttle &&
+          !ctx.getInputState().brake
+        )
+          ctx.alignCameraTo(-PI * 0.5, 0.02);
+      }
+      inWindow = windowSpot && !ctx.getInputState().throttle && !ctx.getInputState().brake;
+      root.visible = close;
+      if (!close) {
+        cover = 0;
+        if (!wetness) return;
+      }
+      path.visible = close;
+      rampart.visible = close && hypot(camera.position.x + 234, camera.position.z + 24) < 100;
+      for (const g of groves) {
+        const distance = g.sphere.distanceToPoint(camera.position);
+        g.trees.visible = !!g.trees.parent && distance < (g.trees.visible ? 136 : 125);
+        g.leaves.visible = !!g.leaves.parent && distance < (g.leaves.visible ? 88 : 79);
+      }
+      for (const m of paths) {
+        const g = m.geometry;
+        if (!g.boundingSphere) g.computeBoundingSphere();
+        m.visible = g.boundingSphere!.distanceToPoint(camera.position) < 155;
+      }
       for (const board of boards)
         board.visible =
           close && board.position.distanceTo(camera.position) < (board === boards[0] ? 64 : 26);
-      const waterfallRange = hypot(x + 202, z + 146);
+      const waterfallRange = hypot(x + 459, z + 155);
       falls.mist.visible = waterfallRange < 104;
-      falls.mist.geometry.setDrawRange(0, ctx.quality.dprMax <= 1 ? 64 : 128);
+      falls.mist.geometry.setDrawRange(0, ctx.quality.dprMax <= 1 ? 92 : 260);
       const env = ctx.getEnvironmentSnapshot();
       if (!restoreRain && close && env.rainIntensity > 0) bindRain();
       let shade = 0;
       if (close && env.rainIntensity > 0)
-        for (const c of forest.crowns) {
-          if (c.y > y + 1) shade += max(0, 1 - ((c.x - x) ** 2 + (c.z - z) ** 2) / 49);
-        }
-      cover = THREE.MathUtils.damp(cover, min(1, shade * 0.53), 6, dt);
-      const daylight = 1 - env.nightFactor * 0.69 - env.rainIntensity * 0.14;
+        for (const grove of groves)
+          if (grove.trees.visible)
+            for (const c of grove.crowns) {
+              if (c.y > y + 1) shade += max(0, 1 - ((c.x - x) ** 2 + (c.z - z) ** 2) / 49);
+            }
+      const cave =
+        close &&
+        y < -14 &&
+        ((z < -172 && x < -165) || (x < -295 && z > -90 && z < -43) || (x < -465 && z < -140));
+      cover = THREE.MathUtils.damp(cover, cave ? 1 : min(1, shade * 0.53), 6, dt);
+      const daylight = 1 - env.nightFactor * 0.55 - env.rainIntensity * 0.1;
       mat.color.setRGB(daylight, daylight, daylight + env.nightFactor * 0.11);
       falls.uniforms.clock.value = elapsed;
+      falls.uniforms.rain.value = env.rainIntensity;
       falls.uniforms.light.value = daylight;
+      shafts.material.uniforms.day.value = (1 - env.nightFactor) * (1 - env.rainIntensity);
+      // 复用环境周期的东升西落轨迹，在雾滴着色器中计算反太阳夹角。
+      const solar = ((env.timeHours - 6) * PI) / 12;
+      falls.uniforms.sun.value
+        .set(cos(solar), 0.88 * sin(solar), (115 + 28 * cos(solar * 0.5)) / 260)
+        .normalize();
       falls.uniforms.rainbow.value =
-        env.rainIntensity < 0.05 && env.sunElevationDeg > 8 && env.sunElevationDeg < 43 && z > -139
-          ? max(0, 1 - abs(x + 193) / 11)
+        env.rainIntensity < 0.05 && env.sunElevationDeg > 8 && env.sunElevationDeg < 43 && x > -445
+          ? max(0, 1 - abs(z + 130) / 21)
           : 0;
-      if (!viewed && waterfallRange < 47 && y < -9) {
+      const inViewZone = z < -116 && z > -180 && x < -190 && y < -76 && (z < -143 || x < -270);
+      if (!inViewZone) viewTime = 0;
+      if (!viewed && inViewZone) {
         camera.getWorldDirection(look);
-        if (look.dot(target.clone().sub(camera.position).normalize()) > 0.83) {
+        if (
+          look.dot(target.clone().sub(camera.position).normalize()) > 0.83 &&
+          !new THREE.Raycaster(
+            camera.position,
+            target.clone().sub(camera.position).normalize(),
+            0.1,
+            camera.position.distanceTo(target) - 1
+          ).intersectObject(wall, false).length
+        ) {
           viewTime += dt;
           if (viewTime > 1.2) {
             viewed = true;
@@ -641,7 +740,7 @@ export function buildTonglingGrandCanyon(ctx: WorldRuntimeContext): TonglingVall
           }
         } else viewTime = 0;
       }
-      const damp = max(0, min(1, 1 - (waterfallRange - 9) / 11));
+      const damp = max(0, min(1, 1 - (waterfallRange - 12) / 22));
       if (damp || wetness) {
         wetness = max(damp, wetness - dt * 0.25);
         updateDamp(wetness);
