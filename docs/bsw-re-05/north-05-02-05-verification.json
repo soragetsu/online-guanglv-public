@@ -1,0 +1,18 @@
+{
+  "task": "BSW-RE-05-02-05",
+  "rooms": ["N02", "N04"],
+  "coordinates": {
+    "N02": [-446.6, -860.2],
+    "N04": [-446.6, -899.8]
+  },
+  "features": ["入住编号", "双人网床", "纱幔", "床边休息", "私池泡脚", "露台坐看", "梯口下水", "一次性安全回跳"],
+  "duplicateWaterCollisionFix": "east-and-north-legacy-solid-volumes-filtered",
+  "typecheck": "passed",
+  "build": "passed",
+  "fpsDc": "沿用前置定位包基线 157.68–164.96 FPS、103–118 DC，待验收复测",
+  "androidChrome": "pending",
+  "wechat": "pending",
+  "video": "pending",
+  "gpuRelease": "pending",
+  "longHeatRun": "pending"
+}

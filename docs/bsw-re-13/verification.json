@@ -1,0 +1,22 @@
+{
+  "task": "BSW-RE-13",
+  "status": "待验收",
+  "worktree": "C:/Users/ASUS/.codex/worktrees/wt-world-baishawan/网上广旅",
+  "branch": "feat/world-baishawan",
+  "commit": "89974d2",
+  "preview": "http://127.0.0.1:5380/?world=world-baishawan&skipOnboarding=1",
+  "checks": {
+    "typecheck": "passed",
+    "build": "passed",
+    "diffCheck": "passed",
+    "browserBoot": "passed",
+    "spawnView": "public ring bridge facing S03",
+    "instantFps": 103,
+    "instantDrawCalls": 35,
+    "instantTriangles": 354600
+  },
+  "notes": [
+    "瞬时性能读数来自 F3 面板，不替代长时基线",
+    "移动端、长时热机、显存释放和逐栋路线待负责人验收"
+  ]
+}

@@ -1,0 +1,135 @@
+{
+  "device": [
+    "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+    "ultra"
+  ],
+  "module": "http://127.0.0.1:5365/assets/index-V9KrUw0p.js",
+  "remote": 0,
+  "yard": {
+    "fps": 164.9633414796712,
+    "low": 161.29032258062622,
+    "maxMs": 6.200000000000728,
+    "over33": 0,
+    "dc": [
+      152,
+      152
+    ],
+    "tri": 1446004,
+    "cameraDelta": 1.368937221357669e-06,
+    "end": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -140,
+        4.798943614959716,
+        446
+      ],
+      "yaw": 0,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "marks": 0,
+    "canvas": [
+      1920,
+      1080
+    ]
+  },
+  "water": {
+    "fps": 161.88109935708604,
+    "low": 60.29285099052428,
+    "maxMs": 78.79999999999927,
+    "over33": 1,
+    "dc": [
+      75,
+      76
+    ],
+    "tri": 1356116,
+    "cameraDelta": 0,
+    "end": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -140,
+        4.798943614959716,
+        446
+      ],
+      "yaw": 0,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "marks": 0,
+    "canvas": [
+      1920,
+      1080
+    ]
+  },
+  "dry": {
+    "fps": 164.95895617420598,
+    "low": 161.29032258062622,
+    "maxMs": 6.200000000000728,
+    "over33": 0,
+    "dc": [
+      74,
+      74
+    ],
+    "tri": 1356064,
+    "cameraDelta": 0,
+    "end": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -140,
+        4.798943614959716,
+        446
+      ],
+      "yaw": 0,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "marks": 0,
+    "canvas": [
+      1920,
+      1080
+    ]
+  },
+  "events": [
+    [
+      "yard",
+      2.7999999970197678
+    ],
+    [
+      "long-animation-frame",
+      3651.5,
+      97.3999999910593,
+      [
+        [
+          "DIV#root.onclick",
+          "sL",
+          218058,
+          90
+        ]
+      ]
+    ],
+    [
+      "long-animation-frame",
+      4694.79999999702,
+      175.40000000596046,
+      []
+    ],
+    [
+      "water",
+      5573
+    ],
+    [
+      "long-animation-frame",
+      5718.20000000298,
+      81.5,
+      []
+    ],
+    [
+      "dry",
+      9940.09999999404
+    ]
+  ]
+}

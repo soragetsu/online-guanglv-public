@@ -1,0 +1,37 @@
+{
+  "device": {
+    "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "loadMs": 11562.800000000745,
+    "viewport": [
+      1920,
+      1080
+    ],
+    "canvas": [
+      1920,
+      1080
+    ]
+  },
+  "rescue": [
+    {
+      "name": "越过东侧陆界",
+      "position": [
+        -30.680034637451172,
+        6.068680004119873,
+        55.53447735595703
+      ],
+      "corrections": 1,
+      "corrected": true
+    },
+    {
+      "name": "驶入西侧外海",
+      "position": [
+        -30.6695499420166,
+        6.065097074508667,
+        55.50248336791992
+      ],
+      "corrections": 1,
+      "corrected": true
+    }
+  ]
+}

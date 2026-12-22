@@ -1,0 +1,30 @@
+{
+  "task": "BSW-RE-14",
+  "status": "待验收",
+  "worktree": "C:/Users/ASUS/.codex/worktrees/wt-world-baishawan/网上广旅",
+  "branch": "feat/world-baishawan",
+  "commits": ["81608b8", "11533b2"],
+  "preview": "http://127.0.0.1:5390/?world=world-baishawan&skipOnboarding=1&perf=1",
+  "checks": {
+    "typecheck": "passed",
+    "build": "passed",
+    "viteModules": 244,
+    "diffCheck": "passed",
+    "browserBoot": "passed",
+    "browserConsoleErrors": 0,
+    "browserConsoleWarnings": 0,
+    "instantFpsObserved": "60-165",
+    "instantDrawCallsObserved": 1
+  },
+  "route": {
+    "tideNodes": 9,
+    "concept": "一湾、一环、一线",
+    "firstNodeReward": 60,
+    "waterHouseRooms": 20,
+    "miniGame": "bagui-match3"
+  },
+  "notes": [
+    "性能读数来自浏览器 perf 浮标，代表首屏瞬时观察，不替代长时性能基线",
+    "移动端、完整九点路线、热机、显存释放与跨世界回归待负责人验收"
+  ]
+}

@@ -1,0 +1,90 @@
+{
+  "module": "http://127.0.0.1:5367/assets/index-B8CZx1hu.js",
+  "portrait": {
+    "fps": 46.85429788400785,
+    "low": 14.053431145214253,
+    "maxMs": 98.48500000000058,
+    "over33": 7,
+    "dc": [
+      33,
+      34
+    ],
+    "tri": 762129,
+    "cameraDelta": 0,
+    "end": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -133.1999969482422,
+        4.798659420013427,
+        445.20001220703125
+      ],
+      "yaw": 0,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "marks": 0,
+    "canvas": [
+      679,
+      1319
+    ]
+  },
+  "moving": {
+    "fps": 40.69798009498792,
+    "low": 5.346335621565,
+    "maxMs": 265.89400000000023,
+    "over33": 12,
+    "dc": [
+      32,
+      35
+    ],
+    "tri": 764849,
+    "cameraDelta": 0,
+    "end": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -133.1999969482422,
+        4.798659420013427,
+        445.20001220703125
+      ],
+      "yaw": 0,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "marks": 0,
+    "canvas": [
+      632,
+      1228
+    ]
+  },
+  "landscape": {
+    "fps": 55.76495030218986,
+    "low": 26.114433447367826,
+    "maxMs": 49.15799999999581,
+    "over33": 1,
+    "dc": [
+      32,
+      33
+    ],
+    "tri": 660301,
+    "cameraDelta": 0,
+    "end": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -133.1999969482422,
+        4.798628976364171,
+        445.20001220703125
+      ],
+      "yaw": 0,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "marks": 0,
+    "canvas": [
+      1244,
+      561
+    ]
+  }
+}

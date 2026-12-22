@@ -1,0 +1,48 @@
+{
+  "task": "BSW-RE-05-04",
+  "status": "待验收",
+  "worktree": "D:/dh/网上广旅/.worktrees/wt-world-baishawan",
+  "branch": "feat/world-baishawan",
+  "date": "2026-12-16",
+  "preview": "http://127.0.0.1:5374/?world=world-baishawan&skipOnboarding=1",
+  "commands": {
+    "typecheck": "pnpm typecheck",
+    "build": "pnpm build"
+  },
+  "checks": {
+    "route": "passed-code-and-entry-review",
+    "waterHouseGroups": {"south": "S01-S05", "east": "E01-E05", "north": "N01-N05", "west": "W01-W05", "roomBinding": "unique-nearest-room-id"},
+    "hotelNodes": ["入住酒店", "临窗座", "屋顶观景", "花园环线"],
+    "fallRecovery": "single-safe-point-then-wait-for-release",
+    "photoExit": "passed",
+    "worldSwitchRecovery": "passed",
+    "roomInteractionIsolation": "passed-code-audit",
+    "legacySolidCollision": "east-and-north-filtered",
+    "hotelGardenRoute": "passed-code-audit",
+    "consoleErrors": 0,
+    "consoleWarnings": 0,
+    "resourceRelease": "unmount-dispose-path-reviewed-cross-world-switch-observed",
+    "recordings": "pending",
+    "gpuMemoryBytes": "pending",
+    "androidChrome": "pending",
+    "wechat": "pending",
+    "longHeatRun": "pending"
+  },
+  "typecheck": "passed",
+  "build": "passed",
+  "desktopBaseline": {
+    "source": "docs/bsw-re-05/s03/finish/pc.json",
+    "device": "RTX 4070 Ti / Edge 159 / 1920x1080 / Ultra",
+    "fps": "157.68-164.96",
+    "onePercentLow": "93.24-160.92",
+    "drawCalls": "92-105",
+    "triangles": "670531-1410848"
+  },
+  "iabObservation": {
+    "fps": "79-165",
+    "drawCalls": "42-76",
+    "note": "后台标签节流，仅用于 HUD/控制台活性检查"
+  },
+  "noMerge": true,
+  "noDeploy": true
+}

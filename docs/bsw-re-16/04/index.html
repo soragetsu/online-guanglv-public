@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>白沙湾水上体验 · 第 04 阶段验收</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f2f6f4;
+      color: #103b40;
+      font:
+        16px/1.7 'Microsoft YaHei',
+        sans-serif;
+    }
+    main {
+      max-width: 1180px;
+      margin: auto;
+      padding: 24px clamp(16px, 4vw, 48px) 80px;
+    }
+    header,
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header {
+      justify-content: space-between;
+      border-bottom: 1px solid #c8d8d5;
+      padding-bottom: 20px;
+    }
+    a {
+      color: #006e6a;
+      text-underline-offset: 4px;
+    }
+    button,
+    .launch {
+      font: inherit;
+      cursor: pointer;
+      background: #fff;
+      color: #086761;
+      border: 1px solid #afcdc9;
+      padding: 6px 14px;
+      border-radius: 22px;
+      text-decoration: none;
+    }
+    .launch,
+    button:hover {
+      background: #006861;
+      color: white;
+    }
+    h1,
+    h2 {
+      line-height: 1.23;
+      letter-spacing: 0.025em;
+    }
+    h1 {
+      font-size: clamp(32px, 5vw, 54px);
+      margin: 36px 0 12px;
+    }
+    h2 {
+      font-size: 26px;
+      margin: 48px 0 12px;
+    }
+    p {
+      margin: 0 0 20px;
+      max-width: 56em;
+      color: #395f63;
+    }
+    video,
+    img {
+      display: block;
+      width: 100%;
+      border-radius: 12px;
+      object-fit: cover;
+    }
+    video {
+      background: #123839;
+      aspect-ratio: 16/9;
+      margin: 16px auto;
+    }
+    nav {
+      gap: 8px;
+    }
+    nav button {
+      font-size: 14px;
+    }
+    .gallery {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+    }
+    .mobile {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .gallery a {
+      text-decoration: none;
+      font-size: 15px;
+    }
+    .gallery img {
+      margin-bottom: 6px;
+      aspect-ratio: 16/9;
+      background: #d3e5e5;
+    }
+    .mobile img {
+      aspect-ratio: 412/915;
+    }
+    .gallery a:hover img {
+      outline: 3px solid #0b887a;
+    }
+    footer {
+      margin-top: 38px;
+      border-top: 1px solid #c8d8d5;
+      padding: 20px 0;
+    }
+    @media (max-width: 760px) {
+      .gallery {
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      header {
+        font-size: 14px;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <b>网上广旅　/　白沙湾　/　04 待验收</b>
+      <nav>
+        <a href="实测.md">操作与实测</a
+        ><a href="http://127.0.0.1:5624/?world=world-hub-port&skipOnboarding=1&quality=balanced">从主城出发</a
+        ><a
+          class="launch"
+          href="http://127.0.0.1:5624/?world=world-baishawan&skipOnboarding=1&quality=balanced"
+          >试玩白沙湾</a
+        >
+      </nav>
+    </header>
+    <h1>黑礁看台 · 水上飞人</h1>
+    <p>本次返修聚焦喷流。第 7 秒看悬停时水流向下散开，第 12 秒看转弯时的水弧，第 25 秒切换到看台。</p>
+    <video id="jets" controls playsinline preload="metadata" poster="jetWake.jpg" src="飞人喷流.mp4"></video>
+    <div class="gallery">
+      <a href="jetOpen.jpg"><img src="jetOpen.jpg" alt="海面上方悬停">悬停 · 水丝和雾滴</a>
+      <a href="jetLean.jpg"><img src="jetLean.jpg" alt="向前倾斜转弯">转弯 · 落点跟随</a>
+      <a href="jetSpin.jpg"><img src="jetSpin.jpg" alt="高空转体">转体 · 喷流交错</a>
+    </div>
+    <h2>从主滩游向外湾</h2>
+    <p>
+      从主城入湾后按 W 到停车区，F 下车。直达链接需先按 F
+      上车。面朝海走，左手是水屋和彩艇码头，右手沿灯塔步道到黑礁看台，再往东是赶海潮滩。到入口按 G
+      或点屏幕上的操作键。
+    </p>
+    <p>以下全程录像摄于喷流返修前，水上飞人的当前效果请看上方短片。</p>
+    <video id="film" controls playsinline preload="metadata" poster="hover.jpg" src="海湾往返.mp4"></video>
+    <nav id="chapters" aria-label="录像章节"></nav>
+    <p>连续实机录屏 · 1080p · 无声。点章节跳转，点下方图片查看原图。</p>
+    <details>
+      <summary>查看游泳轨迹　·　离岸最远 157.80 米</summary>
+      <p>
+        横轴为起步后的时间，纵轴为到主滩参考线的距离。拖动下方滑块可查看从起游到上岸的变化。<a
+          href="往返轨迹.csv"
+          >逐帧数据</a
+        >
+      </p>
+      <canvas id="depth" width="1620" height="350" style="width: 100%; display: block"></canvas>
+      <input
+        aria-label="游泳轨迹时间"
+        type="range"
+        min="0"
+        id="time"
+        style="width: 100%; accent-color: #006861"
+      />
+      <output id="value"></output>
+    </details>
+    <div id="gallery"></div>
+    <footer>
+      <a href="实测.md">测试方法、性能、物种依据与未测项</a>　<a href="往返轨迹.csv">逐帧游泳轨迹</a>
+    </footer>
+  </main>
+  <script>
+    const film = document.getElementById('film');
+    const chapters = [
+      [0, '主城入湾'],
+      [29, '下水'],
+      [62, '外海浮标'],
+      [121, '穿桥计时'],
+      [185, '双人夜划'],
+      [225, '水上飞人'],
+      [245, '看台'],
+      [262, '赶海'],
+      [310, '回城'],
+    ];
+    for (const [seconds, title] of chapters) {
+      const button = document.createElement('button');
+      button.textContent = title;
+      button.onclick = () => {
+        film.currentTime = seconds;
+        film.play();
+      };
+      document.querySelector('#chapters').append(button);
+    }
+    // 按实机轨迹每 23 个样本取一点，完整数据见同目录 CSV。
+    // prettier-ignore
+    const track=[[2.57,6.3],[3.06,7.76],[3.48,9.56],[3.92,11.46],[4.34,13.3],[4.79,15.26],[5.24,17.21],[5.68,19.13],[6.12,21.06],[6.56,22.93],[7,24.88],[7.47,26.91],[7.92,28.86],[8.36,30.81],[8.83,32.82],[9.26,34.72],[9.7,36.64],[10.14,38.54],[10.58,40.44],[11.02,42.37],[11.46,44.26],[11.88,46.11],[12.32,48.04],[12.76,49.93],[13.21,51.91],[13.66,53.84],[14.1,55.76],[14.54,57.66],[14.98,59.61],[15.43,61.54],[15.86,63.43],[16.3,65.31],[16.72,67.18],[17.18,69.16],[17.6,71],[18.05,72.93],[18.48,74.8],[18.92,76.73],[19.34,78.57],[19.78,80.47],[20.22,82.37],[20.67,84.29],[21.11,86.25],[21.53,88.07],[21.96,89.96],[22.4,91.89],[22.84,93.79],[23.3,95.79],[23.75,97.74],[24.2,99.64],[24.63,101.57],[25.07,103.49],[25.51,105.39],[25.95,107.29],[26.38,109.16],[26.82,111.09],[27.24,112.91],[27.68,114.8],[28.12,116.76],[28.58,118.73],[29.01,120.63],[29.47,122.61],[29.9,124.48],[30.32,126.33],[30.75,128.2],[31.18,130.07],[31.63,132],[32.07,133.95],[32.51,135.85],[32.96,137.77],[33.4,139.7],[33.84,141.65],[34.26,143.47],[34.7,145.37],[35.13,147.18],[35.56,148.73],[35.99,150.09],[36.42,151.24],[36.87,152.26],[37.31,153.11],[37.74,153.81],[38.17,154.42],[38.6,154.94],[39.03,155.39],[39.46,155.76],[39.89,156.08],[40.33,156.37],[40.78,156.61],[41.19,156.81],[41.65,156.99],[42.09,157.14],[42.55,157.27],[42.98,157.38],[43.42,157.47],[43.85,157.55],[44.28,157.61],[44.7,157.67],[45.13,157.71],[45.55,157.74],[45.98,157.77],[46.41,157.8],[46.83,157.8],[47.25,157.8],[47.68,157.69],[48.13,156.11],[48.56,154.26],[48.98,154.12],[49.43,154.31],[49.87,152.75],[50.32,150.85],[50.75,148.96],[51.19,147.06],[51.62,145.21],[52.04,143.34],[52.47,141.49],[52.91,139.57],[53.35,137.67],[53.79,135.74],[54.23,133.82],[54.67,131.89],[55.13,129.92],[55.56,128.04],[56.01,126.09],[56.44,124.19],[56.87,122.32],[57.3,120.5],[57.72,118.63],[58.16,116.76],[58.6,114.81],[59.04,112.88],[59.49,110.96],[59.94,109],[60.38,107.05],[60.82,105.15],[61.28,103.18],[61.72,101.25],[62.16,99.33],[62.6,97.4],[63.05,95.48],[63.51,93.45],[63.95,91.55],[64.39,89.65],[64.82,87.75],[65.26,85.85],[65.7,83.93],[66.13,82.05],[66.56,80.18],[67,78.28],[67.46,76.28],[67.91,74.33],[68.36,72.37],[68.79,70.5],[69.24,68.55],[69.68,66.63],[70.12,64.7],[70.55,62.83],[71,60.88],[71.46,58.87],[71.89,57],[72.33,55.08],[72.78,53.12],[73.22,51.2],[73.67,49.25],[74.1,47.38],[74.56,45.42],[74.99,43.53],[75.42,41.63],[75.85,39.78],[76.28,37.91],[76.72,35.98],[77.17,34.06],[77.61,32.11],[78.08,30.1],[78.5,28.23],[78.95,26.31],[79.39,24.41],[79.82,22.51],[80.26,20.61],[80.7,18.68],[81.14,16.79],[81.57,14.89],[82.01,12.99],[82.45,11.06],[82.91,9.06],[83.35,7.13],[83.79,5.26]]
+    const slider = document.querySelector('#time');
+    slider.max = track.length - 1;
+    slider.value = track.findIndex((row) => row[1] >= 157.8);
+    const canvas = document.querySelector('#depth');
+    const ctx = canvas.getContext('2d');
+    function draw() {
+      const current = track[slider.value];
+      const left = (t) => 32 + ((t - track[0][0]) * 1556) / (track[track.length - 1][0] - track[0][0]);
+      const top = (d) => 327 - 1.89 * d;
+      ctx.clearRect(0, 0, 1620, 350);
+      ctx.fillStyle = '#cfe7df';
+      ctx.fillRect(32, top(158), 1556, 1.89 * 12);
+      ctx.beginPath();
+      for (const [time, distance] of track) ctx.lineTo(left(time), top(distance));
+      ctx.strokeStyle = '#007874';
+      ctx.lineWidth = 7;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(left(current[0]), top(current[1]), 15, 0, Math.PI * 2);
+      ctx.fillStyle = '#e15b24';
+      ctx.fill();
+      document.querySelector('#value').textContent =
+        '起步后 ' +
+        current[0].toFixed(1) +
+        ' 秒　·　离岸 ' +
+        current[1].toFixed(2) +
+        ' 米　·　浅绿区为最后 12 米减速带';
+    }
+    slider.oninput = draw;
+    draw();
+    const sections = [
+      [
+        '游泳与踩水',
+        'WASD 控制方向，按住 Shift 快游。松开方向键踩水。接近橙色浮标后，沿界游或转向回岸。浮排梯口按 G 上梯。',
+        [
+          ['cross', '主滩入海'],
+          ['limit', '外海减速'],
+          ['swimBridge', '高潮穿桥'],
+          ['pile', '低潮桥桩'],
+          ['reef', '黑礁边缘'],
+          ['showSea', '外湾表演区'],
+          ['moor', '抵达梯口'],
+          ['ladderup', '登上浮排'],
+        ],
+      ],
+      [
+        '听海水屋 · 双桨穿桥',
+        '蓝色浮排上选自由划行、计时或本地双人。W 连续交替，A、D 单侧划桨，S 倒桨。计时有航向辅助，双人分别按 A 和 L。B 暂停，回车继续或结算，R 重试，X 靠岸。',
+        [
+          ['race', '循橙色浮标划行'],
+          ['bridge', '入桥收桨'],
+          ['return', '回程穿桥'],
+          ['finish', '十一门计时'],
+          ['duo', '本地双人夜划'],
+        ],
+      ],
+      [
+        '黑礁看台 · 水上飞人',
+        '空格上升，C 下降，松开定高。W、S 控制重心，A、D 回旋。升到 4 米以上按 J 转体。7 秒内换招连击。还可选 90 秒极限表演，或从看台跟拍。',
+        [
+          ['jetHigh', '九米悬停'],
+          ['jetWake', '前倾后收板'],
+          ['jetStand', '看台观演'],
+          ['hover', '返修前 · 双喷柱悬停'],
+          ['stage', '返修前 · 极限表演'],
+          ['challenge', '返修前 · 四项动作结算'],
+          ['fall', '低空转体失误'],
+          ['score', '返修前 · 九十秒成绩'],
+          ['audience', '返修前 · 看台长焦视角'],
+        ],
+      ],
+      [
+        '北部湾潮滩 · 赶海图鉴',
+        '跟随方向与距离找到线索。G 调查，按 1、2、3 选沙铲、抄网或软刷。指针进入金色区间时按空格。观察后按 G 记录并放归，I 查看图鉴。',
+        [
+          ['beach', '高潮沿高滩找沙孔'],
+          ['species1', '菲律宾蛤仔'],
+          ['species2', '白扇招潮蟹'],
+          ['species3', '珠带拟蟹守螺'],
+          ['journal', '放归三处'],
+          ['book', '重进查看图鉴'],
+        ],
+      ],
+      [
+        '触控操作',
+        'Chrome 竖屏模拟，412 × 915。摇杆移动，左右手分别长按对应操作。',
+        [
+          ['phoneSea', '游泳'],
+          ['phoneBoat', '双桨'],
+          ['jetPhone', '飞人回旋'],
+          ['phoneFly', '返修前 · 回旋'],
+          ['phoneHunt', '沙铲调查'],
+        ],
+      ],
+    ];
+    for (const [title, tip, images] of sections) {
+      const heading = document.createElement('h2');
+      heading.textContent = title;
+      const text = document.createElement('p');
+      text.textContent = tip;
+      const row = document.createElement('div');
+      row.className = title === '触控操作' ? 'gallery mobile' : 'gallery';
+      for (const [file, label] of images) {
+        const link = document.createElement('a');
+        const photo = new Image();
+        photo.src = link.href = file + '.jpg';
+        photo.alt = label;
+        link.append(photo, label);
+        row.append(link);
+      }
+      document.querySelector('#gallery').append(heading, text, row);
+    }
+  </script>
+</html>

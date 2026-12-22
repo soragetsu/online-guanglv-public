@@ -3,6 +3,7 @@ import {
   getCosmeticById,
   normalizeAvatarConfig,
   type ActiveEmoteState,
+  type ActivityPresenceState,
   type AvatarConfig,
   type PlayerAnimState,
   type PlayerPresenceState,
@@ -52,6 +53,15 @@ function resolveRemoteVehicleColors(avatar: AvatarConfig): { primary: string; ac
     }
   }
   return { primary: avatar.primaryColor, accent: avatar.accentColor };
+}
+
+function activityLabel(activity: ActivityPresenceState | null | undefined): string {
+  if (!activity) return '';
+  const labels: Record<ActivityPresenceState['kind'], string> = {
+    swim: '游泳', kayak: '皮划艇', flyboard: '水上飞人', floating: '盐海漂浮',
+    'salt-art': '盐画', 'water-house': '水屋', photography: '摄影', tide: '赶海',
+  };
+  return labels[activity.kind] ?? '';
 }
 
 function buildCompactRemoteVehicle(
@@ -190,7 +200,7 @@ export class RemotePlayerManager {
     const nameplate = updateNameplateSprite(
       null,
       player.nickname,
-      emoteText,
+      emoteText || activityLabel(player.activity),
       player.avatar.primaryColor
     );
     nameplate.position.set(0, 2.35, 0);
@@ -264,7 +274,15 @@ export class RemotePlayerManager {
       updateNameplateSprite(
         entry.nameplate,
         entry.state.nickname,
-        entry.shownEmoteText,
+        entry.shownEmoteText || activityLabel(entry.state.activity),
+        entry.state.avatar.primaryColor
+      );
+    }
+    if (patch.activity) {
+      updateNameplateSprite(
+        entry.nameplate,
+        entry.state.nickname,
+        entry.shownEmoteText || activityLabel(entry.state.activity),
         entry.state.avatar.primaryColor
       );
     }
@@ -487,7 +505,7 @@ export class RemotePlayerManager {
       this.styleUnifier,
       this.assetKit
     );
-    if (this.scene?.userData.raftFactory) {
+    if (this.scene?.userData.raftFactory || entry.state.worldId === 'world-baishawan') {
       // 远处游客仅保留面积最大的两块蒙皮投影。
       const parts: THREE.Mesh[] = [];
       entry.avatarHolder.traverse((o) => {

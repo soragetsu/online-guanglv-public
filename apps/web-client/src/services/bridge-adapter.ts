@@ -34,6 +34,12 @@ import {
 } from '@guanglv/shared-protocol';
 
 const TOKEN_STORAGE_KEY = 'guanglv_session_token_v1';
+// 离线档案只含 JSON 数据，兼容尚未提供结构化克隆的安卓浏览器。
+function cloneLocal<T>(value: T): T {
+  if (typeof structuredClone === 'function') return structuredClone(value);
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
 const LOCAL_STATE_KEY = 'guanglv_local_fallback_state_v1';
 const API_TIMEOUT_MS = 3000;
 
@@ -155,8 +161,8 @@ class LocalFallbackBridgeAdapter implements IGuanglvBridgeAdapter {
     return {
       mode: 'mock',
       token: s.token,
-      profile: structuredClone(s.profile),
-      economy: structuredClone(s.economy),
+      profile: cloneLocal(s.profile),
+      economy: cloneLocal(s.economy),
     };
   }
 
@@ -221,7 +227,7 @@ class LocalFallbackBridgeAdapter implements IGuanglvBridgeAdapter {
       updatedAt: Date.now(),
     };
     this.persist();
-    return structuredClone(s.profile);
+    return cloneLocal(s.profile);
   }
 
   public async claimReward(req: RewardActionRequest): Promise<RewardActionResponse> {
@@ -232,7 +238,7 @@ class LocalFallbackBridgeAdapter implements IGuanglvBridgeAdapter {
         granted: false,
         alreadyClaimed: true,
         deltaCoins: 0,
-        economy: structuredClone(s.economy),
+        economy: cloneLocal(s.economy),
         message: '该探索奖励已领取过',
       };
     }
@@ -261,6 +267,7 @@ class LocalFallbackBridgeAdapter implements IGuanglvBridgeAdapter {
         worldName: landmarkDef?.worldName ?? req.worldId,
         label: landmarkDef?.label ?? req.reason,
         collectedAt: now,
+        details: req.details,
       };
       s.economy.stamps.push(stamp);
     }
@@ -270,7 +277,7 @@ class LocalFallbackBridgeAdapter implements IGuanglvBridgeAdapter {
       granted: true,
       alreadyClaimed: false,
       deltaCoins: delta,
-      economy: structuredClone(s.economy),
+      economy: cloneLocal(s.economy),
       stamp,
       message: `${req.reason} · 广旅币 +${delta}`,
     };
@@ -279,15 +286,15 @@ class LocalFallbackBridgeAdapter implements IGuanglvBridgeAdapter {
   public async purchaseCosmetic(itemId: string): Promise<PurchaseCosmeticResponse> {
     const s = this.loadOrCreate();
     const item = getCosmeticById(itemId);
-    if (!item) return { ok: false, error: '商品不存在', economy: structuredClone(s.economy) };
+    if (!item) return { ok: false, error: '商品不存在', economy: cloneLocal(s.economy) };
     if (s.economy.unlockedItems.includes(itemId)) {
-      return { ok: true, alreadyOwned: true, economy: structuredClone(s.economy) };
+      return { ok: true, alreadyOwned: true, economy: cloneLocal(s.economy) };
     }
     if (s.economy.coins < item.priceCoins) {
       return {
         ok: false,
         error: `广旅币不足（需 ${item.priceCoins}，当前 ${s.economy.coins}）`,
-        economy: structuredClone(s.economy),
+        economy: cloneLocal(s.economy),
       };
     }
     s.economy.coins -= item.priceCoins;
@@ -303,18 +310,18 @@ class LocalFallbackBridgeAdapter implements IGuanglvBridgeAdapter {
       createdAt: Date.now(),
     });
     this.persist();
-    return { ok: true, economy: structuredClone(s.economy) };
+    return { ok: true, economy: cloneLocal(s.economy) };
   }
 
   public async redeemVoucher(templateId: string): Promise<RedeemVoucherResponse> {
     const s = this.loadOrCreate();
     const tpl = getVoucherTemplate(templateId);
-    if (!tpl) return { ok: false, error: '券模板不存在', economy: structuredClone(s.economy) };
+    if (!tpl) return { ok: false, error: '券模板不存在', economy: cloneLocal(s.economy) };
     if (s.economy.coins < tpl.costCoins) {
       return {
         ok: false,
         error: `广旅币不足（需 ${tpl.costCoins}，当前 ${s.economy.coins}）`,
-        economy: structuredClone(s.economy),
+        economy: cloneLocal(s.economy),
       };
     }
     const now = Date.now();
@@ -346,13 +353,13 @@ class LocalFallbackBridgeAdapter implements IGuanglvBridgeAdapter {
       createdAt: now,
     });
     this.persist();
-    return { ok: true, voucher, economy: structuredClone(s.economy) };
+    return { ok: true, voucher, economy: cloneLocal(s.economy) };
   }
 
   public async verifyVoucherCode(code: string) {
     const s = this.loadOrCreate();
     const v = s.economy.vouchers.find((x) => x.code === code.trim().toUpperCase());
-    return v ? { ok: true, voucher: structuredClone(v) } : { ok: false, error: '未找到该券码' };
+    return v ? { ok: true, voucher: cloneLocal(v) } : { ok: false, error: '未找到该券码' };
   }
 
   public async markVoucherRedeemed(code: string) {
@@ -362,7 +369,7 @@ class LocalFallbackBridgeAdapter implements IGuanglvBridgeAdapter {
     v.redeemed = true;
     v.redeemedAt = Date.now();
     this.persist();
-    return { ok: true, voucher: structuredClone(v) };
+    return { ok: true, voucher: cloneLocal(v) };
   }
 
   public async recordMiniGameScore(req: MiniGameRecordRequest): Promise<MiniGameRecordResponse> {
@@ -413,7 +420,7 @@ class LocalFallbackBridgeAdapter implements IGuanglvBridgeAdapter {
       deltaCoins,
       isNewBest,
       bestScore,
-      economy: structuredClone(s.economy),
+      economy: cloneLocal(s.economy),
       message:
         deltaCoins > 0
           ? `「${req.gameTitle}」结算 · 得分 ${score} · 广旅币 +${deltaCoins}`
@@ -511,9 +518,9 @@ class LocalFallbackBridgeAdapter implements IGuanglvBridgeAdapter {
       deltaCoins,
       isNewSpecies,
       isNewRecord,
-      dexEntry: structuredClone(entry),
+      dexEntry: cloneLocal(entry),
       bonusVoucher,
-      economy: structuredClone(s.economy),
+      economy: cloneLocal(s.economy),
       message: bonusVoucher
         ? `钓获彩蛋「${req.speciesName}」！广旅币 +${deltaCoins}，并获赠模拟礼遇券 ${bonusVoucher.code}`
         : `成功钓起「${req.speciesName}」（${weightKg}kg / ${lengthCm}cm）· 广旅币 +${deltaCoins}`,

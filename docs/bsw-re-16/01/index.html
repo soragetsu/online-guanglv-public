@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>向海而生 · 广旅白沙湾｜网上广旅</title>
+<style>
+:root{--ink:#123c43;--dim:#52686b;--paper:#f9f7ef;--line:#ccd6cf;--teal:#006f72;--sun:#fce3a6}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:18px}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.8 "Microsoft YaHei",sans-serif}
+h1,h2,h3,p,figure{margin:0}
+h1,h2,.brand,.quote,.sceneTitle{font-family:STZhongsong,"Songti SC",SimSun,serif;font-weight:400}
+h2{font-size:clamp(32px,3.45vw,62px);line-height:1.34;margin:10px 0 20px;letter-spacing:.03em}
+h3{font-size:20px;line-height:1.55;margin:12px 0 8px}
+a{color:inherit;text-underline-offset:5px}
+button,a,input{touch-action:manipulation}
+button{background:none;border:0;color:inherit;cursor:pointer;font:inherit;padding:0}
+button:hover,a:hover{opacity:.8}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #db8f38;outline-offset:3px}
+header,nav,.row,.tools,.heroFoot,.controls,footer{display:flex;align-items:center;justify-content:space-between;gap:20px}
+header,footer{padding:0 5%;height:78px}
+.brand{font-size:25px;letter-spacing:.09em}
+.brand small{font:13px 'Microsoft YaHei';display:inline-block;padding-left:20px;margin-left:15px;border-left:1px solid #8ea39b}
+nav{font-size:15px;gap:30px}
+nav a{text-decoration:none}
+.hero{position:relative;background:#16454b;color:white;isolation:isolate}
+#picture{display:block;width:100%;height:clamp(40vw,76vh,48vw);object-fit:cover;object-position:50% 50%}
+.hero:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#062d39de,transparent 34%);pointer-events:none}
+.heroFoot{position:absolute;left:5%;right:5%;bottom:6%;z-index:1;align-items:end}
+.sceneTitle{font-size:clamp(30px,4vw,76px);line-height:1.4;letter-spacing:.08em;text-shadow:0 2px 10px #04262c55}
+.cap{font-size:14px;letter-spacing:.13em}
+.controls{gap:12px}
+.controls button,.controls a,.pill{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid #ffffff9e;text-decoration:none;border-radius:32px;height:46px;padding:0 21px;white-space:nowrap;font-size:15px}
+.controls .arrow{width:46px;padding:0;font-size:25px;font-family:Arial}
+.controls #show{background:var(--paper);color:var(--ink)}
+.rail{display:grid;grid-template-columns:repeat(7,1fr);background:#10373e;padding:0 4%}
+.rail button{border-bottom:3px solid transparent;padding:20px 0 17px;color:#d0e1df;font-size:16px}
+.rail button.active{border-color:var(--sun);color:var(--sun)}
+main{width:90%;max-width:1740px;margin:auto}
+section{padding:80px 0;border-bottom:1px solid var(--line)}
+.row{align-items:start;gap:6%}
+.row>div{flex:1;min-width:0}
+.lead,p{color:var(--dim);max-width:50em}
+.lead{font-size:18px}
+.eyebrow{font-size:14px;font-weight:bold;letter-spacing:.13em;color:var(--teal)}
+.stat{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:25px 0}
+.stat strong{display:block;font-size:clamp(26px,3.25vw,54px);font-weight:500;line-height:1.36;font-family:Georgia,serif}
+.stat small,figcaption,.note{font-size:14px;color:var(--dim)}
+.mapgrid{display:grid;grid-template-columns:minmax(0,3fr) minmax(310px,1fr);margin:40px 0 20px;background:#113c42;color:white}
+.map{position:relative;align-self:center}
+.map img{width:100%;display:block}
+#pin{position:absolute;width:21px;height:21px;background:#ef5f32;box-shadow:0 0 0 7px #ffed9985,0 2px 9px #143a39;border:3px solid white;transform:translate(-50%,-50%);border-radius:50%;pointer-events:none}
+.panel{padding:clamp(22px,2.2vw,42px);display:flex;flex-direction:column;justify-content:center;gap:16px;min-width:0}
+.tabs{display:flex;gap:18px;font-size:15px}
+.tabs button{color:#bcdbd9;padding-bottom:6px;border-bottom:2px solid transparent}
+.tabs .active{color:var(--sun);border-color:var(--sun)}
+#location{font-size:clamp(23px,2.3vw,41px);line-height:1.45}
+#distance{font-family:Consolas,monospace;color:#b1d7d5;font-size:15px}
+#seek{width:100%;margin:0;accent-color:var(--sun)}
+.panel .note{color:#b2d4d2}
+.pill{background:var(--sun);color:var(--ink);border:none}
+.tools{font-size:14px;flex-wrap:wrap}
+.trip{display:grid;grid-template-columns:repeat(3,1fr);gap:5%;margin-top:42px}
+.trip article{padding-top:12px;border-top:2px solid #7d9c94}
+.trip small{color:var(--teal);letter-spacing:.08em}
+.photo{width:100%;display:block;aspect-ratio:16/9;object-fit:cover}
+.photos{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin:36px 0 20px}
+figcaption{margin-top:10px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px;text-align:left;margin:26px 0}
+td,th{padding:14px 13px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:#e4ede6}
+td:first-child,th:first-child{white-space:nowrap;font-weight:bold}
+td:nth-child(2){font-variant-numeric:tabular-nums}
+.swatches{display:flex;margin-top:32px;color:white}
+.swatches span{padding:22px;flex:1}
+.swatches small{font:14px/1.7 Consolas;display:block}
+details{margin-top:21px;border-top:1px solid var(--line);padding:16px 0}
+summary{cursor:pointer;font-weight:bold;font-size:18px}
+footer{font-size:14px;height:auto;padding:32px 5%;flex-wrap:wrap}
+@media(min-width:2000px){
+  main{max-width:2200px}body{font-size:20px}header{height:100px}.brand{font-size:32px}
+  .brand small,nav,.controls button,.controls a,.rail button,.cap,.eyebrow,.tools,.panel .note,.tabs,#distance,.pill{font-size:20px}
+  .rail button{padding:26px 0}.lead{font-size:23px}.panel{gap:26px}td,th{font-size:20px}
+}
+@media(max-width:1000px){
+header{height:68px}.brand small{display:none}
+nav{gap:16px;font-size:14px}
+#picture{height:auto;aspect-ratio:16/9}
+.mapgrid{display:block}.panel{gap:12px}
+.heroFoot{bottom:4%}.controls a{display:none}
+.rail button{font-size:14px}
+.trip{gap:22px}
+}
+@media(max-width:750px){
+header{height:auto;padding:16px 5%;align-items:start;gap:6px;flex-direction:column}
+nav{gap:20px;font-size:13px}.brand{font-size:21px}
+.heroFoot{position:static;display:block;padding:15px 5% 20px}
+.hero:after{display:none}.controls{margin-top:14px;justify-content:start;gap:8px;flex-wrap:wrap}
+.controls a{display:flex}.controls button,.controls a{height:38px;padding:0 14px;font-size:14px}
+.controls .arrow{width:38px}.rail{display:grid;grid-template-columns:repeat(4,1fr);gap:0 12px;padding:0 3%}
+.rail button{white-space:nowrap;padding:9px 0;font-size:13px}.cap{font-size:12px}
+section{padding:44px 0}.row{display:block}.stat small{font-size:12px}.lead{font-size:16px}
+.trip,.photos{grid-template-columns:1fr}.photos{gap:16px}
+table{min-width:650px}td,th{padding:10px 8px}
+.swatches{display:grid;grid-template-columns:repeat(3,1fr)}.swatches span{padding:13px 10px;font-size:14px}
+#pin{width:14px;height:14px}.tools{gap:12px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header id="top">
+<div class="brand">网上广旅 · 白沙湾<small>向海而生　/　空间与美术评审</small></div>
+<nav><a href="#plan">游线总图</a><a href="#rooms">建筑与昼夜</a><a href="#evidence">实景复核</a><a href="#check">量测记录</a></nav>
+</header>
+<div class="hero">
+<img id="picture" src="bay.jpg" alt="主滩望向水屋、彩艇和黑礁航标">
+<div class="heroFoot">
+<div><div class="cap" id="camera"></div><h1 class="sceneTitle" id="scene"></h1></div>
+<div class="controls"><a id="full" href="bay.jpg" target="_blank">查看原图</a><button id="prev" class="arrow" aria-label="上一景">←</button><button id="next" class="arrow" aria-label="下一景">→</button><button id="show">播放走览</button></div>
+</div></div>
+<div class="rail" id="rail" aria-label="切换概念机位"></div>
+<main>
+<section id="plan">
+<div class="row">
+<div><div class="eyebrow">向海而生　/　首游路线</div><h2>从树荫下车，踏进第一道浪</h2>
+<p class="lead">从南宁开进最后一道弯，车停在海这一侧。直走踩水，向左领桨去水屋，向右沿黑礁看飞人。想慢下来，穿过盐疗庭院，等窗灯在水里亮起。</p></div>
+<div><div class="stat"><div><strong>21.8</strong><small>下车至浅水 · 米</small></div><div><strong>732.1</strong><small>步行闭环 · 米</small></div><div><strong>35</strong><small>沿途体验点 · 处</small></div></div>
+<p>核心区 360 × 225 米。步行、划艇和车行共用一张比例图。图中白线标出主滩视线与观演方向，外海延伸至图外。</p></div></div>
+<div class="mapgrid">
+<div class="map"><img src="plan.jpg" alt="白沙湾比例总图，图上向海，网格二十米"><span id="pin"></span></div>
+<div class="panel">
+<div class="tabs" id="routes"><button class="active">步行环</button><button>皮划艇</button><button>自驾</button></div>
+<div class="quote" id="location"></div>
+<div id="distance"></div>
+<input id="seek" aria-label="行进距离" type="range" min="0" step="0.01" value="0">
+<div class="tools"><button id="play" class="pill">播放路线</button><button id="reset">回到起点</button></div>
+<p class="note" id="hint"></p>
+<div class="tools"><a href="plan.jpg" target="_blank">打开比例原图 ↗</a><a href="layout.json" download>下载坐标</a></div>
+</div></div>
+<p class="note">每格 20 米，图右为 +X，图上为 +Y。拖动进度条可查坐标。路线演示按距离匀速压缩，实际时间估算见量测记录。</p>
+<div class="trip">
+<article><small>静湾　/　单人或双人</small><h3>低头穿桥，抬眼找水屋</h3><p>从码头左端出发，跟桨叶颜色找桥孔。独划比节奏，双人要同时收桨转弯。经过观鱼房时放慢，拍到鱼群再原路出桥。每次只放行一队，桥上能看见划手。</p></article>
+<article><small>外湾　/　水上飞人</small><h3>从黑礁看第一道水柱</h3><p>观演台兼报名点，候场者能直接观赛。入场切到外湾起浮位，先稳住高度，再按浪拍转体，最后落回浮圈。结算回看台，岸上相机可拍航标旁的腾空瞬间。</p></article>
+<article><small>潮间带　/　赶海</small><h3>跟着退水找气泡</h3><p>看浪痕尺选浅沟，拾空螺壳、认蟹洞、放回幼蟹。涨潮前木阶亮起，沿高线撤回工坊。把采集到的纹样做成盐画，和落日照一起带回主城护照。</p></article>
+</div>
+</section>
+<section id="rooms">
+<div class="eyebrow">听海水屋　/　陶红双翘坡顶</div>
+<h2>桥沿水面转弯，窗朝六个方向打开</h2>
+<p class="lead">临桥一侧是门廊，越过卧榻才到私享露台。前三栋望向静湾，后三栋沿外弧错开。门前留出两人并行的宽度，住客、拍照者和划手各有位置。</p>
+<div class="photos">
+<figure><a href="arch.jpg" target="_blank"><img class="photo" src="arch.jpg" alt="从近水处看弧桥与海风房"></a><figcaption>艇上看桥孔。浅色桥面在深木桩上方抬高，露台的花槽收住两端。</figcaption></figure>
+<figure><a href="night.jpg" target="_blank"><img class="photo" src="night.jpg" alt="三座暖光水屋倒映在蓝色静湾"></a><figcaption>入夜后看内弧。左起为观鱼、听雨、蜜月，灯光留在木格和檐下。</figcaption></figure>
+</div>
+<div class="scroll"><table><thead><tr><th>房间</th><th>中心坐标 · 米</th><th>朝向</th><th>空间和玩法预留</th></tr></thead><tbody id="houses"></tbody></table></div>
+<p class="note">朝向从图上顺时针计。各房保留 9.6 × 14.4 米外包络，室内与互动细节为设计意向。落日房用左侧角窗取景。</p>
+<div class="photos">
+<figure><a href="hotel.jpg" target="_blank"><img class="photo" src="hotel.jpg" alt="酒店白色阳台与室外长池"></a><h3>广悦臻酒店 · 长池望海</h3><p>六层白色挑板逐层收进，暖木隔扇打断连续玻璃。绕过长池到前厅办入住，回头看池尽头的海。傍晚点亮少数阳台，留出暗层。</p></figure>
+<figure><a href="salt.jpg" target="_blank"><img class="photo" src="salt.jpg" alt="盐疗康乐中心的玻璃幕墙和白色圆角檐"></a><h3>盐疗康乐中心 · 盐海漂浮</h3><p>从白色圆檐下转入更衣廊，越过深色石边，青绿色方砖把天光投到池顶。漂浮时收起计时，离池冲洗后穿过木格廊，到工坊压出盐花。</p></figure>
+</div>
+<div class="swatches"><span style="background:#a74a34">陶瓦<small>#A74A34</small></span><span style="background:#754736">油木<small>#754736</small></span><span style="background:#ebd7b5;color:#413728">湿沙<small>#EBD7B5</small></span><span style="background:#77cfbf;color:#063e43">浅水<small>#77CFBF</small></span><span style="background:#206079">外海<small>#206079</small></span><span style="background:#293137">黑礁<small>#293137</small></span></div>
+<div class="trip"><article><small>晴午</small><h3>让彩艇先被看见</h3><p>白沙高光保留颗粒，退水处留窄亮边。黄色、朱橙、湖蓝船壳集中在码头，主滩正中不立招牌。</p></article><article><small>雨后与日落</small><h3>用水痕辨别潮位</h3><p>岩顶偏灰，浸水面更暗。雨链和湿木反光接替晴天焦散。大风时收艇，飞人停演，盐疗与听雨房继续开放。</p></article><article><small>蓝调入夜</small><h3>只让门廊和三角窗发光</h3><p>檐下 2700 K，低位桥灯 2400 K，塔冠用间歇白光。保留暗水和断续倒影，夜航边界由低亮浮标标明。</p></article></div>
+</section>
+<section id="evidence">
+<div class="eyebrow">广旅白沙湾　/　本地视频复核</div>
+<h2>从实景留下哪些特征</h2>
+<div class="trip"><article><small>实景可辨</small><h3>双翘屋脊与红色塔冠</h3><p>03、04 号能辨出屋脊起伏、三角山墙和酒店白阳台。09、19 号能看到红色笼冠与低矮黑礁。18、24 号分别补足盐疗池厅和屋盖。</p></article><article><small>艺术强化</small><h3>把颜色用在找路上</h3><p>浅水调亮为青绿，弧桥加宽，湿沙白浪形成连续岸线。实景屋群缩为六栋，酒店压低体量，让站立视角能一次读出左、中、右。</p></article><article><small>原创设计</small><h3>一张护照串起两种天气</h3><p>机位、米制坐标、三款游戏规则、盐画与六房体验均为原创提案。晴天拍塔、雨天听檐，结算回到同一张旅程页。未核定现实经营项目和建筑尺寸。</p></article></div>
+<details><summary>逐条查看 24 条视频的秒数与判断</summary><div class="scroll"><table><thead><tr><th>视频</th><th>时间 · 秒</th><th>复核结果与使用边界</th></tr></thead><tbody id="sources"></tbody></table></div></details>
+</section>
+<section id="check">
+<div class="eyebrow">设计量测　/　基于 8ecabe7</div><h2>能走多快，能看多远</h2>
+<p class="lead">以下数字来自平面几何和项目参数推算。七张图为同一套 Blender 概念场景的离线视图。人物跟随相机、实际碰撞、海水动画与性能均未实测。</p>
+<div class="scroll"><table><thead><tr><th>检查项</th><th>结果</th><th>条件与余量</th></tr></thead><tbody>
+<tr><td>入湾见海</td><td>约 1.97 秒</td><td>入图至开口 9.8 米。接驳车平路全油门起步推算，未计加载及停留。</td></tr>
+<tr><td>踩水与开玩</td><td>约 3.47 秒 / 4.25 秒</td><td>常水位下车后 21.80 米到浅水，26.80 米到领艇交互。半推摇杆分别约 6.20、7.60 秒。</td></tr>
+<tr><td>环线节奏</td><td>15.96～23.20 米</td><td>35 处变化，最长一段普通步行 3.68 秒、半推 6.58 秒。更慢输入可超过 8 秒。</td></tr>
+<tr><td>同框视线</td><td>水平视角 87.97°</td><td>16∶9、垂直视角 57°。弧桥外缘 −41.72°，海风房 −33.94°，彩艇 −15.95°，航标 +33.22°。窄屏须另校。</td></tr>
+<tr><td>道路与水屋</td><td>主环与车道净隔 11.53 米</td><td>另设落客短支路。水屋包络最小间隙 3.36 米，至桥边最小 1.82 米，均不含指定门桥。</td></tr>
+<tr><td>桥下与艇道</td><td>通航带 6 米，净高至少 2.05 米</td><td>跨内最低采用 2.55 米桥面、0.32 米结构、0.18 米高潮。艇道外扩 3 米，余距桥桩 3.21 米、水屋 3.80 米。</td></tr>
+<tr><td>动静分流</td><td>表演区至艇道 78.71 米</td><td>飞人圈半径 26 米，离水屋 25.55 米，离赶海区 88.03 米。水深、噪声和多人安全须实机验证。</td></tr>
+</tbody></table></div>
+<div class="tools"><a href="设计与量测.md">设计交接与计算依据 ↗</a><a href="layout.json">坐标与线路数据 ↗</a><a href="walkthrough.mp4">播放评审录像 ↗</a></div>
+</section></main>
+<footer><span>网上广旅　/　白沙湾　·　阶段 01 概念设计</span><span>环境光采用 Poly Haven 的 CC0 素材，来源见设计交接。</span><a href="#top">回到海边 ↑</a></footer>
+<script src="review.js"></script>
+</body></html>

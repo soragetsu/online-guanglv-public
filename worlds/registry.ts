@@ -1,7 +1,7 @@
 import type { WorldMeta } from '@guanglv/shared-protocol';
 import type { GuanglvWorldRegistryEntry } from '@guanglv/engine-core';
 import { HUB_PORT_META } from './world-hub-port/src/meta';
-import { TEMPLATE_WORLD_META } from './_template/src/meta';
+import { BAISHAWAN_META } from './world-baishawan/src/meta';
 import { GULONGSHAN_WORLD_META } from './world-gulongshan/src/meta';
 
 /**
@@ -22,18 +22,17 @@ export const WORLD_REGISTRY: readonly GuanglvWorldRegistryEntry[] = [
     },
   },
   {
-    meta: TEMPLATE_WORLD_META,
-    load: async () => {
-      const mod = await import('./_template/src/index');
-      return mod.createTemplateWorld();
-    },
-  },
-  // 以下为后续 Git Worktree 并行接入的广旅产业世界标准生态插槽（预留展示）
-  {
     meta: GULONGSHAN_WORLD_META,
     load: async () => {
       const mod = await import('./world-gulongshan/src/index');
       return mod.createGulongshanWorld();
+    },
+  },
+  {
+    meta: BAISHAWAN_META,
+    load: async () => {
+      const mod = await import('./world-baishawan/src/index');
+      return mod.createBaishawanWorld();
     },
   },
   {

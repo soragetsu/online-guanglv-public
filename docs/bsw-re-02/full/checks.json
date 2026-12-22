@@ -1,0 +1,140 @@
+{
+  "mobilecar": {
+    "fps": 44.89281497357696,
+    "low": 26.09966592427628,
+    "maxMs": 49.17900000000009,
+    "over33": 1,
+    "dc": [
+      25,
+      53
+    ],
+    "tri": 226923,
+    "cameraDelta": 0.11030412382578447,
+    "end": {
+      "mode": "driving",
+      "vehicleKind": "convertible",
+      "position": [
+        326.98894433959964,
+        32.72583113037109,
+        1397.8137618237306
+      ],
+      "yaw": 0.620060271226335,
+      "speedKmh": 133,
+      "anim": "drive"
+    },
+    "marks": 0,
+    "canvas": [
+      727,
+      1411
+    ]
+  },
+  "warm": {
+    "fps": 58.47485581200084,
+    "low": 30.465513039239095,
+    "maxMs": 32.835000000000946,
+    "over33": 0,
+    "dc": [
+      25,
+      26
+    ],
+    "tri": 227028,
+    "cameraDelta": 0.1157048959969984,
+    "end": {
+      "mode": "driving",
+      "vehicleKind": "convertible",
+      "position": [
+        268.82709805175784,
+        24.14531726867676,
+        1283.4552367773438
+      ],
+      "yaw": 0.4600000000000007,
+      "speedKmh": 72,
+      "anim": "drive"
+    },
+    "marks": 0,
+    "canvas": [
+      727,
+      1411
+    ]
+  },
+  "cycles": [
+    {
+      "world": "world-baishawan",
+      "oldBodiesFreed": true,
+      "oldChildren": 0,
+      "mem": {
+        "geometries": 79,
+        "textures": 87
+      },
+      "bodies": 2903,
+      "colliders": 2906,
+      "vehicles": 3,
+      "portals": 1
+    },
+    {
+      "world": "world-hub-port",
+      "oldBodiesFreed": true,
+      "oldChildren": 0,
+      "mem": {
+        "geometries": 284,
+        "textures": 106
+      },
+      "bodies": 796,
+      "colliders": 797,
+      "vehicles": 12,
+      "portals": 3
+    },
+    {
+      "world": "world-baishawan",
+      "oldBodiesFreed": true,
+      "oldChildren": 0,
+      "mem": {
+        "geometries": 80,
+        "textures": 86
+      },
+      "bodies": 2903,
+      "colliders": 2906,
+      "vehicles": 3,
+      "portals": 1
+    },
+    {
+      "world": "world-hub-port",
+      "oldBodiesFreed": true,
+      "oldChildren": 0,
+      "mem": {
+        "geometries": 284,
+        "textures": 106
+      },
+      "bodies": 796,
+      "colliders": 797,
+      "vehicles": 12,
+      "portals": 3
+    },
+    {
+      "world": "world-baishawan",
+      "oldBodiesFreed": true,
+      "oldChildren": 0,
+      "mem": {
+        "geometries": 80,
+        "textures": 86
+      },
+      "bodies": 2903,
+      "colliders": 2906,
+      "vehicles": 3,
+      "portals": 1
+    },
+    {
+      "world": "world-hub-port",
+      "oldBodiesFreed": true,
+      "oldChildren": 0,
+      "mem": {
+        "geometries": 284,
+        "textures": 106
+      },
+      "bodies": 796,
+      "colliders": 797,
+      "vehicles": 12,
+      "portals": 3
+    }
+  ]
+}

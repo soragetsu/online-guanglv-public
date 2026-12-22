@@ -1,0 +1,179 @@
+{
+  "device": {
+    "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "loadMs": 8234.099999997765,
+    "viewport": [
+      1920,
+      1080
+    ],
+    "canvas": [
+      1920,
+      1080
+    ]
+  },
+  "samples": 2853,
+  "clearance": {
+    "两岬主步道": {
+      "samples": 1704,
+      "noFloor": 0,
+      "blocked": 0
+    },
+    "S23过街接驳": {
+      "samples": 69,
+      "noFloor": 0,
+      "blocked": 0
+    },
+    "P110接驳": {
+      "samples": 132,
+      "noFloor": 0,
+      "blocked": 0
+    },
+    "P265接驳": {
+      "samples": 120,
+      "noFloor": 0,
+      "blocked": 0
+    },
+    "P415接驳": {
+      "samples": 69,
+      "noFloor": 0,
+      "blocked": 0
+    },
+    "P970接驳": {
+      "samples": 27,
+      "noFloor": 0,
+      "blocked": 0
+    },
+    "P1615接驳": {
+      "samples": 42,
+      "noFloor": 0,
+      "blocked": 0
+    },
+    "P1860接驳": {
+      "samples": 285,
+      "noFloor": 0,
+      "blocked": 0
+    },
+    "既有弧桥": {
+      "samples": 405,
+      "noFloor": 0,
+      "blocked": 0
+    }
+  },
+  "checks": [
+    {
+      "name": "盐床",
+      "x": 44,
+      "y": -26.5,
+      "floor": 3.6800003051757812,
+      "bottom": 3.07,
+      "expected": true,
+      "expectedBody": true,
+      "person": true,
+      "vehicle": true,
+      "firstContact": [
+        42.82,
+        28.68
+      ]
+    },
+    {
+      "name": "海堤栏杆",
+      "x": 330.747994696899,
+      "y": 0.8466470593973359,
+      "floor": 8.130531311035156,
+      "bottom": 7.030531311035157,
+      "expected": true,
+      "expectedBody": true,
+      "person": true,
+      "vehicle": true,
+      "firstContact": [
+        328.45495345763356,
+        0.5521959893498045
+      ]
+    },
+    {
+      "name": "浅水沙底",
+      "x": 0,
+      "y": 3,
+      "floor": 0.29027557373046875,
+      "bottom": 0.29027557373046875,
+      "expected": false,
+      "expectedBody": true,
+      "person": false,
+      "vehicle": true,
+      "firstContact": [
+        -1.18,
+        -0.31999999999999984
+      ]
+    },
+    {
+      "name": "弧桥侧栏",
+      "x": -118.59522511193718,
+      "y": 39.17450732815322,
+      "floor": 4.4550018310546875,
+      "bottom": 3.35,
+      "expected": true,
+      "expectedBody": true,
+      "person": true,
+      "vehicle": true,
+      "firstContact": [
+        -119.31592760123219,
+        -36.58696256101894
+      ]
+    },
+    {
+      "name": "观鱼屋侧墙",
+      "x": -87.071973,
+      "y": 63.357879999999994,
+      "floor": 6.670000076293945,
+      "bottom": 3.35,
+      "expected": true,
+      "expectedBody": true,
+      "person": true,
+      "vehicle": true,
+      "firstContact": [
+        -88.251973,
+        -64.17787999999999
+      ]
+    },
+    {
+      "name": "海堤车道",
+      "x": 333.63209875640894,
+      "y": -3.2377064725485036,
+      "floor": 7.025535583496094,
+      "bottom": 7.025535583496094,
+      "expected": false,
+      "expectedBody": false,
+      "person": false,
+      "vehicle": false,
+      "firstContact": null
+    },
+    {
+      "name": "弧桥中央",
+      "x": -120.42573101164909,
+      "y": 39.55680060708952,
+      "floor": 3.3499984741210938,
+      "bottom": 3.35,
+      "expected": false,
+      "expectedBody": false,
+      "person": false,
+      "vehicle": false,
+      "firstContact": null
+    },
+    {
+      "name": "观鱼屋室内",
+      "x": -83.478,
+      "y": 64.6228,
+      "floor": 9.310001373291016,
+      "bottom": 3.35,
+      "expected": false,
+      "expectedBody": true,
+      "person": false,
+      "vehicle": true,
+      "firstContact": [
+        -84.658,
+        -62.1928
+      ]
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+{
+  "pc": {
+    "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "loadMs": 7066.900000002235,
+    "viewport": [
+      1920,
+      1080
+    ],
+    "canvas": [
+      1920,
+      1080
+    ]
+  },
+  "mobile": {
+    "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "loadMs": 2356.699999999255,
+    "viewport": [
+      412,
+      915
+    ],
+    "canvas": [
+      412,
+      915
+    ]
+  },
+  "touch": [
+    [
+      -33.6786413269043,
+      5.94769743347168,
+      54.567164581298826
+    ],
+    [
+      -3.0238404750823973,
+      3.076250987529755,
+      24.399506370544433
+    ]
+  ],
+  "results": [
+    {
+      "scene": "入口",
+      "frames": 830,
+      "fps": 162.74,
+      "low": 94.84,
+      "longestMs": 11.9,
+      "calls": 103,
+      "triangles": 6756721
+    },
+    {
+      "scene": "海岸",
+      "frames": 839,
+      "fps": 164.51,
+      "low": 116.58,
+      "longestMs": 11.2,
+      "calls": 72,
+      "triangles": 6250005
+    },
+    {
+      "scene": "酒店",
+      "frames": 838,
+      "fps": 164.23,
+      "low": 104.9,
+      "longestMs": 15.7,
+      "calls": 52,
+      "triangles": 6282073
+    },
+    {
+      "scene": "全景",
+      "frames": 838,
+      "fps": 164.38,
+      "low": 113.07,
+      "longestMs": 13.6,
+      "calls": 89,
+      "triangles": 6546133
+    },
+    {
+      "scene": "竖屏触控",
+      "frames": 831,
+      "fps": 163.03,
+      "low": 58.18,
+      "longestMs": 43.1,
+      "calls": 94,
+      "triangles": 5979481
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "worktree": ".worktrees/wt-world-baishawan",
+  "checks": {
+    "diffCheck": "passed",
+    "build": "passed",
+    "typecheck": "passed"
+  },
+  "branch": "feat/world-baishawan",
+  "commitBase": "5d044cc",
+  "task": "BSW-RE-12",
+  "ladder": {
+    "netWidthM": 0.76,
+    "rails": 2,
+    "collision": "static-rapier",
+    "steps": 9
+  },
+  "scope": "S03",
+  "pending": [
+    "walk-route-recording",
+    "keyboard-loop",
+    "touch-loop",
+    "photo-recovery",
+    "android-chrome",
+    "wechat",
+    "long-heat",
+    "memory-release",
+    "console-log"
+  ]
+}

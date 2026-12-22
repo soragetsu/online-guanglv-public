@@ -1,0 +1,67 @@
+{
+  "device": [
+    "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+    "ultra"
+  ],
+  "module": "http://127.0.0.1:5365/assets/index-Gc56J_08.js",
+  "remote": 0,
+  "gate": {
+    "fps": 164.9569942252869,
+    "low": 160.9195402298716,
+    "maxMs": 6.299999999999272,
+    "over33": 0,
+    "dc": [
+      75,
+      76
+    ],
+    "tri": 1356116,
+    "cameraDelta": 0,
+    "end": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -140,
+        4.798881242752075,
+        446
+      ],
+      "yaw": 0,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "marks": 0,
+    "canvas": [
+      1920,
+      1080
+    ]
+  },
+  "dry": {
+    "fps": 164.95876030992258,
+    "low": 155.3398058252427,
+    "maxMs": 7.599999999998545,
+    "over33": 0,
+    "dc": [
+      74,
+      74
+    ],
+    "tri": 1356064,
+    "cameraDelta": 0,
+    "end": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -140,
+        4.798881242752075,
+        446
+      ],
+      "yaw": 0,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "marks": 0,
+    "canvas": [
+      1920,
+      1080
+    ]
+  }
+}

@@ -1,0 +1,246 @@
+{
+  "device": [
+    "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+    "ultra"
+  ],
+  "module": "http://127.0.0.1:5367/assets/index-DAMojn3F.js",
+  "remote": 0,
+  "yard": {
+    "fps": 164.95876030992252,
+    "low": 159.574468085101,
+    "maxMs": 6.399999999999636,
+    "over33": 0,
+    "dc": [
+      153,
+      153
+    ],
+    "tri": 1446016,
+    "cameraDelta": 1.393186410680869e-06,
+    "end": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -140,
+        4.798943614959716,
+        446
+      ],
+      "yaw": 0,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "marks": 0,
+    "canvas": [
+      1920,
+      1080
+    ]
+  },
+  "water": {
+    "fps": 158.80740759714152,
+    "low": 37.056643726838956,
+    "maxMs": 151.60000000000036,
+    "over33": 1,
+    "dc": [
+      76,
+      77
+    ],
+    "tri": 1356128,
+    "cameraDelta": 0,
+    "end": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -140,
+        4.798943614959716,
+        446
+      ],
+      "yaw": 0,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "marks": 0,
+    "canvas": [
+      1920,
+      1080
+    ]
+  },
+  "dry": {
+    "fps": 159.66929843465317,
+    "low": 70.03891050583856,
+    "maxMs": 18.299999999999272,
+    "over33": 0,
+    "dc": [
+      75,
+      75
+    ],
+    "tri": 1356076,
+    "cameraDelta": 0,
+    "end": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -140,
+        4.798943614959716,
+        446
+      ],
+      "yaw": 0,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "marks": 0,
+    "canvas": [
+      1920,
+      1080
+    ]
+  },
+  "waiting": {
+    "fps": 163.5227305156817,
+    "low": 88.88888888888889,
+    "maxMs": 24.200000000000728,
+    "over33": 0,
+    "dc": [
+      69,
+      70
+    ],
+    "tri": 1367286,
+    "cameraDelta": 0,
+    "end": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -140,
+        4.798943614959716,
+        446
+      ],
+      "yaw": 0,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "marks": 0,
+    "canvas": [
+      1920,
+      1080
+    ]
+  },
+  "rake": {
+    "fps": 163.4175414311531,
+    "low": 86.28954937679529,
+    "maxMs": 54.599999999998545,
+    "over33": 1,
+    "dc": [
+      69,
+      71
+    ],
+    "tri": 1370006,
+    "cameraDelta": 0,
+    "end": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -140,
+        4.798943614959716,
+        446
+      ],
+      "yaw": 0,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "marks": 0,
+    "canvas": [
+      1920,
+      1080
+    ]
+  },
+  "finish": {
+    "fps": 157.7973988784154,
+    "low": 32.91278113000233,
+    "maxMs": 78.90000000000146,
+    "over33": 2,
+    "dc": [
+      69,
+      71
+    ],
+    "tri": 1370314,
+    "cameraDelta": 2.5635580633082053,
+    "end": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -140,
+        4.798943614959716,
+        446
+      ],
+      "yaw": 0,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "marks": 0,
+    "canvas": [
+      1920,
+      1080
+    ]
+  },
+  "events": [
+    [
+      "yard",
+      6
+    ],
+    [
+      "long-animation-frame",
+      3684.7000000029802,
+      108.90000000596046,
+      [
+        [
+          "DIV#root.onclick",
+          "sL",
+          218058,
+          96.8999999910593
+        ]
+      ]
+    ],
+    [
+      "long-animation-frame",
+      4745,
+      323.1000000089407,
+      []
+    ],
+    [
+      "water",
+      5641.79999999702
+    ],
+    [
+      "long-animation-frame",
+      5804.9000000059605,
+      156.3999999910593,
+      []
+    ],
+    [
+      "dry",
+      10019.40000000596
+    ],
+    [
+      "long-animation-frame",
+      15183.90000000596,
+      158.79999999701977,
+      []
+    ],
+    [
+      "long-animation-frame",
+      19943.60000000894,
+      57.8999999910593,
+      []
+    ],
+    [
+      "long-animation-frame",
+      25843,
+      78.40000000596046,
+      []
+    ],
+    [
+      "long-animation-frame",
+      25921.60000000894,
+      65.8999999910593,
+      []
+    ]
+  ]
+}

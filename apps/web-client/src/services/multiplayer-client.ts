@@ -10,6 +10,7 @@ import type {
 } from '@guanglv/shared-protocol';
 
 export interface MultiplayerClientCallbacks {
+  onBayOccupied?: (seatId: string) => void;
   onStatusChange?: (status: 'connecting' | 'online' | 'offline-fallback') => void;
   onWelcome?: (
     sessionId: string,
@@ -99,6 +100,9 @@ export class MultiplayerClient {
         return;
       }
       switch (msg.type) {
+        case 'error':
+          if (msg.code === 'ACTIVITY_OCCUPIED' && msg.seatId) this.callbacks.onBayOccupied?.(msg.seatId);
+          break;
         case 'welcome':
           this.callbacks.onWelcome?.(msg.sessionId, msg.userId, msg.worldId, msg.environment);
           if (msg.environment) {
@@ -174,6 +178,10 @@ export class MultiplayerClient {
     if (
       previous && now - this.lastPoseSentAt < 1000 &&
       !pose.raft && !previous.raft &&
+      pose.activity?.kind === previous.activity?.kind &&
+      pose.activity?.phase === previous.activity?.phase &&
+      pose.activity?.seatId === previous.activity?.seatId &&
+      pose.activity?.paddle === previous.activity?.paddle &&
       pose.mode === previous.mode && pose.vehicleKind === previous.vehicleKind &&
       pose.anim === previous.anim && pose.speedKmh === 0 && previous.speedKmh === 0 &&
       Math.round(pose.yaw * 1000) === Math.round(previous.yaw * 1000) &&

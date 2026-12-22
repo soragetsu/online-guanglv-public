@@ -448,6 +448,16 @@ export class PlayerAvatarActor {
     this.cameraSnapped = false;
   }
 
+  /** 自定义活动使用原有装扮和骨架，隐藏陆地接触阴影。 */
+  public setActivityPose(active: boolean): THREE.Group {
+    this.contactShadow.visible = !active;
+    if (active) {
+      this.playAnimation('idle');
+      this.mixer?.update(0.35);
+    }
+    return this.visualPivot;
+  }
+
   public setMovementFrozen(frozen: boolean): void {
     this.movementFrozen = frozen;
     if (this.body) {
@@ -507,6 +517,16 @@ export class PlayerAvatarActor {
     } else {
       this.playAnimation('idle');
     }
+  }
+
+  // 场景接管位移时，沿用角色原来的步态和换姿过渡，避免用骨骼硬摆迈步。
+  public updateActivityWalk(dt: number, speed: number): void {
+    if (!this.movementFrozen || !this.mixer || !this.actions.has('walk')) {
+      this.syncVisual(dt, 1);
+      return;
+    }
+    this.playAnimation('walk');
+    this.mixer.update(Math.min(dt, 0.05) * Math.min(1.6, Math.max(0.45, speed / 1.65)));
   }
 
   public updateSeated(dt: number): void {
@@ -1070,8 +1090,9 @@ export class PlayerAvatarActor {
     this.cameraSnapped = false;
   }
 
-  public seedCameraPosition(pos: THREE.Vector3): void {
+  public seedCameraPosition(pos: THREE.Vector3, look?: THREE.Vector3): void {
     this.camCurrentPos.copy(pos);
+    if (look) this.camCurrentLook.copy(look);
     this.cameraSnapped = true;
   }
 

@@ -1,0 +1,16 @@
+{
+  "task": "BSW-RE-05-02-06",
+  "status": "待验收",
+  "worktree": "D:/dh/网上广旅/.worktrees/wt-world-baishawan",
+  "branch": "feat/world-baishawan",
+  "rooms": ["W01", "W02", "W03", "W04", "W05"],
+  "typecheck": "passed",
+  "build": "passed",
+  "preview": "http://127.0.0.1:5386/?world=world-baishawan&skipOnboarding=1",
+  "pcBaseline": {"fps": "157.68-164.96", "drawCalls": "103-118", "source": "前置水屋定位包，西组独立GPU采样待补"},
+  "androidChrome": "待补",
+  "wechat": "待补",
+  "perRoomVideo": "待补",
+  "memoryRelease": "待补",
+  "longHeatRun": "待补"
+}

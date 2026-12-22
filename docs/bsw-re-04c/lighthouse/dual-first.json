@@ -1,0 +1,39 @@
+{
+  "device": [
+    "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+    "ultra"
+  ],
+  "module": "http://127.0.0.1:5367/assets/index-B8CZx1hu.js",
+  "remote": 0,
+  "yard": {
+    "fps": 161.07979004082537,
+    "low": 49.668874172184985,
+    "maxMs": 48.399999999999636,
+    "over33": 1,
+    "dc": [
+      153,
+      191
+    ],
+    "tri": 1467886,
+    "cameraDelta": 0.0013083514738863045,
+    "end": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -140,
+        4.798943614959716,
+        446
+      ],
+      "yaw": 0,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "marks": 0,
+    "canvas": [
+      1920,
+      1080
+    ]
+  },
+  "remoteInYard": 1
+}

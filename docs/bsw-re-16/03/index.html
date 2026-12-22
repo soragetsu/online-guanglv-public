@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>白沙湾 · 听海水屋与弧桥</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        background: #f7f5ed;
+        color: #183d3a;
+        margin: 0;
+        font:
+          16px/1.65 'Microsoft YaHei',
+          sans-serif;
+      }
+      main,
+      header {
+        max-width: 1540px;
+        margin: auto;
+        padding: 0 5vw;
+      }
+      header,
+      nav,
+      .row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.65rem;
+      }
+      header {
+        margin: 2rem auto 1.2rem;
+      }
+      h1,
+      h2 {
+        font-family: 'Songti SC', SimSun, serif;
+        line-height: 1.25;
+        margin: 0.35em 0;
+      }
+      h1 {
+        font-size: clamp(25px, 3.6vw, 52px);
+      }
+      h2 {
+        font-size: clamp(24px, 2.4vw, 36px);
+      }
+      p {
+        margin: 0.6em 0;
+        color: #506966;
+      }
+      a {
+        color: inherit;
+        text-underline-offset: 5px;
+      }
+      button,
+      .play {
+        font: inherit;
+        border: 1px solid #b5c6bb;
+        background: none;
+        padding: 0.42em 0.95em;
+        color: inherit;
+        cursor: pointer;
+        border-radius: 5px;
+      }
+      button:hover,
+      button[aria-pressed='true'],
+      .play {
+        background: #174f49;
+        color: white;
+        border-color: #174f49;
+        text-decoration: none;
+      }
+      button:focus-visible,
+      a:focus-visible {
+        outline: 3px solid #ba6135;
+        outline-offset: 3px;
+      }
+      nav {
+        justify-content: flex-start;
+        margin: 1rem 0;
+        gap: 0.4rem;
+      }
+      img,
+      video {
+        width: 100%;
+        aspect-ratio: 16/9;
+        object-fit: cover;
+        display: block;
+        border-radius: 5px;
+      }
+      figure {
+        margin: 0;
+      }
+      figcaption {
+        margin: 0.38rem 0;
+        font-size: 0.95rem;
+      }
+      section {
+        margin-bottom: 3.25rem;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1.5rem;
+      }
+      #past {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1.1rem;
+        margin-top: 1.15rem;
+      }
+      #past img {
+        border-radius: 3px;
+      }
+      #past figcaption {
+        color: #506966;
+      }
+      @media (max-width: 720px) {
+        .grid {
+          grid-template-columns: 1fr;
+          gap: 0.62rem;
+        }
+        header {
+          margin: 1rem auto;
+        }
+        body {
+          font-size: 14px;
+        }
+        #past {
+          gap: 0.5rem;
+        }
+        button {
+          padding: 0.4em 0.66em;
+        }
+        section {
+          margin-bottom: 2rem;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <a href="../01/index.html">向海而生</a>　白沙湾 · 第三阶段
+        <h1>听海水屋与弧桥</h1>
+      </div>
+      <nav>
+        <a href="#film">连续实走</a>　<a href="#rooms">六间水屋</a>　<a href="实测.md">实测记录</a>　<a
+          class="play"
+          href="http://127.0.0.1:5616/?world=world-baishawan&amp;skipOnboarding=1&amp;quality=balanced"
+          >进入白沙湾 ↗</a
+        >
+      </nav>
+    </header>
+    <main>
+      <section>
+        <nav id="scenes" aria-label="对照机位"></nav>
+        <figure>
+          <a id="large" href="bay.jpg"><img id="hero" src="bay.jpg" alt="主滩" /></a>
+          <figcaption class="row">
+            <strong id="title">主滩</strong><span>03 游戏实机 · 点击查看 2560 × 1440 原图</span>
+          </figcaption>
+        </figure>
+        <div id="past"></div>
+      </section>
+      <section id="film">
+        <h2>从南宁出发，沿弧桥走一圈</h2>
+        <p>
+          直达试玩可在车旁按 F 上车，按住 W 沿弯道进湾。停车后按 F
+          下车，面朝海向左沿滩走到酒店侧桥头。按住鼠标右键拖动视角。
+        </p>
+        <video controls playsinline preload="metadata" poster="roof.jpg" src="walk.mp4"></video>
+        <nav id="chapters" aria-label="录像定位"></nav>
+        <p>连续游戏画布录像，无界面和音轨。<a href="walk.mp4">单独打开录像</a></p>
+      </section>
+      <section id="rooms">
+        <h2>从门桥到露台</h2>
+        <nav id="roomNav" aria-label="按房名选择"></nav>
+        <div class="grid" id="detail"></div>
+      </section>
+      <section>
+        <h2>沿岸与桥下</h2>
+        <nav id="places" aria-label="按场所选择"></nav>
+        <div class="grid" id="album"></div>
+      </section>
+    </main>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      function photos(id, items) {
+        $(id).replaceChildren();
+        for (const [key, title] of items) {
+          const fig = document.createElement('figure');
+          const a = document.createElement('a');
+          const img = new Image();
+          img.src = a.href = key + '.jpg';
+          img.alt = title;
+          const label = document.createElement('figcaption');
+          label.textContent = title;
+          a.append(img);
+          fig.append(a, label);
+          $(id).append(fig);
+        }
+      }
+      function options(id, entries, choose) {
+        const nav = $(id);
+        for (const [key, title] of entries) {
+          const button = document.createElement('button');
+          button.textContent = title;
+          button.onclick = () => {
+            for (const el of nav.children) el.setAttribute('aria-pressed', String(el === button));
+            choose(key, title);
+          };
+          nav.append(button);
+        }
+        if (id !== 'chapters') nav.firstChild.click();
+      }
+      options(
+        'scenes',
+        Object.entries({
+          bay: '主滩',
+          road: '入湾弯道',
+          arch: '通航孔',
+          hotel: '长池花园',
+          salt: '盐疗馆',
+          sunset: '黑礁日落',
+          night: '静湾夜色',
+        }),
+        (key, title) => {
+          $('title').textContent = $('hero').alt = title;
+          $('large').href = $('hero').src = key + '.jpg';
+          photos('past', [
+            ['../01/' + key, '01 离线概念图'],
+            ['../02/' + key, '02 海岸实机'],
+          ]);
+        },
+      );
+      options('roomNav', ['观鱼', '听雨', '蜜月', '落日', '星海', '海风'].entries(), (i, title) => {
+        photos('detail', [
+          ['door' + i, title + ' · 入户桥'],
+          ['bed' + i, '室内与床榻'],
+          ['room' + i, '从房内看海'],
+          ['deck' + i, '从露台回望'],
+        ]);
+      });
+      const groups = [
+        [
+          '弧桥',
+          [
+            ['roof', '双翘陶瓦与门桥'],
+            ['east', '东桥头'],
+            ['gap', '通航孔下'],
+            ['loop', '静湾弧线'],
+          ],
+        ],
+        [
+          '暮色与雨天',
+          [
+            ['sunsetBridge', '夕照下的弧桥'],
+            ['bridgeNight', '夜间栈道'],
+            ['rainWalk', '暴雨中进屋 · 玩家跟随'],
+            ['rainDeck', '雨中露台 · 玩家跟随'],
+          ],
+        ],
+        [
+          '酒店',
+          [
+            ['lobbydoor', '广悦臻酒店入口'],
+            ['lobby', '接待台'],
+            ['lounge', '大堂休息区'],
+            ['garden', '从长池望向内湾'],
+          ],
+        ],
+        [
+          '盐疗与工坊',
+          [
+            ['hall', '盐疗池厅'],
+            ['changing', '更衣廊'],
+            ['studio', '盐花工坊'],
+            ['gallery', '拓印台和侧院出口'],
+          ],
+        ],
+        [
+          '码头与观演台',
+          [
+            ['dock', '低浮排和彩艇'],
+            ['ladder', '浮排梯口'],
+            ['beacon', '礁端回转平台'],
+            ['aerial', '海湾全景'],
+          ],
+        ],
+      ];
+      options(
+        'places',
+        groups.map(([name], i) => [i, name]),
+        (i) => photos('album', groups[i][1]),
+      );
+      const video = document.querySelector('video');
+      options(
+        'chapters',
+        [
+          [0, '南宁'],
+          [40, '酒店'],
+          [62, '西桥头'],
+          [80, '观鱼'],
+          [91, '听雨'],
+          [102, '蜜月'],
+          [114, '落日'],
+          [125, '星海'],
+          [136, '海风'],
+          [146, '夜桥'],
+          [165, '码头'],
+          [195, '工坊'],
+          [210, '盐疗馆'],
+          [245, '黑礁'],
+          [279, '返程'],
+        ],
+        (time) => {
+          video.currentTime = time;
+          video.play().catch(() => {});
+        },
+      );
+    </script>
+  </body>
+</html>

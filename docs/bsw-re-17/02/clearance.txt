@@ -1,0 +1,7 @@
+road_clearance 0.73 []
+walk_overlap_expected 0 []
+convertible 7143 1.711
+taxi 1717 1.726
+suv 2625 1.579
+bus 2038 1.434
+escooter 1612 2.358

@@ -1,0 +1,32 @@
+[
+  'http://127.0.0.1:5361/spa.html?world=world-baishawan&skipOnboarding=1&view=float',
+  'Mozilla/5.0 (Linux; Android 12; M2101K9C) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/78.0.3904.96 Mobile Safari/537.36',
+  'mobile-60',
+  {
+    mode: 'on-foot',
+    vehicleKind: null,
+    position: [ -122, 4.914512611756656, 420 ],
+    yaw: -1.57,
+    speedKmh: 0,
+    anim: 'idle'
+  }
+]
+http://127.0.0.1:5361/assets/index-czEzqpuq.js
+入水自动换装 · 起身恢复原装
+下水漂一会儿　›
+free 47.70259944474171 [ 51, 51 ]
+start [ -111.75, 4.991567474836272, 420 ]
+both [ -110.41278068085218, 4.999448393953866, 420.02664280243124 ]
+press [ -109.9943205586115, 4.797474924125419, 419.3888618437941 ]
+release [ -109.96806980096976, 5.097929818721483, 419.2492143643107 ]
+读报成功 · 拍一张留念
+左划 A
+下压 S
+右划 D
+收报
+小黄鸭
+拍照
+起身
+paper 45.526540455534196 [ 58, 58 ]
+duck 45.59299415026757 [ 53, 53 ]
+restored true

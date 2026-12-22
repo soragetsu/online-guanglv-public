@@ -1,0 +1,74 @@
+[
+  'http://127.0.0.1:5365/salt.html?world=world-baishawan&skipOnboarding=1&view=demo',
+  'Mozilla/5.0 (Linux; Android 12; M2101K9C) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/78.0.3904.96 Mobile Safari/537.36',
+  'mobile-60',
+  {
+    mode: 'on-foot',
+    vehicleKind: null,
+    position: [ -133.1999969482422, 4.798656673431396, 445.20001220703125 ],
+    yaw: 0,
+    speedKmh: 0,
+    anim: 'idle'
+  }
+]
+http://127.0.0.1:5365/assets/index-V9KrUw0p.js 一粒盐的旅行 · 公共示范格可直接收盐
+公共示范格　›
+推耙 {
+  fps: 41.20321894838339,
+  low: 13.541144768378356,
+  maxMs: 81.98200000000361,
+  over33: 22,
+  dc: [ 38, 39 ],
+  tri: 888257,
+  cameraDelta: 0,
+  end: {
+    mode: 'on-foot',
+    vehicleKind: null,
+    position: [ -133.1999969482422, 4.798659420013427, 445.20001220703125 ],
+    yaw: 0,
+    speedKmh: 0,
+    anim: 'idle'
+  },
+  marks: 0,
+  canvas: [ 679, 1319 ]
+}
+送达 公共示范格　筐中 0 克 · 已送 1759 克
+盐画工坊 · 公共示范格 · 7F1JW · 已收 1759 克
+低看盐山
+重铺示范格
+我的盐田
+拍照
+离开
+推车 {
+  fps: 57.13337572312404,
+  low: 26.088544520100722,
+  maxMs: 49.20900000000256,
+  over33: 1,
+  dc: [ 27, 39 ],
+  tri: 711584,
+  cameraDelta: 0,
+  end: {
+    mode: 'on-foot',
+    vehicleKind: null,
+    position: [ -133.1999969482422, 4.798659420013427, 445.20001220703125 ],
+    yaw: 0,
+    speedKmh: 0,
+    anim: 'idle'
+  },
+  marks: 0,
+  canvas: [ 632, 1228 ]
+} 公共示范格　筐中 0 克 · 已送 1759 克
+盐画工坊 · 公共示范格 · 7F1JW · 已收 1759 克
+低看盐山
+重铺示范格
+我的盐田
+拍照
+离开
+核对 mxn7ymsj-47f1jw mxn7ymsj-47f1jw 1801 1801
+刷新 公共示范格　筐中 0 克 · 已送 1759 克
+按住拖动木耙，推到上方青色槽
+低看盐山
+重铺示范格
+我的盐田
+拍照
+离开

@@ -1,0 +1,54 @@
+[
+  {
+    "world": "world-baishawan",
+    "oldBodiesFreed": true,
+    "oldChildren": 0,
+    "mem": {
+      "geometries": 124,
+      "textures": 99
+    },
+    "bodies": 3273,
+    "colliders": 3276,
+    "vehicles": 3,
+    "portals": 1
+  },
+  {
+    "world": "world-hub-port",
+    "oldBodiesFreed": true,
+    "oldChildren": 0,
+    "mem": {
+      "geometries": 287,
+      "textures": 111
+    },
+    "bodies": 796,
+    "colliders": 797,
+    "vehicles": 12,
+    "portals": 3
+  },
+  {
+    "world": "world-baishawan",
+    "oldBodiesFreed": true,
+    "oldChildren": 0,
+    "mem": {
+      "geometries": 126,
+      "textures": 112
+    },
+    "bodies": 3273,
+    "colliders": 3276,
+    "vehicles": 3,
+    "portals": 1
+  },
+  {
+    "world": "world-hub-port",
+    "oldBodiesFreed": true,
+    "oldChildren": 0,
+    "mem": {
+      "geometries": 288,
+      "textures": 111
+    },
+    "bodies": 796,
+    "colliders": 797,
+    "vehicles": 12,
+    "portals": 3
+  }
+]

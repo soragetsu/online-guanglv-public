@@ -177,6 +177,14 @@ export const WalletPassportModal: React.FC<WalletPassportModalProps> = ({
                     <div>
                       <div className="text-xs font-black text-[#0f2926]">{lm.label}</div>
                       <div className="mt-0.5 text-[11px] text-[#476661]">{lm.worldName}</div>
+                      {done && economy.stamps.find((stamp) => stamp.stampId === lm.id)?.details && (
+                        <div className="mt-1 text-[10px] leading-4 text-[#61736e]">
+                          {(() => {
+                            const details = economy.stamps.find((stamp) => stamp.stampId === lm.id)?.details;
+                            return [details?.location, details?.timeOfDay, details?.weather, details?.memory].filter(Boolean).join(' · ');
+                          })()}
+                        </div>
+                      )}
                       {canGuide && ['hq-exhibition-pillar','nanning-hotel-pillar','qilou-stall-liubao-tea','hq-west-cultural-park','yongjiang-bridge-pillar','westbank-camping-hub'].includes(lm.id) &&
                         <button className="stamp-link" onClick={()=>{useHudStore.setState({guideRequest:lm.id});onClose()}}>地图查看 ↗</button>}
                     </div>

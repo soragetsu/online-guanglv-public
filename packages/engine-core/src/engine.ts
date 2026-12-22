@@ -3,6 +3,7 @@ import {
   landmarkToInteractable,
   registerLandmark,
   type ActiveEmoteState,
+  type ActivityPresenceState,
   type AvatarConfig,
   type ControlMode,
   type EnginePerformanceStats,
@@ -142,6 +143,7 @@ export class GuanglvEngine {
   private modalOpen = false;
   private fallbackBeaconGroup: THREE.Group | null = null;
   private worldActivityOverride: WorldActivityOverride | null = null;
+  private localActivityPresence: ActivityPresenceState | null = null;
   private latestInputState: ReturnType<InputManager['sample']> | null = null;
 
   private controlMode: ControlMode = 'on-foot';
@@ -747,7 +749,7 @@ export class GuanglvEngine {
     if (this.worldActivityOverride?.active && boat) {
       const {x,y,z,yaw,stroke,phase,moored} = boat;
       return {mode:'on-foot',vehicleKind:null,position:[x,y,z],yaw,anim:'sit',
-        speedKmh:this.worldActivityOverride.speedKmh ?? 0,raft:{stroke,phase,moored}};
+        speedKmh:this.worldActivityOverride.speedKmh ?? 0,raft:{stroke,phase,moored},activity:this.localActivityPresence};
     }
     if (this.controlMode === 'driving' && this.activeVehicle) {
       return {
@@ -757,6 +759,7 @@ export class GuanglvEngine {
         yaw: this.activeVehicle.getYaw(),
         speedKmh: Math.round(this.activeVehicle.getSpeedKmh()),
         anim: 'drive',
+        activity: this.localActivityPresence,
       };
     }
     return {
@@ -766,7 +769,12 @@ export class GuanglvEngine {
       yaw: this.player.getYaw(),
       speedKmh: Math.round(this.player.getSpeedKmh()),
       anim: this.player.getCurrentAnim(),
+      activity: this.localActivityPresence,
     };
+  }
+
+  public setLocalActivityPresence(activity: ActivityPresenceState | null): void {
+    this.localActivityPresence = activity;
   }
 
   public setLocalSessionId(sessionId: string | null): void {

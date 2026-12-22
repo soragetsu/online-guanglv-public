@@ -1,0 +1,50 @@
+{
+  "task": "BSW-RE-06",
+  "worktree": "C:/Users/ASUS/.codex/worktrees/wt-world-baishawan/网上广旅",
+  "branch": "feat/world-baishawan",
+  "status": "待验收",
+  "route": {
+    "hubToBaishawan": {
+      "entryRoad": "西侧民族大道 -> 西环滨海道",
+      "portalPosition": [
+        -320,
+        0,
+        66
+      ],
+      "wayfindingSignPosition": [
+        -300,
+        3.6,
+        57.5
+      ],
+      "interactionPosition": [
+        -304,
+        0.2,
+        66
+      ],
+      "interaction": "F 或继续驶入隧道触发区"
+    },
+    "baishawanToHub": {
+      "portalId": "baishawan-to-hub",
+      "returnSpawn": [
+        -345,
+        0.2,
+        70
+      ],
+      "returnHeading": "向东"
+    }
+  },
+  "templateWorldDecision": {
+    "runtimeRegistration": "removed",
+    "frontendWorkspaceDependency": "removed",
+    "scaffoldDirectory": "retained",
+    "historicalVerification": "retained",
+    "reason": "样板世界是开发脚手架，运行时展示层已废弃，公共复制底座和历史证据仍有价值"
+  },
+  "checks": {
+    "typecheck": "passed",
+    "build": "passed",
+    "routePreview": "passed-in-browser",
+    "fpsTarget": ">=60 FPS PC 1080p",
+    "drawCallBudget": "沿用主世界既有预算，新增路牌为低复杂度静态件"
+  }
+}

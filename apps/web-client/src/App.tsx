@@ -1,4 +1,5 @@
 declare const __WEATHER_DEBUG__: boolean;
+import type { BayHud } from '@guanglv/world-baishawan';
 import { CityGuide } from './CityGuide';
 import { CityWalk, cityShops } from './CityWalk';
 import React, { useCallback, useEffect, useRef } from 'react';
@@ -16,6 +17,7 @@ import {
 } from '@guanglv/mini-games';
 import {
   CANYON_STAMPS,
+  BAISHAWAN_ACTIVITY_STAMPS,
   QUALITY_PROFILE_SPECS,
   QUICK_EMOTES,
   VEHICLE_KINDS,
@@ -27,6 +29,7 @@ import {
   type VehiclePaintId,
   type VisualQualityTier,
   type WorldEnvironmentControlPatch,
+  type ActivityPresenceState,
 } from '@guanglv/shared-protocol';
 import {
   HudOverlay,
@@ -79,14 +82,50 @@ function resolveInitialWorldId(): string {
   return DEFAULT_WORLD_ID;
 }
 
+const BayControls = React.lazy(() => import('./BayControls'));
+
+function toBaishawanActivity(hud?: BayHud): ActivityPresenceState | null {
+  if (!hud) return null;
+  const sea = hud.sea;
+  // 走到提示区或打开选单时尚未登艇，不占用其他玩家的席位。
+  if (sea && (sea.phase === 'near' || sea.phase === 'choose')) return null;
+  let kind: ActivityPresenceState['kind'];
+  if (sea) {
+    const sports = { boat: 'kayak', fly: 'flyboard', hunt: 'tide', swim: 'swim' } as const;
+    kind = sports[sea.sport];
+  } else if (hud.mode === 'pool') kind = 'floating';
+  else if (hud.mode === 'salt' || hud.mode === 'art') kind = 'salt-art';
+  else if (hud.mode === 'stay') kind = 'water-house';
+  else return null;
+
+  let seatId = null;
+  if (kind === 'kayak') seatId = sea?.choice === 3 ? 'tandem-kayak' : 'kayak';
+  if (kind === 'water-house') seatId = hud.houseId ?? null;
+  return {
+    worldId: 'world-baishawan',
+    kind,
+    phase: sea?.phase ?? (hud.poolPhase === 'leaving' ? 'leaving' : 'active'),
+    paddle: sea?.paddle ?? null,
+    seatId,
+    updatedAt: Date.now(),
+  };
+}
+
 export const App: React.FC = () => {
   const canvasContainerRef = useRef<HTMLDivElement | null>(null);
   const [visits, setVisits] = React.useState(() => new Set<string>());
   const engineRef = useRef<GuanglvEngine | null>(null);
+  const bayCaption = React.useRef('');
+  const bayReading = React.useRef(false);
+  const [bay, setBay] = React.useState<BayHud>();
+  const sendBay = useCallback((command: string, payload?: Record<string, unknown>) => {
+    engineRef.current?.sendWorldCommand(command, payload);
+  }, []);
   const bridgeRef = useRef<HybridGuanglvBridge | null>(null);
   const mpRef = useRef<MultiplayerClient | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const raftingRewardedRunRef = useRef<boolean>(false);
+  const bayActivityStampRef = useRef(new Set<string>());
 
   const showToast = useCallback((msg: string) => {
     useHudStore.getState().setToastMessage(msg);
@@ -303,6 +342,31 @@ export const App: React.FC = () => {
     const onView = () => { void awardVisit('view'); };
     window.addEventListener('tongling-view', onView);
 
+    const awardBayActivity = (key: keyof typeof BAISHAWAN_ACTIVITY_STAMPS, memory: string, workId?: string) => {
+      if (!sessionReady || useHudStore.getState().currentWorld?.id !== 'world-baishawan') return;
+      const stamp = BAISHAWAN_ACTIVITY_STAMPS[key];
+      if (bayActivityStampRef.current.has(stamp.id)) return;
+      bayActivityStampRef.current.add(stamp.id);
+      const env = useHudStore.getState().environment;
+      void bridge.claimReward({
+        actionKey: `baishawan:activity:${key}`,
+        worldId: stamp.worldId,
+        reason: stamp.label,
+        deltaCoins: stamp.rewardCoins,
+        stampId: stamp.id,
+        details: {
+          location: key === 'visit' ? '白沙湾入口' : stamp.label,
+          timeOfDay: env.timeHours < 6 ? '清晨' : env.timeHours < 11 ? '上午' : env.timeHours < 14 ? '正午' : env.timeHours < 18 ? '下午' : '夜间',
+          weather: env.rainIntensity > 0.02 ? '雨中' : env.cloudCoverage > 0.7 ? '多云' : '晴朗',
+          workId,
+          memory,
+        },
+      }).then((res) => {
+        useHudStore.getState().setEconomy(res.economy);
+        if (res.granted) showToast(`旅行护照已记录「${stamp.label}」 · 广旅币 +${res.deltaCoins}`);
+      }).catch(() => { bayActivityStampRef.current.delete(stamp.id); });
+    };
+
     const mp = new MultiplayerClient({
       onStatusChange: (status) => {
         useHudStore.getState().setNetworkStatus(status);
@@ -316,6 +380,14 @@ export const App: React.FC = () => {
       onSnapshot: (_worldId, players, onlineTotal) => {
         useHudStore.getState().setOnlineCount(onlineTotal);
         engineRef.current?.syncRemoteSnapshot(players);
+      },
+      onBayOccupied: (seatId) => {
+        const engine = engineRef.current;
+        const activity = engine?.getLocalPosePacket().activity;
+        if (!engine || !activity || activity.seatId !== seatId) return;
+        if (activity.kind === 'kayak') engine.sendWorldCommand('sea', { key: 'KeyX' });
+        if (activity.kind === 'water-house') engine.sendWorldCommand('bay-exit');
+        showToast('这个位置已有游客使用，请换一处或稍后再试');
       },
       onPlayerJoined: (player, onlineTotal) => {
         useHudStore.getState().setOnlineCount(onlineTotal);
@@ -340,6 +412,24 @@ export const App: React.FC = () => {
       callbacks: {
         onWorldChanged: (meta) => {
           useHudStore.getState().setCurrentWorld(meta);
+          if (meta.id === 'world-baishawan') awardBayActivity('visit', '从南宁进入白沙湾');
+          else engineRef.current?.setLocalActivityPresence(null);
+          // 跨世界后清空上一世界的活动 HUD，避免盐海漂浮、漂流或读报状态残留。
+          bayReading.current = false;
+          setBay(undefined);
+          const previousFishing = useHudStore.getState().fishing;
+          useHudStore.getState().setFishingState({
+            ...previousFishing,
+            active: false,
+            phase: 'inactive',
+            chargePower: 0,
+            biteTimeLeft: 0,
+            hooked: null,
+            statusHint: '',
+            sessionCatches: 0,
+          });
+          useHudStore.getState().setRaftingState({ active: false, finished: false, progressPct: 0, inCave: false, inStarlightCave: false });
+          useHudStore.getState().setActiveMiniGame(null);
           if (meta.id === 'world-gulongshan' && sessionReady) void bridge.recordCanyonVisit('arrival');
           mp.switchWorld(meta.id, engineRef.current?.getLocalPosePacket());
         },
@@ -356,6 +446,13 @@ export const App: React.FC = () => {
           useHudStore.getState().setPointerLocked(locked);
         },
         onLocalPoseSample: (pose) => {
+          const state = useHudStore.getState();
+          if (state.photoMode && state.currentWorld?.id === 'world-baishawan') {
+            pose.activity = {
+              worldId: 'world-baishawan', kind: 'photography', phase: 'active',
+              seatId: pose.activity?.seatId, updatedAt: Date.now(),
+            };
+          }
           mp.sendPose(pose);
         },
         onQualityChanged: (profile) => {
@@ -365,6 +462,25 @@ export const App: React.FC = () => {
           useHudStore.getState().setEnvironment(envSnap);
         },
         onWorldEvent: (eventType, payload) => {
+          if (eventType === 'bay-caption') {
+            bayCaption.current = String(payload?.title ?? '');
+            return;
+          }
+          if (eventType === 'bay-hud') {
+            const hud = payload as BayHud | undefined;
+            const activity = toBaishawanActivity(hud);
+            engine.setLocalActivityPresence(activity);
+            if (hud?.mode === 'stay') awardBayActivity('waterHouse', '入住水屋，记录听海与露台回忆', hud.houseId ?? 'water-house');
+            if (hud?.mode === 'pool') awardBayActivity('floating', '盐海漂浮与池边读报', hud.floating);
+            if (hud?.mode === 'salt' || hud?.mode === 'art') awardBayActivity('saltArt', '盐田拓纹与盐画作品', 'salt-art');
+            if (hud?.sea?.sport === 'fly' && ['choose', 'play', 'result'].includes(hud.sea.phase)) awardBayActivity('flyboard', hud.sea.phase === 'result' ? '水上飞人表演已结算' : '水上飞人观演/试飞');
+            if (hud?.sea?.sport === 'boat' && ['play', 'result'].includes(hud.sea.phase)) awardBayActivity('kayak', '皮划艇沿静湾航线划行');
+            if (hud?.sea?.sport === 'hunt' && ['inspect', 'observe', 'result'].includes(hud.sea.phase)) awardBayActivity('tide', '潮滩调查、观察并放归');
+            if (hud?.sea?.sport === 'swim' && hud.sea.phase === 'play') awardBayActivity('visit', '主滩下水，白沙湾到访已确认');
+            bayReading.current = hud?.mode === 'pool' && hud.floating === 'paper' && hud.poolPhase === 'ready';
+            setBay(hud);
+            return;
+          }
           if (eventType === 'rafting-hud' && payload) {
             const snap = payload as Partial<RaftingHudState>;
             if (snap.active && !useHudStore.getState().rafting.active) void bridge.recordCanyonVisit('board');
@@ -382,6 +498,13 @@ export const App: React.FC = () => {
             setVisits(prev => prev.has(interactable.id) ? prev : new Set(prev).add(interactable.id));
           }
           const gulongAction = interactable.payload?.gulongAction;
+          const worldTravel = interactable.payload?.worldTravel;
+          if (typeof worldTravel === 'string') {
+            engine.audio.playUiConfirm();
+            showToast(`已接入${getWorldEntry(worldTravel)?.meta.name ?? '目的地'}滨海道，正在驶入隧道…`);
+            engine.travelTo(worldTravel);
+            return;
+          }
           if (gulongAction === 'start-rafting') {
             engine.audio.playUiConfirm();
             engine.sendWorldCommand('rafting-start', { mode: 'fun' });
@@ -535,6 +658,8 @@ export const App: React.FC = () => {
 
         st.setReady(true);
 
+        if (initialWorldId === 'world-baishawan') awardBayActivity('visit', '抵达白沙湾入口');
+
         if (session.mode === 'server') {
           mp.connect(session.token, initialWorldId, engine.getLocalPosePacket());
         }
@@ -598,6 +723,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     const eng = engineRef.current;
     if (!eng) return;
+    eng.sendWorldCommand('bay-photo', { active: photoMode });
     window.dispatchEvent(new CustomEvent('gulong-photo-state', {detail:photoMode}));
     if (photoMode) {
       eng.enterPhotoMode();
@@ -1160,12 +1286,21 @@ export const App: React.FC = () => {
     if (!rawFrame) return;
 
     const state = useHudStore.getState();
-    const worldName = state.currentWorld?.name ?? '广旅总部活力城';
+    let worldName = state.currentWorld?.name ?? '广旅总部活力城';
     const worldId = state.currentWorld?.id ?? DEFAULT_WORLD_ID;
     const position = state.telemetry.position;
 
     // 在快门同一帧按镜头所在区域归档，识别射线由通灵场景提供。
     let album: Promise<string> | undefined;
+    if (worldId === 'world-baishawan') {
+      bayCaption.current = '';
+      eng.sendWorldCommand('bay-shutter');
+      if (bayCaption.current) worldName += ' · ' + bayCaption.current;
+      const reading = bayReading.current;
+      const caption = bayCaption.current;
+      album = import('./bay-draft').then(m => m.rememberPortrait(state.profile.userId, rawFrame, reading, caption))
+        .catch(() => '旅行照留存失败，可重新拍摄');
+    }
     if (worldId === 'world-gulongshan') {
       let fern = false;
       const found = () => { fern = true; };
@@ -1210,7 +1345,7 @@ export const App: React.FC = () => {
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      if (pro) {
+      if (pro || worldId === 'world-baishawan') {
         const user = state.profile.userId;
         void localPhotos(user,{user,url:postcardUrl,title:worldName,date:stamp})
           .then(()=>useStudio.setState(s=>({ revision:s.revision+1, notice:'已收入本机相册' })))
@@ -1221,10 +1356,18 @@ export const App: React.FC = () => {
       // 首张明信片只发一次奖励。
       void bridgeRef.current
         ?.claimReward({
-          actionKey: `postcard:${worldId}`,
+          actionKey: worldId === 'world-baishawan' ? 'baishawan:activity:photography' : `postcard:${worldId}`,
           worldId,
           reason: `拍摄「${worldName}」首张明信片`,
           deltaCoins: 30,
+          stampId: worldId === 'world-baishawan' ? BAISHAWAN_ACTIVITY_STAMPS.photography.id : undefined,
+          details: worldId === 'world-baishawan' ? {
+            location: worldName,
+            timeOfDay: state.environment.timeHours < 6 ? '清晨' : state.environment.timeHours < 11 ? '上午' : state.environment.timeHours < 14 ? '正午' : state.environment.timeHours < 18 ? '下午' : '夜间',
+            weather: state.environment.rainIntensity > 0.02 ? '雨中' : state.environment.cloudCoverage > 0.7 ? '多云' : '晴朗',
+            workId: 'postcard',
+            memory: '主滩摄影明信片已收入相册',
+          } : undefined,
         })
         .then(async (res) => {
           useHudStore.getState().setEconomy(res.economy);
@@ -1243,6 +1386,10 @@ export const App: React.FC = () => {
       />
       {desktop && photoMode && studio.frame==='wide' && <div className="cinema" />}
       <CityWalk visits={visits} jump={handleTeleportToLandmark} />
+      {bay && <div hidden={photoMode}><React.Suspense fallback={null}>
+        <BayControls hud={bay} send={sendBay} photo={handleTogglePhotoMode} />
+      </React.Suspense></div>}
+      <div hidden={!!bay && bay.mode !== 'walk' && !photoMode}>
       <HudOverlay
         cityGuide={<CityGuide onMap={handleCityMap} onPhoto={handleTogglePhotoMode} onBook={handleOpenWallet} />}
         onSelectWorld={handleSelectWorld}
@@ -1313,6 +1460,7 @@ export const App: React.FC = () => {
           engineRef.current?.setModalOpen(false);
         }}
       />
+      </div>
     </div>
   );
 };

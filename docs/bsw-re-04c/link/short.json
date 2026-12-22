@@ -1,0 +1,186 @@
+{
+  "module": "http://127.0.0.1:5371/assets/index-caFQqAy0.js",
+  "rail": {
+    "pose": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -121.77578735351562,
+        4.7986718444824215,
+        420.019775390625
+      ],
+      "yaw": -1.5707963267948966,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "zoom": 1,
+    "active": false,
+    "visible": true,
+    "suit": false,
+    "audio": [
+      "running"
+    ],
+    "info": null
+  },
+  "reading": {
+    "pose": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -116.27804746223107,
+        5.004144670182328,
+        419.92447928671606
+      ],
+      "yaw": -1.5707963267948966,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "zoom": 1,
+    "active": true,
+    "visible": true,
+    "suit": true,
+    "audio": [
+      "running",
+      "running"
+    ],
+    "info": "读报成功 · 拍一张留念"
+  },
+  "duck": {
+    "pose": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -116.2706042761696,
+        5.0090432453304174,
+        419.92569176538467
+      ],
+      "yaw": -1.5707963267948966,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "zoom": 1,
+    "active": true,
+    "visible": true,
+    "suit": true,
+    "audio": [
+      "running",
+      "running"
+    ],
+    "info": "17 秒 · 保持平衡 ｜ 本轮最长 3.3 · 最佳 3.3 秒"
+  },
+  "resume": {
+    "pose": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -116.2705947086649,
+        5.006108397007851,
+        419.92569332909204
+      ],
+      "yaw": -1.5707963267948966,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "zoom": 1,
+    "active": true,
+    "visible": true,
+    "suit": true,
+    "audio": [
+      "running",
+      "running"
+    ],
+    "info": "17 秒 · 保持平衡 ｜ 本轮最长 3.4 · 最佳 3.4 秒"
+  },
+  "done": {
+    "pose": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -116.27048653395914,
+        4.983273681522826,
+        419.925711009198
+      ],
+      "yaw": -1.5707963267948966,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "zoom": 1,
+    "active": true,
+    "visible": true,
+    "suit": true,
+    "audio": [
+      "running",
+      "running"
+    ],
+    "info": "挑战结束 ｜ 本轮最长 6.7 · 最佳 6.7 秒"
+  },
+  "again": {
+    "pose": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -116.27048653395914,
+        4.991497991476922,
+        419.925711009198
+      ],
+      "yaw": -1.5707963267948966,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "zoom": 1,
+    "active": true,
+    "visible": true,
+    "suit": true,
+    "audio": [
+      "running",
+      "running"
+    ],
+    "info": "18 秒 · 轻划左手 ｜ 本轮最长 2.2 · 最佳 6.7 秒"
+  },
+  "exit": {
+    "pose": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -122,
+        4.798828220367431,
+        420
+      ],
+      "yaw": 1.5707963267948966,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "zoom": 1,
+    "active": false,
+    "visible": true,
+    "suit": false,
+    "audio": [
+      "running",
+      "closed"
+    ],
+    "info": null
+  },
+  "outside": {
+    "pose": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -169.37088012695312,
+        4.8836594581604,
+        419.9791564941406
+      ],
+      "yaw": 1.5707963267948966,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "zoom": 1,
+    "active": false,
+    "visible": true,
+    "suit": false,
+    "audio": [
+      "running",
+      "closed"
+    ],
+    "info": null
+  }
+}

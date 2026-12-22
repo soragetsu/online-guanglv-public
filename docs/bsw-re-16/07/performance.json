@@ -1,0 +1,546 @@
+{
+  "平台": "RTX 4070 Ti · Chrome D3D11 · 1920×1080 · 未录屏",
+  "说明": "按采样总时长加权。每机位最慢向上取整百分之一帧的平均帧时间取倒数，组内列最小值。整帧统计绘制调用。onlineCount 是服务端在线总数，双会话实测两页均进入白沙湾。",
+  "groups": [
+    {
+      "mode": "单人",
+      "quality": "balanced",
+      "level": "均衡",
+      "onlineCount": null,
+      "loadMs": 6222,
+      "frames": 10754,
+      "fps": 164.88,
+      "minLow": 95.07,
+      "normalCalls": 110,
+      "panoramaCalls": 117,
+      "longestMs": 34.7,
+      "samples": [
+        {
+          "scene": "入口",
+          "frames": 825,
+          "longestMs": 8.2,
+          "elapsedMs": 5000.3,
+          "fps": 164.99,
+          "low": 126.23,
+          "calls": 103,
+          "triangles": 6756721
+        },
+        {
+          "scene": "飞人回旋",
+          "frames": 990,
+          "longestMs": 7.8,
+          "elapsedMs": 6001.4,
+          "fps": 164.96,
+          "low": 136.61,
+          "calls": 110,
+          "triangles": 6607533
+        },
+        {
+          "scene": "黑礁观演",
+          "frames": 825,
+          "longestMs": 7.5,
+          "elapsedMs": 5001.0,
+          "fps": 164.97,
+          "low": 137.2,
+          "calls": 71,
+          "triangles": 5803533
+        },
+        {
+          "scene": "收盐",
+          "frames": 908,
+          "longestMs": 7.9,
+          "elapsedMs": 5504.1,
+          "fps": 164.97,
+          "low": 134.77,
+          "calls": 68,
+          "triangles": 5971657
+        },
+        {
+          "scene": "工坊门口",
+          "frames": 825,
+          "longestMs": 7.9,
+          "elapsedMs": 5001.6,
+          "fps": 164.95,
+          "low": 131.2,
+          "calls": 98,
+          "triangles": 6023061
+        },
+        {
+          "scene": "盐池读报",
+          "frames": 907,
+          "longestMs": 12.9,
+          "elapsedMs": 5504.5,
+          "fps": 164.77,
+          "low": 115.61,
+          "calls": 76,
+          "triangles": 5795649
+        },
+        {
+          "scene": "观鱼屋",
+          "frames": 825,
+          "longestMs": 7.6,
+          "elapsedMs": 5001.0,
+          "fps": 164.97,
+          "low": 135.95,
+          "calls": 84,
+          "triangles": 6399354
+        },
+        {
+          "scene": "听雨屋",
+          "frames": 825,
+          "longestMs": 8,
+          "elapsedMs": 5001.9,
+          "fps": 164.94,
+          "low": 133.73,
+          "calls": 83,
+          "triangles": 6749317
+        },
+        {
+          "scene": "划艇",
+          "frames": 990,
+          "longestMs": 9.7,
+          "elapsedMs": 6001.8,
+          "fps": 164.95,
+          "low": 124.22,
+          "calls": 90,
+          "triangles": 7057533
+        },
+        {
+          "scene": "赶海",
+          "frames": 825,
+          "longestMs": 8,
+          "elapsedMs": 5001.0,
+          "fps": 164.97,
+          "low": 130.25,
+          "calls": 80,
+          "triangles": 5868145
+        },
+        {
+          "scene": "涉水游泳",
+          "frames": 1019,
+          "longestMs": 34.7,
+          "elapsedMs": 6201.6,
+          "fps": 164.31,
+          "low": 95.07,
+          "calls": 101,
+          "triangles": 6626933
+        },
+        {
+          "scene": "全景",
+          "frames": 990,
+          "longestMs": 7.8,
+          "elapsedMs": 6001.5,
+          "fps": 164.96,
+          "low": 131.23,
+          "calls": 117,
+          "triangles": 6563473
+        }
+      ]
+    },
+    {
+      "mode": "单人",
+      "quality": "ultra",
+      "level": "影院",
+      "onlineCount": null,
+      "loadMs": 7691,
+      "frames": 10750,
+      "fps": 164.81,
+      "minLow": 100.67,
+      "normalCalls": 128,
+      "panoramaCalls": 140,
+      "longestMs": 17.9,
+      "samples": [
+        {
+          "scene": "入口",
+          "frames": 826,
+          "longestMs": 8.6,
+          "elapsedMs": 5006.1,
+          "fps": 165.0,
+          "low": 124.83,
+          "calls": 127,
+          "triangles": 8088905
+        },
+        {
+          "scene": "飞人回旋",
+          "frames": 990,
+          "longestMs": 7.5,
+          "elapsedMs": 6000.6,
+          "fps": 164.98,
+          "low": 135.69,
+          "calls": 128,
+          "triangles": 7792175
+        },
+        {
+          "scene": "黑礁观演",
+          "frames": 825,
+          "longestMs": 7.9,
+          "elapsedMs": 5001.6,
+          "fps": 164.95,
+          "low": 132.94,
+          "calls": 86,
+          "triangles": 7060623
+        },
+        {
+          "scene": "收盐",
+          "frames": 908,
+          "longestMs": 7.8,
+          "elapsedMs": 5503.9,
+          "fps": 164.97,
+          "low": 136.61,
+          "calls": 87,
+          "triangles": 7276829
+        },
+        {
+          "scene": "工坊门口",
+          "frames": 825,
+          "longestMs": 8.1,
+          "elapsedMs": 5001.4,
+          "fps": 164.95,
+          "low": 128.57,
+          "calls": 123,
+          "triangles": 7333905
+        },
+        {
+          "scene": "盐池读报",
+          "frames": 908,
+          "longestMs": 12.3,
+          "elapsedMs": 5505.3,
+          "fps": 164.93,
+          "low": 121.51,
+          "calls": 94,
+          "triangles": 7100217
+        },
+        {
+          "scene": "观鱼屋",
+          "frames": 824,
+          "longestMs": 17.9,
+          "elapsedMs": 5001.3,
+          "fps": 164.76,
+          "low": 100.67,
+          "calls": 107,
+          "triangles": 7806828
+        },
+        {
+          "scene": "听雨屋",
+          "frames": 825,
+          "longestMs": 8.3,
+          "elapsedMs": 5001.1,
+          "fps": 164.96,
+          "low": 129.68,
+          "calls": 109,
+          "triangles": 8158675
+        },
+        {
+          "scene": "划艇",
+          "frames": 990,
+          "longestMs": 10.3,
+          "elapsedMs": 6002.0,
+          "fps": 164.95,
+          "low": 119.76,
+          "calls": 113,
+          "triangles": 8480997
+        },
+        {
+          "scene": "赶海",
+          "frames": 825,
+          "longestMs": 10.5,
+          "elapsedMs": 5001.5,
+          "fps": 164.95,
+          "low": 121.79,
+          "calls": 102,
+          "triangles": 7178769
+        },
+        {
+          "scene": "涉水游泳",
+          "frames": 1014,
+          "longestMs": 11.5,
+          "elapsedMs": 6201.9,
+          "fps": 163.5,
+          "low": 105.26,
+          "calls": 128,
+          "triangles": 8039137
+        },
+        {
+          "scene": "全景",
+          "frames": 990,
+          "longestMs": 10.1,
+          "elapsedMs": 6001.5,
+          "fps": 164.96,
+          "low": 120.77,
+          "calls": 140,
+          "triangles": 7747323
+        }
+      ]
+    },
+    {
+      "mode": "同机双会话",
+      "quality": "balanced",
+      "level": "均衡",
+      "onlineCount": 3,
+      "loadMs": 6176,
+      "frames": 9995,
+      "fps": 153.18,
+      "minLow": 21.42,
+      "normalCalls": 136,
+      "panoramaCalls": 145,
+      "longestMs": 161.1,
+      "samples": [
+        {
+          "scene": "入口",
+          "frames": 825,
+          "longestMs": 9.3,
+          "elapsedMs": 5001.5,
+          "fps": 164.95,
+          "low": 124.65,
+          "calls": 131,
+          "triangles": 6778033
+        },
+        {
+          "scene": "飞人回旋",
+          "frames": 990,
+          "longestMs": 7.6,
+          "elapsedMs": 6001.4,
+          "fps": 164.96,
+          "low": 136.61,
+          "calls": 136,
+          "triangles": 6625593
+        },
+        {
+          "scene": "黑礁观演",
+          "frames": 825,
+          "longestMs": 8,
+          "elapsedMs": 5001.0,
+          "fps": 164.97,
+          "low": 133.53,
+          "calls": 75,
+          "triangles": 5810037
+        },
+        {
+          "scene": "收盐",
+          "frames": 908,
+          "longestMs": 7.7,
+          "elapsedMs": 5504.1,
+          "fps": 164.97,
+          "low": 135.5,
+          "calls": 72,
+          "triangles": 5978161
+        },
+        {
+          "scene": "工坊门口",
+          "frames": 825,
+          "longestMs": 8.9,
+          "elapsedMs": 5001.1,
+          "fps": 164.96,
+          "low": 126.05,
+          "calls": 102,
+          "triangles": 6029565
+        },
+        {
+          "scene": "盐池读报",
+          "frames": 908,
+          "longestMs": 8.2,
+          "elapsedMs": 5504.9,
+          "fps": 164.94,
+          "low": 128.87,
+          "calls": 80,
+          "triangles": 5802153
+        },
+        {
+          "scene": "观鱼屋",
+          "frames": 824,
+          "longestMs": 8.5,
+          "elapsedMs": 5001.2,
+          "fps": 164.76,
+          "low": 126.05,
+          "calls": 88,
+          "triangles": 6405858
+        },
+        {
+          "scene": "听雨屋",
+          "frames": 743,
+          "longestMs": 16.8,
+          "elapsedMs": 5003.9,
+          "fps": 148.48,
+          "low": 66.78,
+          "calls": 98,
+          "triangles": 6761599
+        },
+        {
+          "scene": "划艇",
+          "frames": 763,
+          "longestMs": 46.4,
+          "elapsedMs": 6001.7,
+          "fps": 127.13,
+          "low": 44.4,
+          "calls": 94,
+          "triangles": 7064037
+        },
+        {
+          "scene": "赶海",
+          "frames": 783,
+          "longestMs": 43.4,
+          "elapsedMs": 5014.4,
+          "fps": 156.15,
+          "low": 48.22,
+          "calls": 82,
+          "triangles": 5871397
+        },
+        {
+          "scene": "涉水游泳",
+          "frames": 823,
+          "longestMs": 72,
+          "elapsedMs": 6212.0,
+          "fps": 132.49,
+          "low": 22.84,
+          "calls": 108,
+          "triangles": 6636869
+        },
+        {
+          "scene": "全景",
+          "frames": 778,
+          "longestMs": 161.1,
+          "elapsedMs": 6002.7,
+          "fps": 129.61,
+          "low": 21.42,
+          "calls": 145,
+          "triangles": 6584805
+        }
+      ]
+    },
+    {
+      "mode": "同机双会话",
+      "quality": "ultra",
+      "level": "影院",
+      "onlineCount": 3,
+      "loadMs": 7407,
+      "frames": 9012,
+      "fps": 138.12,
+      "minLow": 30.43,
+      "normalCalls": 159,
+      "panoramaCalls": 172,
+      "longestMs": 70.9,
+      "samples": [
+        {
+          "scene": "入口",
+          "frames": 664,
+          "longestMs": 55.5,
+          "elapsedMs": 5006.9,
+          "fps": 132.62,
+          "low": 45.93,
+          "calls": 159,
+          "triangles": 8116721
+        },
+        {
+          "scene": "飞人回旋",
+          "frames": 809,
+          "longestMs": 22.7,
+          "elapsedMs": 6004.1,
+          "fps": 134.74,
+          "low": 55.62,
+          "calls": 158,
+          "triangles": 7816739
+        },
+        {
+          "scene": "黑礁观演",
+          "frames": 699,
+          "longestMs": 42,
+          "elapsedMs": 5009.3,
+          "fps": 139.54,
+          "low": 45.45,
+          "calls": 92,
+          "triangles": 7070379
+        },
+        {
+          "scene": "收盐",
+          "frames": 877,
+          "longestMs": 70.9,
+          "elapsedMs": 5501.0,
+          "fps": 159.43,
+          "low": 42.86,
+          "calls": 95,
+          "triangles": 7289837
+        },
+        {
+          "scene": "工坊门口",
+          "frames": 765,
+          "longestMs": 49.4,
+          "elapsedMs": 5001.8,
+          "fps": 152.94,
+          "low": 50.99,
+          "calls": 131,
+          "triangles": 7346913
+        },
+        {
+          "scene": "盐池读报",
+          "frames": 823,
+          "longestMs": 54.2,
+          "elapsedMs": 5501.3,
+          "fps": 149.6,
+          "low": 47.57,
+          "calls": 98,
+          "triangles": 7106721
+        },
+        {
+          "scene": "观鱼屋",
+          "frames": 686,
+          "longestMs": 52.7,
+          "elapsedMs": 5004.9,
+          "fps": 137.07,
+          "low": 30.43,
+          "calls": 115,
+          "triangles": 7819836
+        },
+        {
+          "scene": "听雨屋",
+          "frames": 678,
+          "longestMs": 53.7,
+          "elapsedMs": 5010.0,
+          "fps": 135.33,
+          "low": 40.65,
+          "calls": 128,
+          "triangles": 8177461
+        },
+        {
+          "scene": "划艇",
+          "frames": 763,
+          "longestMs": 19.1,
+          "elapsedMs": 6003.9,
+          "fps": 127.08,
+          "low": 60.33,
+          "calls": 121,
+          "triangles": 8494005
+        },
+        {
+          "scene": "赶海",
+          "frames": 739,
+          "longestMs": 69.9,
+          "elapsedMs": 5000.2,
+          "fps": 147.79,
+          "low": 38.97,
+          "calls": 106,
+          "triangles": 7185273
+        },
+        {
+          "scene": "涉水游泳",
+          "frames": 791,
+          "longestMs": 53.2,
+          "elapsedMs": 6202.0,
+          "fps": 127.54,
+          "low": 37.17,
+          "calls": 136,
+          "triangles": 8052315
+        },
+        {
+          "scene": "全景",
+          "frames": 718,
+          "longestMs": 50.9,
+          "elapsedMs": 6001.8,
+          "fps": 119.63,
+          "low": 42.6,
+          "calls": 172,
+          "triangles": 7775159
+        }
+      ]
+    }
+  ]
+}

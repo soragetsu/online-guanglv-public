@@ -26,6 +26,7 @@ import {
   type MiniGameRecordRequest,
   type MiniGameRecordResponse,
   type PassportStamp,
+  type PassportStampDetails,
   type PlayerProfile,
   type PurchaseCosmeticResponse,
   type RedeemVoucherResponse,
@@ -55,6 +56,7 @@ interface StampRow {
   world_name: string;
   label: string;
   collected_at: number;
+  details_json?: string | null;
 }
 
 interface VoucherRow {
@@ -87,6 +89,17 @@ function makeCode(): string {
   const seg = (n: number) =>
     Array.from({ length: n }, () => chars[crypto.randomInt(0, chars.length)]).join('');
   return `GL-${seg(4)}-${seg(4)}`;
+}
+
+function parseStampDetails(raw: string | null | undefined): PassportStampDetails | undefined {
+  if (!raw) return undefined;
+  try {
+    const parsed = JSON.parse(raw) as PassportStampDetails;
+    if (!parsed || typeof parsed !== 'object') return undefined;
+    return parsed;
+  } catch {
+    return undefined;
+  }
 }
 
 export class GameDatabase {
@@ -146,6 +159,7 @@ export class GameDatabase {
         world_name TEXT NOT NULL,
         label TEXT NOT NULL,
         collected_at INTEGER NOT NULL,
+        details_json TEXT,
         PRIMARY KEY(user_id, stamp_id),
         FOREIGN KEY(user_id) REFERENCES users(user_id) ON DELETE CASCADE
       );
@@ -210,6 +224,10 @@ export class GameDatabase {
       CREATE INDEX IF NOT EXISTS idx_ledger_user_time ON ledger_entries(user_id, created_at DESC);
       CREATE INDEX IF NOT EXISTS idx_vouchers_user_time ON vouchers(user_id, issued_at DESC);
     `);
+    const stampColumns = this.db.prepare('PRAGMA table_info(passport_stamps)').all() as unknown as Array<{ name: string }>;
+    if (!stampColumns.some((column) => column.name === 'details_json')) {
+      this.db.exec('ALTER TABLE passport_stamps ADD COLUMN details_json TEXT');
+    }
   }
 
   private runInTransaction<T>(fn: () => T): T {
@@ -353,6 +371,7 @@ export class GameDatabase {
       worldName: r.world_name,
       label: r.label,
       collectedAt: r.collected_at,
+      details: parseStampDetails(r.details_json),
     }));
 
     const itemRows = this.db
@@ -581,16 +600,17 @@ export class GameDatabase {
         const stampLabel = landmarkDef?.label ?? req.reason;
         this.db
           .prepare(
-            `INSERT OR IGNORE INTO passport_stamps (user_id, stamp_id, world_id, world_name, label, collected_at)
-             VALUES (?, ?, ?, ?, ?, ?)`
+          `INSERT OR IGNORE INTO passport_stamps (user_id, stamp_id, world_id, world_name, label, collected_at, details_json)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`
           )
-          .run(userId, req.stampId, stampWorldId, stampWorldName, stampLabel, now);
+          .run(userId, req.stampId, stampWorldId, stampWorldName, stampLabel, now, JSON.stringify(req.details ?? null));
         stamp = {
           stampId: req.stampId,
           worldId: stampWorldId,
           worldName: stampWorldName,
           label: stampLabel,
           collectedAt: now,
+          details: req.details,
         };
       }
 

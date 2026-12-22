@@ -27,6 +27,7 @@ export class WorldRoomManager {
   private readonly wss: WebSocketServer;
   private readonly clients = new Map<string, ConnectedClient>();
   private readonly rooms = new Map<string, Set<string>>();
+  private readonly activityReservations = new Map<string, string>();
   private readonly heartbeatTimer: NodeJS.Timeout;
   private readonly envSyncTimer: NodeJS.Timeout;
   private readonly unsubscribeEnv: () => void;
@@ -156,6 +157,41 @@ export class WorldRoomManager {
     }
   }
 
+  private releaseActivityReservation(sessionId: string): void {
+    for (const [key, owner] of this.activityReservations) {
+      if (owner === sessionId) this.activityReservations.delete(key);
+    }
+  }
+
+  private reserveActivity(
+    ws: WebSocket,
+    sessionId: string,
+    worldId: string,
+    activity: PlayerPresenceState['activity'],
+  ) {
+    this.releaseActivityReservation(sessionId);
+    if (worldId !== 'world-baishawan' || activity?.worldId !== worldId) return null;
+    if (activity.seatId) {
+      const key = worldId + ':' + activity.seatId;
+      if (this.activityReservations.has(key)) {
+        this.send(ws, {
+          type: 'error', code: 'ACTIVITY_OCCUPIED', seatId: activity.seatId,
+          message: '该活动位置已有玩家使用',
+        });
+        return null;
+      }
+      this.activityReservations.set(key, sessionId);
+    }
+    return {
+      worldId: activity.worldId,
+      kind: activity.kind,
+      phase: activity.phase,
+      paddle: activity.paddle ?? null,
+      seatId: activity.seatId ?? null,
+      updatedAt: Date.now(),
+    };
+  }
+
   private handleConnection(ws: WebSocket, _req: IncomingMessage): void {
     let boundSessionId: string | null = null;
 
@@ -194,7 +230,6 @@ export class WorldRoomManager {
         const sessionId = `s_${crypto.randomBytes(6).toString('hex')}`;
         const worldId = (msg.worldId || 'world-hub-port').slice(0, 64);
         const now = Date.now();
-
         const presence: PlayerPresenceState = {
           userId: session.profile.userId,
           sessionId,
@@ -208,6 +243,7 @@ export class WorldRoomManager {
           yaw: msg.pose?.yaw ?? 0,
           speedKmh: msg.pose?.speedKmh ?? 0,
           anim: msg.pose?.anim ?? 'idle',
+          activity: this.reserveActivity(ws, sessionId, worldId, msg.pose?.activity),
           emote: null,
           updatedAt: now,
         };
@@ -225,7 +261,6 @@ export class WorldRoomManager {
         boundSessionId = sessionId;
         this.clients.set(sessionId, client);
         this.addToRoom(worldId, sessionId);
-
         this.send(ws, {
           type: 'welcome',
           sessionId,
@@ -261,6 +296,7 @@ export class WorldRoomManager {
         const nextWorldId = (msg.worldId || 'world-hub-port').slice(0, 64);
         if (nextWorldId === client.worldId) return;
         const oldWorldId = client.worldId;
+        client.presence.activity = this.reserveActivity(ws, client.sessionId, nextWorldId, msg.pose?.activity);
         this.removeFromRoom(oldWorldId, client.sessionId);
         this.broadcastToRoom(oldWorldId, {
           type: 'player_left',
@@ -318,6 +354,7 @@ export class WorldRoomManager {
         client.presence.yaw = Math.round(p.yaw * 1000) / 1000;
         client.presence.speedKmh = Math.round(p.speedKmh);
         client.presence.anim = p.anim;
+        client.presence.activity = this.reserveActivity(ws, client.sessionId, client.worldId, p.activity);
         client.presence.updatedAt = now;
 
         this.broadcastToRoom(
@@ -333,6 +370,7 @@ export class WorldRoomManager {
               yaw: client.presence.yaw,
               speedKmh: client.presence.speedKmh,
               anim: client.presence.anim,
+              activity: client.presence.activity,
               updatedAt: now,
             },
           },
@@ -399,6 +437,7 @@ export class WorldRoomManager {
     if (!client) return;
     this.clients.delete(sessionId);
     this.removeFromRoom(client.worldId, sessionId);
+    this.releaseActivityReservation(sessionId);
     this.broadcastToRoom(client.worldId, {
       type: 'player_left',
       sessionId,

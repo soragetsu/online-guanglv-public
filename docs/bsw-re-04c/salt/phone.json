@@ -1,0 +1,118 @@
+{
+  "module": "http://127.0.0.1:5365/assets/index-Gc56J_08.js",
+  "portrait": {
+    "fps": 57.47674902831763,
+    "low": 30.392981247529907,
+    "maxMs": 32.98599999999715,
+    "over33": 0,
+    "dc": [
+      36,
+      36
+    ],
+    "tri": 792322,
+    "cameraDelta": 0,
+    "end": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -133.1999969482422,
+        4.798659420013427,
+        445.20001220703125
+      ],
+      "yaw": 0,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "marks": 0,
+    "canvas": [
+      530,
+      1030
+    ]
+  },
+  "slow-input": {
+    "basket": 0,
+    "delivered": 0,
+    "highest": 29,
+    "marks": 392,
+    "diff": 0
+  },
+  "diagonal-input": {
+    "basket": 0,
+    "delivered": 0,
+    "highest": 36,
+    "marks": 1008,
+    "diff": 0
+  },
+  "landscape": {
+    "fps": 50.3195071811576,
+    "low": 16.62409052371332,
+    "maxMs": 65.61600000000908,
+    "over33": 8,
+    "dc": [
+      33,
+      33
+    ],
+    "tri": 660105,
+    "cameraDelta": 0,
+    "end": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -133.1999969482422,
+        4.798659420013427,
+        445.20001220703125
+      ],
+      "yaw": 0,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "marks": 0,
+    "canvas": [
+      1127,
+      508
+    ]
+  },
+  "fast-input": {
+    "basket": 330.0445301604462,
+    "delivered": 0,
+    "highest": 60.151646470504986,
+    "marks": 1608,
+    "diff": 4.547473508864641e-13
+  },
+  "low": {
+    "fps": 53.59582609537556,
+    "low": 22.82983402710549,
+    "maxMs": 49.37200000000303,
+    "over33": 2,
+    "dc": [
+      66,
+      66
+    ],
+    "tri": 719418,
+    "cameraDelta": 0,
+    "end": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -133.1999969482422,
+        4.798659420013427,
+        445.20001220703125
+      ],
+      "yaw": 0,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "marks": 0,
+    "canvas": [
+      1127,
+      508
+    ]
+  },
+  "receipt-input": {
+    "basket": 0,
+    "delivered": 330.0445301604462,
+    "highest": 60.151646470504986,
+    "marks": 1608,
+    "diff": 4.547473508864641e-13
+  }
+}

@@ -260,6 +260,15 @@ export interface PassportStamp {
   worldName: string;
   label: string;
   collectedAt: number;
+  details?: PassportStampDetails;
+}
+
+export interface PassportStampDetails {
+  location?: string;
+  timeOfDay?: string;
+  weather?: string;
+  workId?: string;
+  memory?: string;
 }
 
 export interface VoucherCatalogItem {
@@ -447,6 +456,7 @@ export interface RewardActionRequest {
   reason: string;
   deltaCoins: number;
   stampId?: string;
+  details?: PassportStampDetails;
 }
 
 // 客户端和服务端共用按章固定的入账键，重试或切换游玩模式都只发一次。

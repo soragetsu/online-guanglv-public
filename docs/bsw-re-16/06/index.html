@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>新白沙湾 06｜多人、旅行护照、经济与主城联动</title>
+  <style>
+    :root{color-scheme:light;background:#edf8f5;color:#153d38;font-family:Inter,"Microsoft YaHei",sans-serif}
+    body{margin:0;padding:32px;max-width:1000px;margin-inline:auto}
+    header{padding:28px;border-radius:24px;background:linear-gradient(135deg,#0c7778,#1aa78d);color:white;box-shadow:0 16px 40px #0b5b5d30}
+    h1{margin:0 0 8px;font-size:28px} p{line-height:1.7}
+    section{margin-top:18px;padding:22px;border-radius:20px;background:#fff;box-shadow:0 8px 26px #1d6d6420}
+    table{width:100%;border-collapse:collapse}td,th{padding:10px;border-bottom:1px solid #dbece7;text-align:left;vertical-align:top}th{color:#0d7776}
+    code{background:#eaf5f2;padding:2px 6px;border-radius:6px}
+    .warn{border-left:4px solid #d28a33;background:#fff9ef}
+  </style>
+</head>
+<body>
+  <header><h1>新白沙湾 06</h1><p>多人同游 · 旅行护照 · 广旅币幂等 · 主城联动</p><div>状态：🟡 待验收　版本基线：<code>1d39bde</code></div></header>
+  <section><h2>独立预览</h2><p><a href="http://127.0.0.1:5627/?world=world-baishawan&amp;skipOnboarding=1&amp;quality=balanced">打开白沙湾预览</a></p><p>服务端使用 5626 端口，前端 Vite 使用 5627 端口。</p></section>
+  <section><h2>交付摘要</h2><ul><li>活动状态进入房间姿态同步，皮划艇与水屋有服务端占用保护。</li><li>白沙湾 8 枚专属护照印章接入统一奖励事务。</li><li>印章详情支持地点、时段、天气、作品和回忆文本，主城钱包可查看。</li><li>旧数据库自动迁移，刷新、重连和换账号按服务端账号隔离。</li></ul></section>
+  <section><h2>验证结果</h2><table><tr><th>检查</th><th>结果</th></tr><tr><td>类型检查、构建、差异检查</td><td>通过</td></tr><tr><td>双会话同房间</td><td>通过，快照可见对方</td></tr><tr><td>皮划艇席位占用</td><td>通过，第二会话收到 ACTIVITY_OCCUPIED</td></tr><tr><td>奖励重复领取</td><td>通过，第二次 0 币且无重复印章</td></tr><tr><td>浏览器云端护照</td><td>通过，显示云端已同步、护照 1/19 和入湾回忆详情</td></tr></table></section>
+  <section class="warn"><h2>实测边界</h2><p>当前执行窗口未新增安卓真机、2560×1440 截图和连续十轮主城往返录像。CUA 捕获环境的 F3 采样为 20 FPS、DC 1，不能作为桌面性能结论。既有第 05 阶段桌面测量仍保留在 <code>../05/实测.md</code>。</p></section>
+</body>
+</html>

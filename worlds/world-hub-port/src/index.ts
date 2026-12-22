@@ -1544,14 +1544,18 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
     const outboundWorlds = ctx.allWorlds.filter(
       (w) => w.id !== this.meta.id && !w.isPlaceholder
     );
-    const gantrySlots: Array<{ pos: [number, number, number]; yaw: number }> = [
-      { pos: [0, 0, -326], yaw: 0 },
+    // 真实路线拥有固定出口，避免依赖注册顺序导致白沙湾入口漂移到难发现的环线。
+    const fixedSlots: Record<string, { pos: [number, number, number]; yaw: number }> = {
+      'world-gulongshan': { pos: [0, 0, -326], yaw: 0 },
+      'world-baishawan': { pos: [-320, 0, 66], yaw: Math.PI / 2 },
+    };
+    const fallbackSlots: Array<{ pos: [number, number, number]; yaw: number }> = [
       { pos: [365, 0, 66], yaw: -Math.PI / 2 },
-      { pos: [-365, 0, 66], yaw: Math.PI / 2 },
       { pos: [0, 0, 345], yaw: Math.PI },
     ];
-    outboundWorlds.forEach((targetMeta, index) => {
-      const slot = gantrySlots[index % gantrySlots.length];
+    let fallbackIndex = 0;
+    outboundWorlds.forEach((targetMeta) => {
+      const slot = fixedSlots[targetMeta.id] ?? fallbackSlots[fallbackIndex++ % fallbackSlots.length];
       const portal: WorldPortalConfig = {
         id: `hub-to-${targetMeta.id}`,
         targetWorldId: targetMeta.id,
@@ -1577,6 +1581,37 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
       this.portals.push(portal);
       ctx.registerPortal(portal);
     });
+
+    const baishawanMeta = ctx.allWorlds.find((w) => w.id === 'world-baishawan');
+    if (baishawanMeta) {
+      addTextFramedSign(
+        'sign-baishawan-coastal-route',
+        -300,
+        3.6,
+        57.5,
+        8.8,
+        1.55,
+        Math.PI / 2,
+        '白沙湾滨海道',
+        'G75 · 码头入口 · 沿线驾驶 150 km',
+        '#0f766e',
+        true,
+        3.2,
+        true
+      );
+      ctx.registerInteractable({
+        id: 'hub-baishawan-coastal-gate',
+        kind: 'landmark',
+        label: '白沙湾滨海道入口',
+        sublabel: '沿西环滨海道驶入 · G75 兰海高速 · 150 km',
+        position: [-304, 0.2, 66],
+        radiusM: 7,
+        stampId: 'hub-baishawan-coastal-gate',
+        rewardKey: 'landmark:hub-baishawan-coastal-gate',
+        rewardCoins: 30,
+        payload: { worldTravel: 'world-baishawan' },
+      });
+    }
 
     // =========================================================================
     // 10. Nanning Green City Flora (ZERO trees inside Qilou eaves or roads; ALL core trunks have colliders!)
@@ -2068,6 +2103,10 @@ class HubPortWorld implements IWorldModule<WorldRuntimeContext> {
   }
 
   public getSpawnPoint(fromWorldId?: string): WorldSpawnPoint {
+    if (fromWorldId === 'world-baishawan') {
+      // 回城落在白沙湾门架（X = -320）的市区一侧，避免冷却结束后再驶入出发区。
+      return { position: [-293, 0.2, 70], yaw: -Math.PI / 2, entrySpeed: 10 };
+    }
     if (fromWorldId && fromWorldId !== this.meta.id) {
       return {
         position: [0, 0.2, -268],

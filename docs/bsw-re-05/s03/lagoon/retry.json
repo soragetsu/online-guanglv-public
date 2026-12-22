@@ -1,0 +1,96 @@
+{
+  "module": "http://127.0.0.1:5373/assets/index-CpK6rkO0.js",
+  "remote": 0,
+  "device": [
+    "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+    "ultra"
+  ],
+  "bridge": {
+    "fps": 164.96093030598018,
+    "low": 158.37104072397278,
+    "maxMs": 6.400000000001455,
+    "over33": 0,
+    "dc": [
+      107,
+      107
+    ],
+    "tri": 864225,
+    "cameraDelta": 4.728909264173353e-08,
+    "end": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -265,
+        2.298885679244995,
+        1019
+      ],
+      "yaw": 3.141592653589793,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "marks": 0,
+    "canvas": [
+      1920,
+      1080
+    ]
+  },
+  "walk": {
+    "fps": 136.33496676531948,
+    "low": 10.997067448680454,
+    "maxMs": 218.1999999999989,
+    "over33": 1,
+    "dc": [
+      107,
+      116
+    ],
+    "tri": 873630,
+    "cameraDelta": 0.0013609184857354961,
+    "end": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -265.0067138671875,
+        2.2985740590095523,
+        1029.6480224609375
+      ],
+      "yaw": 3.141592653589793,
+      "speedKmh": 20,
+      "anim": "walk"
+    },
+    "marks": 0,
+    "canvas": [
+      1920,
+      1080
+    ]
+  },
+  "again": {
+    "fps": 164.5408163265306,
+    "low": 128.61736334405745,
+    "maxMs": 12.099999999998545,
+    "over33": 0,
+    "dc": [
+      107,
+      116
+    ],
+    "tri": 877964,
+    "cameraDelta": 0.040947883462276735,
+    "end": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -264.9987487792969,
+        2.299450233459473,
+        1031.8021010742189
+      ],
+      "yaw": 3.141592653589793,
+      "speedKmh": 20,
+      "anim": "walk"
+    },
+    "marks": 0,
+    "canvas": [
+      1920,
+      1080
+    ]
+  }
+}

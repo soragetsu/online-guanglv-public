@@ -1,0 +1,7 @@
+['world-hub-port', {'mode': 'on-foot', 'vehicleKind': None, 'position': [0, 0.15866146087646482, 50], 'yaw': -0.22, 'speedKmh': 0, 'anim': 'idle'}, 'ultra', 1920, 1080, {'geometries': 204, 'textures': 98}]
+1 {'world': 'world-baishawan', 'oldBodiesFreed': True, 'oldChildren': 0, 'mem': {'geometries': 83, 'textures': 87}, 'bodies': 3030, 'colliders': 3033, 'vehicles': 3, 'portals': 1}
+1 {'world': 'world-hub-port', 'oldBodiesFreed': True, 'oldChildren': 0, 'mem': {'geometries': 284, 'textures': 106}, 'bodies': 796, 'colliders': 797, 'vehicles': 12, 'portals': 3}
+2 {'world': 'world-baishawan', 'oldBodiesFreed': True, 'oldChildren': 0, 'mem': {'geometries': 84, 'textures': 86}, 'bodies': 3030, 'colliders': 3033, 'vehicles': 3, 'portals': 1}
+2 {'world': 'world-hub-port', 'oldBodiesFreed': True, 'oldChildren': 0, 'mem': {'geometries': 284, 'textures': 106}, 'bodies': 796, 'colliders': 797, 'vehicles': 12, 'portals': 3}
+正式构建 5354，index-CtuShZsb.js，调试引擎关闭。F 上车后按 W 1.9 秒，实机截图 prod.jpg。
+[{'mode': 'on-foot', 'vehicleKind': None, 'position': [430.9999084472656, 1.8543207664489745, -750], 'yaw': -1.62, 'speedKmh': 0, 'anim': 'idle'}, 'http://127.0.0.1:5353/assets/index-DrZ2Hnd7.js']

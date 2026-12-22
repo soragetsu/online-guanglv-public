@@ -1,0 +1,104 @@
+{
+  "基线": "bf17b52",
+  "设备": "RTX 4070 Ti · Chrome 159 · D3D11",
+  "模式": "1920×1080 均衡，独立采样，关闭录像",
+  "口径": "每段约 5 至 6.2 秒。fps 为帧数除以总耗时，low 为最慢 1% 帧平均耗时的倒数，calls 和 triangles 为管线整帧累计峰值。",
+  "场景": [
+    {
+      "scene": "入口",
+      "frames": 763,
+      "fps": 152.53,
+      "low": 86.21,
+      "calls": 119,
+      "triangles": 7161723
+    },
+    {
+      "scene": "飞人回旋",
+      "frames": 966,
+      "fps": 160.86,
+      "low": 93.28,
+      "calls": 122,
+      "triangles": 7185945
+    },
+    {
+      "scene": "黑礁观演",
+      "frames": 803,
+      "fps": 160.59,
+      "low": 93.9,
+      "calls": 79,
+      "triangles": 6232625
+    },
+    {
+      "scene": "收盐",
+      "frames": 877,
+      "fps": 159.35,
+      "low": 98.04,
+      "calls": 74,
+      "triangles": 6348367
+    },
+    {
+      "scene": "工坊门口",
+      "frames": 693,
+      "fps": 138.45,
+      "low": 72.84,
+      "calls": 110,
+      "triangles": 6399955
+    },
+    {
+      "scene": "盐池读报",
+      "frames": 818,
+      "fps": 148.68,
+      "low": 87.53,
+      "calls": 86,
+      "triangles": 5998195
+    },
+    {
+      "scene": "观鱼屋",
+      "frames": 728,
+      "fps": 145.58,
+      "low": 93.96,
+      "calls": 99,
+      "triangles": 6835626
+    },
+    {
+      "scene": "听雨屋",
+      "frames": 705,
+      "fps": 140.97,
+      "low": 59.52,
+      "calls": 98,
+      "triangles": 7104165
+    },
+    {
+      "scene": "划艇",
+      "frames": 988,
+      "fps": 164.64,
+      "low": 131.23,
+      "calls": 94,
+      "triangles": 7176825
+    },
+    {
+      "scene": "赶海",
+      "frames": 807,
+      "fps": 161.23,
+      "low": 83.25,
+      "calls": 91,
+      "triangles": 6096705
+    },
+    {
+      "scene": "涉水游泳",
+      "frames": 1006,
+      "fps": 162.2,
+      "low": 105.26,
+      "calls": 113,
+      "triangles": 6961649
+    },
+    {
+      "scene": "全景",
+      "frames": 825,
+      "fps": 137.42,
+      "low": 72.27,
+      "calls": 138,
+      "triangles": 7188115
+    }
+  ]
+}

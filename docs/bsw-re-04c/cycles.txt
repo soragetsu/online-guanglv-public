@@ -1,0 +1,9 @@
+['world-hub-port', {'mode': 'on-foot', 'vehicleKind': None, 'position': [0, 0.15866146087646482, 50], 'yaw': -0.22, 'speedKmh': 0, 'anim': 'idle'}, 'ultra', 1920, 1080, {'geometries': 209, 'textures': 98}]
+1 {'world': 'world-baishawan', 'oldBodiesFreed': True, 'oldChildren': 0, 'mem': {'geometries': 107, 'textures': 123}, 'bodies': 3270, 'colliders': 3273, 'vehicles': 3, 'portals': 1}
+[[-122, 5.11800184249878, 420], {'x': -128.0158315954819, 'y': 8.197917595216719, 'z': 420.0047905689057}]
+1 {'world': 'world-hub-port', 'oldBodiesFreed': True, 'oldChildren': 0, 'mem': {'geometries': 291, 'textures': 106}, 'bodies': 796, 'colliders': 797, 'vehicles': 12, 'portals': 3}
+2 {'world': 'world-baishawan', 'oldBodiesFreed': True, 'oldChildren': 0, 'mem': {'geometries': 115, 'textures': 122}, 'bodies': 3270, 'colliders': 3273, 'vehicles': 3, 'portals': 1}
+[[-122, 4.798828220367431, 420], {'x': -128.0158315954819, 'y': 7.8787442507695085, 'z': 420.0047905689057}]
+2 {'world': 'world-hub-port', 'oldBodiesFreed': True, 'oldChildren': 0, 'mem': {'geometries': 291, 'textures': 106}, 'bodies': 796, 'colliders': 797, 'vehicles': 12, 'portals': 3}
+[False, '菜单\n摄影\n游章\n滨海敞篷车\n西北 324°\n后驱钢炮 · 6MT 漂移\n柏油\n73\n3\nkm/h\n·\n6153 / 7800 RPM\nShift 加速\n·\nSpace 漂移/刹\n·\nF 下车\n八桂直达\n广旅出发城\n出发\n样板世界\n出发\n古龙山\n出发\n白沙湾\n', 'http://127.0.0.1:5364/assets/index-DrYdjCFG.js']
+[{'mode': 'on-foot', 'vehicleKind': None, 'position': [-175, 4.883828258514404, 420], 'yaw': -1.57, 'speedKmh': 0, 'anim': 'idle'}, 'http://127.0.0.1:5361/assets/index-czEzqpuq.js']

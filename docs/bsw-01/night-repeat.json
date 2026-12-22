@@ -1,0 +1,29 @@
+{
+  "fps": 59.99960000266665,
+  "low": 58.8043123162368,
+  "maxMs": 17.099999999998545,
+  "over33": 0,
+  "dc": [
+    91,
+    91
+  ],
+  "tri": 117054,
+  "cameraDelta": 0,
+  "end": {
+    "mode": "on-foot",
+    "vehicleKind": null,
+    "position": [
+      -73,
+      1.998829460144043,
+      -30
+    ],
+    "yaw": 0.55,
+    "speedKmh": 0,
+    "anim": "idle"
+  },
+  "marks": 0,
+  "canvas": [
+    1920,
+    1080
+  ]
+}

@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>白沙湾 · 最终验收</title>
+<style>
+:root {color:#183d40;background:#fbfaf6;font:16px/1.7 "Microsoft YaHei",sans-serif}
+* {box-sizing:border-box}
+body,h1,h2,p {margin:0}
+header,main,footer {width:min(1160px,92%);margin:auto}
+header,nav,.links {display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px}
+header {justify-content:space-between;padding:18px 0;font-size:14px}
+a {color:#006963;text-underline-offset:4px}
+nav a,.gallery a {text-decoration:none}
+nav a:hover,.gallery a:hover {text-decoration:underline}
+.hero {padding:clamp(26px,6vw,80px);background:linear-gradient(90deg,#002c31e8,transparent 82%),url(images/arch.jpg) center 26% / cover;color:white;border-radius:16px}
+.hero p {font-size:15px;color:#e0fdf5;margin-bottom:22px}
+h1,h2 {font-family:"STSong","SimSun",serif;line-height:1.3}
+h1 {font-size:clamp(54px,6vw,86px);letter-spacing:.08em;margin:10px 0}
+.hero a {display:inline-block;border-radius:7px;background:#ffe5a8;padding:10px 17px;color:#193336;text-decoration:none;font-weight:bold;margin:5px 8px 0 0}
+.hero a+a {background:#fff}
+.hero a:hover {background:#b5f2e2}
+.note {background:#fff2d6;color:#764117;margin-top:18px;border-left:4px solid #cc8f37;padding:14px 18px}
+h2 {font-size:30px;margin:44px 0 12px}
+h3 {margin:24px 0 8px;font-size:18px}
+p {color:#425c60;margin:10px 0}
+.links {margin:14px 0}
+.gallery,.pair {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:14px 0}
+.gallery a {font-size:14px}
+.wide,.pair {grid-template-columns:repeat(2,minmax(0,1fr))}
+.tall {grid-template-columns:repeat(5,minmax(0,1fr))}
+img,video {display:block;width:100%;height:auto;border-radius:9px;margin-bottom:6px}
+video {background:#132e30;aspect-ratio:16/9}
+.scroll {overflow:auto;max-width:100%;margin:12px 0 18px}
+table {width:100%;font:14px/1.65 "Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;border-collapse:collapse;text-align:right;white-space:nowrap}
+td,th {padding:9px 11px;border-bottom:1px solid #cddeda}
+th {background:#134d4c;color:white;font-weight:500}
+tr:nth-child(even) {background:#edf4ef}
+td:first-child,th:first-child {text-align:left}
+summary {cursor:pointer;font-weight:600;color:#086761;padding:10px 0}
+details {border-bottom:1px solid #cddeda}
+footer {margin:40px auto;padding-top:20px;border-top:1px solid #cddeda}
+@media(max-width:720px) {
+ header,nav {gap:7px 16px}
+ .hero {background-position:66% center;background-image:linear-gradient(90deg,#002c31e8,#042a2c38),url(images/arch.jpg)}
+ .gallery,.tall {grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ .pair,.wide {grid-template-columns:1fr}
+ h2 {font-size:25px}
+}
+</style>
+<header id="top"><strong>网上广旅　/　最终验收</strong>
+<nav><a href="#film">录像</a><a href="#scene">实景</a><a href="#speed">帧率</a><a href="#mobile">真机</a><a href="#cycle">往返</a><a href="#sync">联机</a></nav></header>
+<main>
+<div class="hero">
+<small>2026 年 12 月 19 日　·　待负责人验收</small>
+<h1>白沙湾</h1>
+<p>从南宁出发，沿海岸公路驶入主滩。</p>
+<a href="http://127.0.0.1:5638/?world=world-baishawan&amp;skipOnboarding=1&amp;quality=balanced">直接入湾</a>
+<a href="http://127.0.0.1:5638/?world=world-hub-port&amp;skipOnboarding=1&amp;quality=balanced">从南宁出发</a>
+</div>
+<p class="note"><strong>验收关注项　</strong>PC 单人两档达到目标。同机双会话的 1% Low 低于目标，常规绘制次数超出预算，影院全景最高 172 次。小米真机入湾有卡顿。</p>
+<div class="links"><a href="实测.md">完整实测与启动命令</a><a href="performance.csv">性能表</a><a href="cycles.csv">资源表</a><a href="checks.json">功能记录</a></div>
+<h2 id="film">连续实机录像</h2>
+<p>在南宁打开菜单，选择白沙湾。到主滩按 F 下车，面朝海向左走到皮划艇码头，向右依次是飞人、工坊和盐疗馆。按 P 取景。</p>
+<div class="pair">
+<div><video controls playsinline preload="metadata" src="walk.webm" poster="images/road.jpg"></video><a href="walk.webm">南宁出发与返程 · 02:40</a><p>00:26 下车　00:34 试飞　01:02 工坊　01:40 盐疗　02:16 返程。包含游戏原声及回城后继续行驶。</p></div>
+<div><video controls playsinline preload="metadata" src="loops.mp4" poster="images/aerial.jpg"></video><a href="loops.mp4">十轮跨世界切换 · 02:26</a><p>由引擎连续触发 20 次切换，保留隧道和加载过程。无声。</p></div>
+</div>
+<h2 id="scene">海岸与建筑</h2>
+<p>场景采用固定机位，活动保留操作界面。点击图片查看原图。</p>
+<div class="gallery ">
+<a href="images/road.jpg" target="_blank"><img loading="lazy" width="2560" height="1440" alt="树荫入湾" src="images/road.jpg">树荫入湾</a>
+<a href="images/bay.jpg" target="_blank"><img loading="lazy" width="2560" height="1440" alt="主滩远眺" src="images/bay.jpg">主滩远眺</a>
+<a href="images/shore.jpg" target="_blank"><img loading="lazy" width="2560" height="1440" alt="浅滩焦散" src="images/shore.jpg">浅滩焦散</a>
+<a href="images/arch.jpg" target="_blank"><img loading="lazy" width="2560" height="1440" alt="弧桥与水屋" src="images/arch.jpg">弧桥与水屋</a>
+<a href="images/hotel.jpg" target="_blank"><img loading="lazy" width="2560" height="1440" alt="酒店长池" src="images/hotel.jpg">酒店长池</a>
+<a href="images/hall.jpg" target="_blank"><img loading="lazy" width="2560" height="1440" alt="盐疗池厅" src="images/hall.jpg">盐疗池厅</a>
+<a href="images/studio.jpg" target="_blank"><img loading="lazy" width="2560" height="1440" alt="盐花工坊" src="images/studio.jpg">盐花工坊</a>
+<a href="images/beacon.jpg" target="_blank"><img loading="lazy" width="2560" height="1440" alt="黑礁灯塔" src="images/beacon.jpg">黑礁灯塔</a>
+<a href="images/aerial.jpg" target="_blank"><img loading="lazy" width="2560" height="1440" alt="白沙湾全景" src="images/aerial.jpg">白沙湾全景</a>
+<a href="images/sunset.jpg" target="_blank"><img loading="lazy" width="2560" height="1440" alt="落日" src="images/sunset.jpg">落日</a>
+<a href="images/night.jpg" target="_blank"><img loading="lazy" width="2560" height="1440" alt="夜色" src="images/night.jpg">夜色</a>
+<a href="images/rain.jpg" target="_blank"><img loading="lazy" width="2560" height="1440" alt="雨中栈桥" src="images/rain.jpg">雨中栈桥</a></div>
+<h2>六栋水屋</h2>
+<div class="gallery wide">
+<a href="images/room0.jpg" target="_blank"><img loading="lazy" width="2560" height="1440" alt="观鱼屋内" src="images/room0.jpg">观鱼屋内</a>
+<a href="images/deck0.jpg" target="_blank"><img loading="lazy" width="2560" height="1440" alt="观鱼屋露台" src="images/deck0.jpg">观鱼屋露台</a>
+<a href="images/room1.jpg" target="_blank"><img loading="lazy" width="2560" height="1440" alt="听雨屋内" src="images/room1.jpg">听雨屋内</a>
+<a href="images/deck1.jpg" target="_blank"><img loading="lazy" width="2560" height="1440" alt="听雨屋露台" src="images/deck1.jpg">听雨屋露台</a>
+<a href="images/room2.jpg" target="_blank"><img loading="lazy" width="2560" height="1440" alt="蜜月屋内" src="images/room2.jpg">蜜月屋内</a>
+<a href="images/deck2.jpg" target="_blank"><img loading="lazy" width="2560" height="1440" alt="蜜月屋露台" src="images/deck2.jpg">蜜月屋露台</a>
+<a href="images/room3.jpg" target="_blank"><img loading="lazy" width="2560" height="1440" alt="落日屋内" src="images/room3.jpg">落日屋内</a>
+<a href="images/deck3.jpg" target="_blank"><img loading="lazy" width="2560" height="1440" alt="落日屋露台" src="images/deck3.jpg">落日屋露台</a>
+<a href="images/room4.jpg" target="_blank"><img loading="lazy" width="2560" height="1440" alt="星海屋内" src="images/room4.jpg">星海屋内</a>
+<a href="images/deck4.jpg" target="_blank"><img loading="lazy" width="2560" height="1440" alt="星海屋露台" src="images/deck4.jpg">星海屋露台</a>
+<a href="images/room5.jpg" target="_blank"><img loading="lazy" width="2560" height="1440" alt="海风屋内" src="images/room5.jpg">海风屋内</a>
+<a href="images/deck5.jpg" target="_blank"><img loading="lazy" width="2560" height="1440" alt="海风屋下水梯" src="images/deck5.jpg">海风屋下水梯</a></div>
+<h2>海上活动与工坊</h2>
+<div class="gallery ">
+<a href="images/jet.jpg" target="_blank"><img loading="lazy" width="2560" height="1440" alt="水上飞人喷流" src="images/jet.jpg">水上飞人喷流</a>
+<a href="images/wake.jpg" target="_blank"><img loading="lazy" width="2560" height="1440" alt="皮划艇尾迹" src="images/wake.jpg">皮划艇尾迹</a>
+<a href="images/clue.jpg" target="_blank"><img loading="lazy" width="2560" height="1440" alt="赶海线索" src="images/clue.jpg">赶海线索</a>
+<a href="images/inspect.jpg" target="_blank"><img loading="lazy" width="2560" height="1440" alt="辨认沙孔" src="images/inspect.jpg">辨认沙孔</a>
+<a href="images/Art.jpg" target="_blank"><img loading="lazy" width="2560" height="1440" alt="盐画工坊" src="images/Art.jpg">盐画工坊</a>
+<a href="images/photo.jpg" target="_blank"><img loading="lazy" width="2560" height="1440" alt="摄影取景" src="images/photo.jpg">摄影取景</a></div>
+<h3>游戏内导出</h3>
+<div class="gallery wide">
+<a href="images/salt.png" target="_blank"><img loading="lazy" width="1440" height="960" alt="盐画原图" src="images/salt.png">盐画原图</a>
+<a href="images/postcard.png" target="_blank"><img loading="lazy" width="1434" height="926" alt="盐池摄影明信片" src="images/postcard.png">盐池摄影明信片</a></div>
+<h2 id="speed">PC 帧率与绘制次数</h2>
+<p>RTX 4070 Ti · 1920 × 1080 · 关闭录像。每组 12 个机位，均值按总时长计算，1% Low 列各机位最低值。联机组两页在同一台电脑渲染，采样开始时服务器显示 3 人在线。</p>
+<div class="scroll" tabindex="0"><table><thead><tr><th>模式</th><th>画质</th><th>平均FPS</th><th>1%Low</th><th>常规DC</th><th>全景DC</th><th>最长帧(ms)</th><th>首载(ms)</th></tr></thead>
+<tbody><tr><td>单人</td><td>均衡</td><td>164.88</td><td>95.07</td><td>110</td><td>117</td><td>34.7</td><td>6222</td></tr>
+<tr><td>单人</td><td>影院</td><td>164.81</td><td>100.67</td><td>128</td><td>140</td><td>17.9</td><td>7691</td></tr>
+<tr><td>同机双会话</td><td>均衡</td><td>153.18</td><td>21.42</td><td>136</td><td>145</td><td>161.1</td><td>6176</td></tr>
+<tr><td>同机双会话</td><td>影院</td><td>138.12</td><td>30.43</td><td>159</td><td>172</td><td>70.9</td><td>7407</td></tr>
+</tbody></table></div>
+<details><summary>单人 · 均衡档</summary><div class="scroll" tabindex="0"><table><thead><tr><th>机位</th><th>帧数</th><th>平均FPS</th><th>1%Low</th><th>最高DC</th><th>最长帧(ms)</th><th>最大三角形数</th></tr></thead>
+<tbody><tr><td>入口</td><td>825</td><td>164.99</td><td>126.23</td><td>103</td><td>8.2</td><td>6756721</td></tr>
+<tr><td>飞人回旋</td><td>990</td><td>164.96</td><td>136.61</td><td>110</td><td>7.8</td><td>6607533</td></tr>
+<tr><td>黑礁观演</td><td>825</td><td>164.97</td><td>137.2</td><td>71</td><td>7.5</td><td>5803533</td></tr>
+<tr><td>收盐</td><td>908</td><td>164.97</td><td>134.77</td><td>68</td><td>7.9</td><td>5971657</td></tr>
+<tr><td>工坊门口</td><td>825</td><td>164.95</td><td>131.2</td><td>98</td><td>7.9</td><td>6023061</td></tr>
+<tr><td>盐池读报</td><td>907</td><td>164.77</td><td>115.61</td><td>76</td><td>12.9</td><td>5795649</td></tr>
+<tr><td>观鱼屋</td><td>825</td><td>164.97</td><td>135.95</td><td>84</td><td>7.6</td><td>6399354</td></tr>
+<tr><td>听雨屋</td><td>825</td><td>164.94</td><td>133.73</td><td>83</td><td>8</td><td>6749317</td></tr>
+<tr><td>划艇</td><td>990</td><td>164.95</td><td>124.22</td><td>90</td><td>9.7</td><td>7057533</td></tr>
+<tr><td>赶海</td><td>825</td><td>164.97</td><td>130.25</td><td>80</td><td>8</td><td>5868145</td></tr>
+<tr><td>涉水游泳</td><td>1019</td><td>164.31</td><td>95.07</td><td>101</td><td>34.7</td><td>6626933</td></tr>
+<tr><td>全景</td><td>990</td><td>164.96</td><td>131.23</td><td>117</td><td>7.8</td><td>6563473</td></tr>
+</tbody></table></div></details><details><summary>单人 · 影院档</summary><div class="scroll" tabindex="0"><table><thead><tr><th>机位</th><th>帧数</th><th>平均FPS</th><th>1%Low</th><th>最高DC</th><th>最长帧(ms)</th><th>最大三角形数</th></tr></thead>
+<tbody><tr><td>入口</td><td>826</td><td>165.0</td><td>124.83</td><td>127</td><td>8.6</td><td>8088905</td></tr>
+<tr><td>飞人回旋</td><td>990</td><td>164.98</td><td>135.69</td><td>128</td><td>7.5</td><td>7792175</td></tr>
+<tr><td>黑礁观演</td><td>825</td><td>164.95</td><td>132.94</td><td>86</td><td>7.9</td><td>7060623</td></tr>
+<tr><td>收盐</td><td>908</td><td>164.97</td><td>136.61</td><td>87</td><td>7.8</td><td>7276829</td></tr>
+<tr><td>工坊门口</td><td>825</td><td>164.95</td><td>128.57</td><td>123</td><td>8.1</td><td>7333905</td></tr>
+<tr><td>盐池读报</td><td>908</td><td>164.93</td><td>121.51</td><td>94</td><td>12.3</td><td>7100217</td></tr>
+<tr><td>观鱼屋</td><td>824</td><td>164.76</td><td>100.67</td><td>107</td><td>17.9</td><td>7806828</td></tr>
+<tr><td>听雨屋</td><td>825</td><td>164.96</td><td>129.68</td><td>109</td><td>8.3</td><td>8158675</td></tr>
+<tr><td>划艇</td><td>990</td><td>164.95</td><td>119.76</td><td>113</td><td>10.3</td><td>8480997</td></tr>
+<tr><td>赶海</td><td>825</td><td>164.95</td><td>121.79</td><td>102</td><td>10.5</td><td>7178769</td></tr>
+<tr><td>涉水游泳</td><td>1014</td><td>163.5</td><td>105.26</td><td>128</td><td>11.5</td><td>8039137</td></tr>
+<tr><td>全景</td><td>990</td><td>164.96</td><td>120.77</td><td>140</td><td>10.1</td><td>7747323</td></tr>
+</tbody></table></div></details><details><summary>同机双会话 · 均衡档</summary><div class="scroll" tabindex="0"><table><thead><tr><th>机位</th><th>帧数</th><th>平均FPS</th><th>1%Low</th><th>最高DC</th><th>最长帧(ms)</th><th>最大三角形数</th></tr></thead>
+<tbody><tr><td>入口</td><td>825</td><td>164.95</td><td>124.65</td><td>131</td><td>9.3</td><td>6778033</td></tr>
+<tr><td>飞人回旋</td><td>990</td><td>164.96</td><td>136.61</td><td>136</td><td>7.6</td><td>6625593</td></tr>
+<tr><td>黑礁观演</td><td>825</td><td>164.97</td><td>133.53</td><td>75</td><td>8</td><td>5810037</td></tr>
+<tr><td>收盐</td><td>908</td><td>164.97</td><td>135.5</td><td>72</td><td>7.7</td><td>5978161</td></tr>
+<tr><td>工坊门口</td><td>825</td><td>164.96</td><td>126.05</td><td>102</td><td>8.9</td><td>6029565</td></tr>
+<tr><td>盐池读报</td><td>908</td><td>164.94</td><td>128.87</td><td>80</td><td>8.2</td><td>5802153</td></tr>
+<tr><td>观鱼屋</td><td>824</td><td>164.76</td><td>126.05</td><td>88</td><td>8.5</td><td>6405858</td></tr>
+<tr><td>听雨屋</td><td>743</td><td>148.48</td><td>66.78</td><td>98</td><td>16.8</td><td>6761599</td></tr>
+<tr><td>划艇</td><td>763</td><td>127.13</td><td>44.4</td><td>94</td><td>46.4</td><td>7064037</td></tr>
+<tr><td>赶海</td><td>783</td><td>156.15</td><td>48.22</td><td>82</td><td>43.4</td><td>5871397</td></tr>
+<tr><td>涉水游泳</td><td>823</td><td>132.49</td><td>22.84</td><td>108</td><td>72</td><td>6636869</td></tr>
+<tr><td>全景</td><td>778</td><td>129.61</td><td>21.42</td><td>145</td><td>161.1</td><td>6584805</td></tr>
+</tbody></table></div></details><details><summary>同机双会话 · 影院档</summary><div class="scroll" tabindex="0"><table><thead><tr><th>机位</th><th>帧数</th><th>平均FPS</th><th>1%Low</th><th>最高DC</th><th>最长帧(ms)</th><th>最大三角形数</th></tr></thead>
+<tbody><tr><td>入口</td><td>664</td><td>132.62</td><td>45.93</td><td>159</td><td>55.5</td><td>8116721</td></tr>
+<tr><td>飞人回旋</td><td>809</td><td>134.74</td><td>55.62</td><td>158</td><td>22.7</td><td>7816739</td></tr>
+<tr><td>黑礁观演</td><td>699</td><td>139.54</td><td>45.45</td><td>92</td><td>42</td><td>7070379</td></tr>
+<tr><td>收盐</td><td>877</td><td>159.43</td><td>42.86</td><td>95</td><td>70.9</td><td>7289837</td></tr>
+<tr><td>工坊门口</td><td>765</td><td>152.94</td><td>50.99</td><td>131</td><td>49.4</td><td>7346913</td></tr>
+<tr><td>盐池读报</td><td>823</td><td>149.6</td><td>47.57</td><td>98</td><td>54.2</td><td>7106721</td></tr>
+<tr><td>观鱼屋</td><td>686</td><td>137.07</td><td>30.43</td><td>115</td><td>52.7</td><td>7819836</td></tr>
+<tr><td>听雨屋</td><td>678</td><td>135.33</td><td>40.65</td><td>128</td><td>53.7</td><td>8177461</td></tr>
+<tr><td>划艇</td><td>763</td><td>127.08</td><td>60.33</td><td>121</td><td>19.1</td><td>8494005</td></tr>
+<tr><td>赶海</td><td>739</td><td>147.79</td><td>38.97</td><td>106</td><td>69.9</td><td>7185273</td></tr>
+<tr><td>涉水游泳</td><td>791</td><td>127.54</td><td>37.17</td><td>136</td><td>53.2</td><td>8052315</td></tr>
+<tr><td>全景</td><td>718</td><td>119.63</td><td>42.6</td><td>172</td><td>50.9</td><td>7775159</td></tr>
+</tbody></table></div></details>
+<div class="links"><a href="performance.json">性能 JSON</a><a href="performance.csv">48 个机位样本 CSV</a></div>
+<h2 id="mobile">安卓实机</h2>
+<p>小米 M2101K9C · Android 12 · Adreno 642。真机上车、巡航和下车，分别在活动入口进行触控。底部浏览器黑边已裁去。未测持续发热后的表现。</p>
+<div class="gallery wide">
+<a href="images/nightPhone.jpg" target="_blank"><img loading="lazy" width="2296" height="778" alt="夜间入口" src="images/nightPhone.jpg">夜间入口</a>
+<a href="images/dayPhone.jpg" target="_blank"><img loading="lazy" width="2296" height="778" alt="白天入口" src="images/dayPhone.jpg">白天入口</a>
+<a href="images/dayDrive.jpg" target="_blank"><img loading="lazy" width="2296" height="778" alt="弯道行驶" src="images/dayDrive.jpg">弯道行驶</a>
+<a href="images/dayBay.jpg" target="_blank"><img loading="lazy" width="2296" height="778" alt="主滩下车" src="images/dayBay.jpg">主滩下车</a>
+<a href="images/dayBoat.jpg" target="_blank"><img loading="lazy" width="2296" height="778" alt="交替划桨" src="images/dayBoat.jpg">交替划桨</a>
+<a href="images/dayFly.jpg" target="_blank"><img loading="lazy" width="2296" height="778" alt="飞人悬停" src="images/dayFly.jpg">飞人悬停</a>
+<a href="images/androidArt.jpg" target="_blank"><img loading="lazy" width="2296" height="778" alt="工坊编辑" src="images/androidArt.jpg">工坊编辑</a>
+<a href="images/androidPool.jpg" target="_blank"><img loading="lazy" width="2296" height="778" alt="仰漂读报" src="images/androidPool.jpg">仰漂读报</a></div>
+<details><summary>查看 10 段真机采样</summary><div class="scroll" tabindex="0"><table><thead><tr><th>路径</th><th>平均FPS</th><th>1%Low</th><th>最高DC</th><th>最长帧(ms)</th><th>缓冲宽</th><th>缓冲高</th></tr></thead>
+<tbody><tr><td>入口</td><td>28.95</td><td>8.3</td><td>96</td><td>122</td><td>1377</td><td>466</td></tr>
+<tr><td>停稳</td><td>33.81</td><td>20.47</td><td>84</td><td>49.6</td><td>1127</td><td>382</td></tr>
+<tr><td>入湾行驶</td><td>35.28</td><td>8.43</td><td>101</td><td>119</td><td>1127</td><td>382</td></tr>
+<tr><td>主滩停车点</td><td>36.84</td><td>23.2</td><td>63</td><td>44.3</td><td>1127</td><td>382</td></tr>
+<tr><td>飞人悬停</td><td>29.4</td><td>19.86</td><td>89</td><td>51.2</td><td>1127</td><td>382</td></tr>
+<tr><td>皮划艇</td><td>35.63</td><td>22.65</td><td>43</td><td>45.4</td><td>1127</td><td>382</td></tr>
+<tr><td>盐池读报</td><td>60.9</td><td>34.07</td><td>39</td><td>33.2</td><td>1210</td><td>410</td></tr>
+<tr><td>返修后夜间入湾</td><td>31.91</td><td>12.08</td><td>60</td><td>106.5</td><td>1377</td><td>466</td></tr>
+<tr><td>返修后白天行驶</td><td>41.86</td><td>21.43</td><td>73</td><td>47.4</td><td>1127</td><td>382</td></tr>
+<tr><td>返修后飞人</td><td>29</td><td>20.77</td><td>67</td><td>48.7</td><td>1127</td><td>382</td></tr>
+</tbody></table></div></details>
+<div class="links"><a href="android.json">安卓路径与性能 JSON</a></div>
+<h3>竖屏触控模拟 · 412 × 915</h3>
+<div class="gallery tall">
+<a href="images/entry.jpg" target="_blank"><img loading="lazy" width="412" height="915" alt="步行提示" src="images/entry.jpg">步行提示</a>
+<a href="images/phoneSea.jpg" target="_blank"><img loading="lazy" width="412" height="915" alt="游泳" src="images/phoneSea.jpg">游泳</a>
+<a href="images/phoneBoat.jpg" target="_blank"><img loading="lazy" width="412" height="915" alt="双桨" src="images/phoneBoat.jpg">双桨</a>
+<a href="images/phoneFly.jpg" target="_blank"><img loading="lazy" width="412" height="915" alt="飞人" src="images/phoneFly.jpg">飞人</a>
+<a href="images/phoneHunt.jpg" target="_blank"><img loading="lazy" width="412" height="915" alt="赶海" src="images/phoneHunt.jpg">赶海</a></div>
+<h2 id="cycle">十轮往返与资源释放</h2>
+<p>资源列为离开旧场景时的释放数 / 观察总数。回城时余下的 4 份几何、14 份材质、1 份纹理由新场景复用。JS 堆与整卡显存以 MiB 计，无法归因到单个场景的显存字节。</p>
+<div class="scroll" tabindex="0"><table><thead><tr><th>轮次</th><th>方向</th><th>耗时(ms)</th><th>几何</th><th>材质</th><th>纹理</th><th>实例网格</th><th>旧根子项</th><th>Rapier</th><th>JS堆</th><th>整卡显存</th></tr></thead>
+<tbody><tr><td>1</td><td>入湾</td><td>14065</td><td>340 / 369</td><td>198 / 248</td><td>40 / 69</td><td>18 / 18</td><td>0</td><td>已释放</td><td>236</td><td>2870</td></tr>
+<tr><td>1</td><td>回城</td><td>5759</td><td>127 / 131</td><td>64 / 78</td><td>15 / 16</td><td>7 / 7</td><td>0</td><td>已释放</td><td>291</td><td>3135</td></tr>
+<tr><td>2</td><td>入湾</td><td>5887</td><td>340 / 369</td><td>166 / 218</td><td>40 / 69</td><td>18 / 18</td><td>0</td><td>已释放</td><td>329</td><td>3065</td></tr>
+<tr><td>2</td><td>回城</td><td>5621</td><td>127 / 131</td><td>64 / 78</td><td>15 / 16</td><td>7 / 7</td><td>0</td><td>已释放</td><td>493</td><td>3428</td></tr>
+<tr><td>3</td><td>入湾</td><td>5786</td><td>340 / 369</td><td>166 / 218</td><td>40 / 69</td><td>18 / 18</td><td>0</td><td>已释放</td><td>348</td><td>3218</td></tr>
+<tr><td>3</td><td>回城</td><td>6011</td><td>127 / 131</td><td>64 / 78</td><td>15 / 16</td><td>7 / 7</td><td>0</td><td>已释放</td><td>510</td><td>3466</td></tr>
+<tr><td>4</td><td>入湾</td><td>5774</td><td>340 / 369</td><td>166 / 218</td><td>40 / 69</td><td>18 / 18</td><td>0</td><td>已释放</td><td>339</td><td>3305</td></tr>
+<tr><td>4</td><td>回城</td><td>5499</td><td>127 / 131</td><td>64 / 78</td><td>15 / 16</td><td>7 / 7</td><td>0</td><td>已释放</td><td>503</td><td>3379</td></tr>
+<tr><td>5</td><td>入湾</td><td>5760</td><td>340 / 369</td><td>166 / 218</td><td>40 / 69</td><td>18 / 18</td><td>0</td><td>已释放</td><td>365</td><td>3192</td></tr>
+<tr><td>5</td><td>回城</td><td>5614</td><td>127 / 131</td><td>64 / 78</td><td>15 / 16</td><td>7 / 7</td><td>0</td><td>已释放</td><td>293</td><td>3239</td></tr>
+<tr><td>6</td><td>入湾</td><td>5779</td><td>340 / 369</td><td>166 / 218</td><td>40 / 69</td><td>18 / 18</td><td>0</td><td>已释放</td><td>331</td><td>3207</td></tr>
+<tr><td>6</td><td>回城</td><td>5411</td><td>127 / 131</td><td>64 / 78</td><td>15 / 16</td><td>7 / 7</td><td>0</td><td>已释放</td><td>491</td><td>3307</td></tr>
+<tr><td>7</td><td>入湾</td><td>5769</td><td>340 / 369</td><td>166 / 218</td><td>40 / 69</td><td>18 / 18</td><td>0</td><td>已释放</td><td>346</td><td>3246</td></tr>
+<tr><td>7</td><td>回城</td><td>5522</td><td>127 / 131</td><td>64 / 78</td><td>15 / 16</td><td>7 / 7</td><td>0</td><td>已释放</td><td>510</td><td>3302</td></tr>
+<tr><td>8</td><td>入湾</td><td>5765</td><td>340 / 369</td><td>166 / 218</td><td>40 / 69</td><td>18 / 18</td><td>0</td><td>已释放</td><td>357</td><td>3190</td></tr>
+<tr><td>8</td><td>回城</td><td>5439</td><td>127 / 131</td><td>64 / 78</td><td>15 / 16</td><td>7 / 7</td><td>0</td><td>已释放</td><td>497</td><td>3275</td></tr>
+<tr><td>9</td><td>入湾</td><td>5846</td><td>340 / 369</td><td>166 / 218</td><td>40 / 69</td><td>18 / 18</td><td>0</td><td>已释放</td><td>419</td><td>3125</td></tr>
+<tr><td>9</td><td>回城</td><td>5475</td><td>127 / 131</td><td>64 / 78</td><td>15 / 16</td><td>7 / 7</td><td>0</td><td>已释放</td><td>337</td><td>3174</td></tr>
+<tr><td>10</td><td>入湾</td><td>5835</td><td>340 / 369</td><td>166 / 218</td><td>40 / 69</td><td>18 / 18</td><td>0</td><td>已释放</td><td>334</td><td>3151</td></tr>
+<tr><td>10</td><td>回城</td><td>5445</td><td>127 / 131</td><td>64 / 78</td><td>15 / 16</td><td>7 / 7</td><td>0</td><td>已释放</td><td>493</td><td>3355</td></tr>
+</tbody></table></div>
+<div class="links"><a href="cycles.json">逐项共享与复用 JSON</a><a href="cycles.csv">逐轮资源 CSV</a></div>
+<h2 id="sync">联机、护照与音频</h2>
+<p>两个独立账号同房，验证同舟和同屋占用冲突、不同水屋并行、双桨与摄影广播。独立断开后约 2 秒自动重连。8 枚章各提交 3 次，入账 8 笔，余额从 100 变为 345，重载保留 8 条回忆。</p>
+<p>静音时三个输出峰值均为零，回城后木桥与盐池音频上下文关闭。主音频保留，声区切至南宁。</p>
+<div class="links"><a href="checks.json">查看功能和声音采样</a><a href="实测.md">实测方法与限制</a></div>
+</main>
+<footer><a href="#top">返回顶部 ↑</a>　 BSW-RE-16-07</footer>
+</html>

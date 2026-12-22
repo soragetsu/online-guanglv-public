@@ -1,0 +1,32 @@
+{
+  "module": "http://127.0.0.1:5367/assets/index-CU7MVKAi.js",
+  "rest": {
+    "fps": 48.35803858060698,
+    "low": 18.269400580967464,
+    "maxMs": 65.63099999999758,
+    "over33": 4,
+    "dc": [
+      48,
+      48
+    ],
+    "tri": 771595,
+    "cameraDelta": 0,
+    "end": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -133.1999969482422,
+        4.798659420013427,
+        445.20001220703125
+      ],
+      "yaw": 0,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "marks": 0,
+    "canvas": [
+      648,
+      1258
+    ]
+  }
+}

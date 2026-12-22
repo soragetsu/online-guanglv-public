@@ -344,6 +344,16 @@ export class PhysicsWorld {
     return hit.timeOfImpact;
   }
 
+  /** 脱离步行胶囊后，用实际碰撞体检测船身及乘员的安全空间。 */
+  public overlapsColumn(x: number, z: number, bottom: number, top: number, radius: number): boolean {
+    return this.raw.intersectionWithShape(
+      { x, y: (bottom + top) * 0.5, z },
+      { x: 0, y: 0, z: 0, w: 1 },
+      new RAPIER.Cylinder((top - bottom) * 0.5, radius),
+      RAPIER.QueryFilterFlags.EXCLUDE_SENSORS
+    ) !== null;
+  }
+
   public getFixedStep(): number {
     return this.fixedStep;
   }

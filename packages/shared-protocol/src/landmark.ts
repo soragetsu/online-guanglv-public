@@ -391,6 +391,18 @@ export const CANYON_STAMPS = {
   view: { id: 'stamp_tongling_view', worldId: 'world-gulongshan', worldName: '通灵大峡谷', label: '通灵 · 观瀑', rewardCoins: 120 },
 } as const;
 
+/** 白沙湾玩法印章由活动完成时授予，不在地图上增加重复交互点。 */
+export const BAISHAWAN_ACTIVITY_STAMPS = {
+  visit: { id: 'stamp_baishawan_visit', worldId: 'world-baishawan', worldName: '广旅·白沙湾', label: '白沙湾 · 入湾', rewardCoins: 20 },
+  photography: { id: 'stamp_baishawan_photography', worldId: 'world-baishawan', worldName: '广旅·白沙湾', label: '白沙湾 · 主滩摄影', rewardCoins: 25 },
+  floating: { id: 'stamp_baishawan_floating', worldId: 'world-baishawan', worldName: '广旅·白沙湾', label: '白沙湾 · 盐海漂浮', rewardCoins: 30 },
+  saltArt: { id: 'stamp_baishawan_salt_art', worldId: 'world-baishawan', worldName: '广旅·白沙湾', label: '白沙湾 · 盐画作品', rewardCoins: 35 },
+  waterHouse: { id: 'stamp_baishawan_water_house', worldId: 'world-baishawan', worldName: '广旅·白沙湾', label: '白沙湾 · 水屋入住', rewardCoins: 35 },
+  flyboard: { id: 'stamp_baishawan_flyboard', worldId: 'world-baishawan', worldName: '广旅·白沙湾', label: '白沙湾 · 水上飞人', rewardCoins: 35 },
+  kayak: { id: 'stamp_baishawan_kayak', worldId: 'world-baishawan', worldName: '广旅·白沙湾', label: '白沙湾 · 皮划艇', rewardCoins: 35 },
+  tide: { id: 'stamp_baishawan_tide', worldId: 'world-baishawan', worldName: '广旅·白沙湾', label: '白沙湾 · 赶海调查', rewardCoins: 30 },
+} as const;
+
 export function getDynamicPassportCatalog(): PassportLandmarkDef[] {
   const seen = new Set<string>();
   const result: PassportLandmarkDef[] = [];
@@ -408,6 +420,9 @@ export function getDynamicPassportCatalog(): PassportLandmarkDef[] {
   }
   // 完成游线时授章，不在地图上虚构可直接打卡的地标。
   for (const stamp of Object.values(CANYON_STAMPS)) {
+    if (!seen.has(stamp.id)) result.push(stamp);
+  }
+  for (const stamp of Object.values(BAISHAWAN_ACTIVITY_STAMPS)) {
     if (!seen.has(stamp.id)) result.push(stamp);
   }
   return result;

@@ -210,6 +210,9 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 
   const isCompactMobile = mobileUi.isCompactViewport;
   const isDriving = telemetryMode === 'driving';
+  // 白沙湾步行时第二行有返程导航，竖屏提示需避开它。
+  const portraitBay = isCompactMobile && mobileUi.isPortrait && currentWorld?.id === 'world-baishawan';
+  const walkingHintOffset = portraitBay ? 82 : 48;
   const anyModalOpen =
     exhibitionOpen ||
     onboardingOpen ||
@@ -374,9 +377,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           <div
             className="pointer-events-none fixed inset-x-0 z-30 flex justify-center px-3"
             style={{
-              top: isDriving
-                ? 'calc(max(8px, var(--sat)) + 104px)'
-                : 'calc(max(8px, var(--sat)) + 48px)',
+              top: `calc(max(8px, var(--sat)) + ${isDriving ? 104 : walkingHintOffset}px)`,
             }}
           >
             <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-teal-500/35 bg-[#091e22]/78 px-3 py-1 text-[11px] font-bold text-white shadow-lg backdrop-blur-md">
@@ -878,7 +879,10 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 
       {/* Lightweight Toast Notification */}
       {!clean && toastMessage && (
-        <div className="pointer-events-none fixed inset-x-0 top-16 z-50 flex justify-center px-4">
+        <div
+          className="pointer-events-none fixed inset-x-0 top-16 z-50 flex justify-center px-4"
+          style={portraitBay ? { top: 'calc(max(8px, var(--sat)) + 146px)' } : undefined}
+        >
           <div className="rounded-full border border-teal-600/25 bg-[#fbfdf9]/95 px-4 py-2 text-xs font-extrabold text-teal-900 shadow-lg backdrop-blur-md">
             {toastMessage}
           </div>

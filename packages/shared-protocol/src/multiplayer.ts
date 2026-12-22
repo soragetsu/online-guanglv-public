@@ -49,9 +49,21 @@ export interface PlayerPresenceState {
   speedKmh: number;
   anim: PlayerAnimState;
   raft?: {stroke:number;phase:number;moored:boolean} | null;
+  /** 白沙湾活动状态，只传输受限枚举与双桨占用，便于同房间隔离显示。 */
+  activity?: ActivityPresenceState | null;
   emote?: ActiveEmoteState | null;
   updatedAt: number;
 }
+
+export type ActivityPresenceState = {
+  worldId: 'world-baishawan';
+  kind: 'swim' | 'kayak' | 'flyboard' | 'floating' | 'salt-art' | 'water-house' | 'photography' | 'tide';
+  phase: 'near' | 'choose' | 'play' | 'pause' | 'result' | 'search' | 'inspect' | 'observe' | 'book' | 'active' | 'leaving';
+  /** 双人皮划艇的左右桨占用，服务端只广播本玩家声明，不替玩家结算。 */
+  paddle?: 'left' | 'right' | 'both' | null;
+  seatId?: string | null;
+  updatedAt: number;
+};
 
 export interface LocalPosePacket {
   mode: ControlMode;
@@ -61,6 +73,7 @@ export interface LocalPosePacket {
   speedKmh: number;
   anim: PlayerAnimState;
   raft?: {stroke:number;phase:number;moored:boolean} | null;
+  activity?: ActivityPresenceState | null;
 }
 
 export type WsClientMessage =
@@ -143,6 +156,7 @@ export type WsServerMessage =
     }
   | {
       type: 'error';
+      seatId?: string;
       code: string;
       message: string;
     };

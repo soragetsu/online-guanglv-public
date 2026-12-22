@@ -1,0 +1,183 @@
+{
+  "device": [
+    "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+    "ultra"
+  ],
+  "module": "http://127.0.0.1:5365/assets/index-V9KrUw0p.js",
+  "remote": 0,
+  "yard": {
+    "fps": 164.9541793946126,
+    "low": 160.8579088471646,
+    "maxMs": 6.300000000001091,
+    "over33": 0,
+    "dc": [
+      190,
+      190
+    ],
+    "tri": 1467874,
+    "cameraDelta": 1.2912204327975019e-06,
+    "end": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -140,
+        4.798943614959716,
+        446
+      ],
+      "yaw": 0,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "marks": 0,
+    "canvas": [
+      1920,
+      1080
+    ]
+  },
+  "water": {
+    "fps": 160.84450717478236,
+    "low": 49.180327868850995,
+    "maxMs": 91,
+    "over33": 1,
+    "dc": [
+      105,
+      106
+    ],
+    "tri": 1373444,
+    "cameraDelta": 0,
+    "end": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -140,
+        4.798943614959716,
+        446
+      ],
+      "yaw": 0,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "marks": 0,
+    "canvas": [
+      1920,
+      1080
+    ]
+  },
+  "demo": {
+    "fps": 164.96072363722922,
+    "low": 161.29032258062622,
+    "maxMs": 6.200000000000728,
+    "over33": 0,
+    "dc": [
+      101,
+      101
+    ],
+    "tri": 1372858,
+    "cameraDelta": 0,
+    "end": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -140,
+        4.798943614959716,
+        446
+      ],
+      "yaw": 0,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "marks": 0,
+    "canvas": [
+      1920,
+      1080
+    ]
+  },
+  "raking": {
+    "fps": 164.22201647093218,
+    "low": 114.75409836065573,
+    "maxMs": 12.099999999998545,
+    "over33": 0,
+    "dc": [
+      102,
+      103
+    ],
+    "tri": 1374782,
+    "cameraDelta": 0,
+    "end": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -140,
+        4.798943614959716,
+        446
+      ],
+      "yaw": 0,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "marks": 0,
+    "canvas": [
+      1920,
+      1080
+    ]
+  },
+  "low": {
+    "fps": 164.95656648203632,
+    "low": 159.99999999998448,
+    "maxMs": 6.399999999997817,
+    "over33": 0,
+    "dc": [
+      148,
+      148
+    ],
+    "tri": 1475589,
+    "cameraDelta": 0,
+    "end": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -140,
+        4.798943614959716,
+        446
+      ],
+      "yaw": 0,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "marks": 0,
+    "canvas": [
+      1920,
+      1080
+    ]
+  },
+  "cart": {
+    "fps": 163.41794523705855,
+    "low": 87.82936010037561,
+    "maxMs": 18.200000000000728,
+    "over33": 0,
+    "dc": [
+      96,
+      118
+    ],
+    "tri": 1778509,
+    "cameraDelta": 0,
+    "end": {
+      "mode": "on-foot",
+      "vehicleKind": null,
+      "position": [
+        -140,
+        4.798943614959716,
+        446
+      ],
+      "yaw": 0,
+      "speedKmh": 0,
+      "anim": "idle"
+    },
+    "marks": 0,
+    "canvas": [
+      1920,
+      1080
+    ]
+  }
+}

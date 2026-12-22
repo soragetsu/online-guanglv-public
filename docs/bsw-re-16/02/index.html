@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>向海而生 · 白沙湾地形与海水实机验收</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f5f5ee;
+      color: #143838;
+      font:
+        16px/1.65 'Microsoft YaHei',
+        sans-serif;
+    }
+    main {
+      width: min(94%, 1320px);
+      margin: 0 auto 5rem;
+    }
+    header,
+    nav,
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+      align-items: center;
+    }
+    header {
+      padding: 1.5rem 0 0.85rem;
+      justify-content: space-between;
+    }
+    h1,
+    h2,
+    p,
+    figure {
+      margin: 0;
+    }
+    h1 {
+      font:
+        600 clamp(1.7rem, 3vw, 2.8rem) / 1.35 'STSong',
+        'SimSun',
+        serif;
+    }
+    h2 {
+      margin: 2.8rem 0 0.8rem;
+      font-size: 1.45rem;
+    }
+    p,
+    figcaption {
+      font-size: 0.94rem;
+      color: #466462;
+    }
+    a {
+      color: #006961;
+      text-underline-offset: 4px;
+    }
+    nav {
+      margin: 1rem 0;
+    }
+    button,
+    header a {
+      border: 1px solid #9fb4ae;
+      padding: 0.45rem 1rem;
+      color: #164e4a;
+      font: inherit;
+      text-decoration: none;
+      background: transparent;
+      cursor: pointer;
+      border-radius: 5px;
+    }
+    button:hover {
+      background: #e5efe9;
+    }
+    button[aria-pressed='true'],
+    header a:first-child {
+      background: #005d56;
+      color: white;
+      border-color: #005d56;
+    }
+    .controls {
+      margin: 0.65rem 0;
+      justify-content: space-between;
+    }
+    label {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+    input {
+      accent-color: #006961;
+      flex: 1;
+      max-width: 460px;
+      min-width: 50px;
+    }
+    .stage {
+      position: relative;
+      aspect-ratio: 16/9;
+      background: #134851;
+      overflow: hidden;
+    }
+    img,
+    video {
+      width: 100%;
+      display: block;
+      aspect-ratio: 16/9;
+      object-fit: cover;
+    }
+    .stage img {
+      position: absolute;
+      inset: 0;
+    }
+    #before {
+      clip-path: inset(0 100% 0 0);
+    }
+    #divider {
+      position: absolute;
+      width: 2px;
+      top: 0;
+      bottom: 0;
+      background: white;
+    }
+    #gallery {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr));
+      gap: 1.3rem;
+    }
+    figcaption {
+      margin: 0.4rem 0 0;
+    }
+    video {
+      background: #153c42;
+    }
+    @media (max-width: 650px) {
+      button,
+      header a {
+        font-size: 14px;
+        padding: 0.4rem 0.64rem;
+      }
+      label {
+        flex-basis: 100%;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <h1>白沙湾 · 向海而生</h1>
+      <div class="controls">
+        <a
+          href="http://127.0.0.1:5612/?world=world-baishawan&amp;skipOnboarding=1&amp;quality=balanced"
+          target="_blank"
+          >进入实机</a
+        >
+        <a href="#movie">连续录像</a>
+        <a href="#details">水岸细节</a>
+      </div>
+    </header>
+    <p>第 02 阶段 · 地形、海水与光照。七个视点沿用 01 的相机坐标与焦距。建筑、弧桥、艇架与活动设施留待后续阶段。</p>
+    <nav aria-label="选择机位"></nav>
+    <div class="stage">
+      <img id="after" alt="02 实机" />
+      <img id="before" alt="01 概念图" />
+      <div id="divider"></div>
+    </div>
+    <div class="controls">
+      <label
+        >左 · 01 概念图<input
+          type="range"
+          min="0"
+          max="100"
+          value="0"
+          dir="ltr"
+          aria-label="向右拖动展开左侧概念图，向左拖动查看右侧实机"
+        />右 · 02 实机</label
+      >
+      <a id="original" target="_blank">打开 2560 × 1440 实机原图</a>
+    </div>
+    <h2 id="movie">从南宁进湾，再开车回城</h2>
+    <video controls playsinline preload="metadata" src="drive.mp4" poster="road.jpg"></video>
+    <figcaption>
+      游戏画布连续录制，1920 × 1080，无界面、无音轨。直达白沙湾时按 F 上车，按住 W 沿弯道入湾，停稳后按 F
+      下车。向前走到水边，向左约 5 米是未来领艇位。回到原车旁按 F，再按住 W 返程。
+    </figcaption>
+    <h2 id="details">潮位、天气与行走视角</h2>
+    <div id="gallery"></div>
+  </main>
+  <script>
+    const pairs = {
+      road: '树荫弯道',
+      bay: '主滩',
+      arch: '静湾桥孔方向',
+      sunset: '黑礁日落',
+      night: '静湾夜景',
+      hotel: '酒店台基',
+      salt: '盐疗台基',
+    };
+    const gallery = {
+      playing: '驾驶 · 引擎跟随镜头',
+      wade: '涉水 · 引擎跟随镜头',
+      shore: '正午 · 浅水沙纹与焦散',
+      cove: '静湾 · 回望椰林倒影',
+      low: '低潮 · 潮沟蓄水',
+      high: '高潮 · 同机位淹没剖面',
+      reef: '午后 · 礁岸步道',
+      morn: '晨光 · 潮线与树影',
+      dark: '夜间 · 主滩月光',
+      rain: '小雨 · 主滩能见度',
+      overview: '高位全景 · 海床与用地',
+      exit: '返程 · 南宁隧道入口',
+    };
+    const slider = document.querySelector('input');
+    const concept = document.querySelector('#before');
+    const actual = document.querySelector('#after');
+    function compare() {
+      const split = Number(slider.value);
+      concept.style.clipPath = 'inset(0 ' + (100 - split) + '% 0 0)';
+      document.querySelector('#divider').style.left = split + '%';
+    }
+    slider.oninput = compare;
+    for (const [key, label] of Object.entries(pairs)) {
+      const button = document.createElement('button');
+      button.textContent = label;
+      button.onclick = () => {
+        document
+          .querySelectorAll('button')
+          .forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
+        actual.src = key + '.jpg';
+        actual.alt = label + ' · 02 实机';
+        concept.src = '../01/' + key + '.jpg';
+        concept.alt = label + ' · 01 概念图';
+        document.querySelector('#original').href = actual.src;
+        compare();
+      };
+      document.querySelector('nav').append(button);
+    }
+    document.querySelector('button').click();
+    for (const [key, label] of Object.entries(gallery)) {
+      const figure = document.createElement('figure');
+      figure.innerHTML =
+        '<a href="' +
+        key +
+        '.jpg" target="_blank"><img loading="lazy" src="' +
+        key +
+        '.jpg" alt="' +
+        label +
+        '"></a><figcaption>' +
+        label +
+        '</figcaption>';
+      document.querySelector('#gallery').append(figure);
+    }
+  </script>
+</html>

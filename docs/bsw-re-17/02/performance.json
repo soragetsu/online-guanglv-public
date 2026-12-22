@@ -1,0 +1,34 @@
+{
+  "device": {
+    "world": "world-baishawan",
+    "viewport": [
+      1920,
+      1080
+    ],
+    "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti (0x00002782) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+  },
+  "samples": [
+    {
+      "view": "东岬拾音",
+      "frames": 744,
+      "fps": 165.17,
+      "low1": 161.29,
+      "maxMs": 6.2
+    },
+    {
+      "view": "林脊俯湾",
+      "frames": 744,
+      "fps": 165.13,
+      "low1": 161.29,
+      "maxMs": 6.2
+    },
+    {
+      "view": "西岬落日",
+      "frames": 743,
+      "fps": 165.1,
+      "low1": 161.29,
+      "maxMs": 6.2
+    }
+  ],
+  "pageErrors": []
+}

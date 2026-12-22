@@ -1,0 +1,158 @@
+{
+  "module": "http://127.0.0.1:5371/assets/index-CDh7C_w0.js",
+  "timeline": [
+    [
+      "关闸",
+      "mxnhqny4-0t2pk4",
+      "dry",
+      1797265959404,
+      0,
+      false,
+      "clear"
+    ],
+    [
+      "雨中",
+      "mxnhqny4-0t2pk4",
+      "dry",
+      1797265965506,
+      0.019922222222222223,
+      false,
+      "light-rain"
+    ],
+    [
+      "雨中暂停",
+      "mxnhqny4-0t2pk4",
+      "dry",
+      1797265969562,
+      0.019922222222222223,
+      false,
+      "light-rain"
+    ],
+    [
+      "遮棚",
+      "mxnhqny4-0t2pk4",
+      "dry",
+      1797265978643,
+      0.025144722222222225,
+      true,
+      "light-rain"
+    ],
+    [
+      "离开",
+      "mxnhqny4-0t2pk4",
+      "dry",
+      1797265986820,
+      0.04558722222222222,
+      true,
+      "light-rain"
+    ],
+    [
+      "重入",
+      "mxnhqny4-0t2pk4",
+      "dry",
+      1797266019840,
+      0.16482611111111112,
+      true,
+      "light-rain"
+    ],
+    [
+      "恢复后",
+      "mxnhqny4-0t2pk4",
+      "dry",
+      1797266027408,
+      0.18682,
+      true,
+      "clear"
+    ],
+    [
+      "恢复后",
+      "mxnhqny4-0t2pk4",
+      "dry",
+      1797266053674,
+      0.33274222222222244,
+      true,
+      "clear"
+    ],
+    [
+      "恢复后",
+      "mxnhqny4-0t2pk4",
+      "dry",
+      1797266079851,
+      0.47817000000000043,
+      true,
+      "clear"
+    ],
+    [
+      "恢复后",
+      "mxnhqny4-0t2pk4",
+      "dry",
+      1797266104182,
+      0.6133422222222227,
+      true,
+      "clear"
+    ],
+    [
+      "恢复后",
+      "mxnhqny4-0t2pk4",
+      "dry",
+      1797266130392,
+      0.7589533333333334,
+      true,
+      "clear"
+    ],
+    [
+      "恢复后",
+      "mxnhqny4-0t2pk4",
+      "dry",
+      1797266154788,
+      0.8944866666666662,
+      true,
+      "clear"
+    ],
+    [
+      "成熟",
+      "mxnhqny4-0t2pk4",
+      "ready",
+      1797266173915,
+      1,
+      false,
+      "clear"
+    ]
+  ],
+  "hub": {
+    "world": "world-hub-port",
+    "oldBodiesFreed": true,
+    "oldChildren": 0,
+    "mem": {
+      "geometries": 285,
+      "textures": 109
+    },
+    "bodies": 796,
+    "colliders": 797,
+    "vehicles": 12,
+    "portals": 3,
+    "zoom": 1,
+    "active": false
+  },
+  "bay": {
+    "world": "world-baishawan",
+    "oldBodiesFreed": true,
+    "oldChildren": 0,
+    "mem": {
+      "geometries": 124,
+      "textures": 97
+    },
+    "bodies": 3273,
+    "colliders": 3276,
+    "vehicles": 3,
+    "portals": 1,
+    "zoom": 1,
+    "active": false
+  },
+  "delivery": [
+    "mxnhqny4-0t2pk4",
+    755,
+    0
+  ],
+  "confirmed": true
+}

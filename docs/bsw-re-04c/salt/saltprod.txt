@@ -1,0 +1,1 @@
+[False, '菜单\n摄影\n游章\n滨海敞篷车\n西北 324°\n后驱钢炮 · 6MT 漂移\n柏油\n81\n4\nkm/h\n·\n4511 / 7800 RPM\nShift 加速\n·\nSpace 漂移/刹\n·\nF 下车\n八桂直达\n广旅出发城\n出发\n样板世界\n出发\n古龙山\n出发\n白沙湾\n', 'http://127.0.0.1:5366/assets/index-D5PrNLD9.js']

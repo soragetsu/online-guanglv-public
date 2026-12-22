@@ -1,0 +1,11 @@
+{
+  "task": "BSW-RE-05-02-03",
+  "rooms": ["E02", "E04"],
+  "typecheck": "passed",
+  "build": "passed",
+  "desktopBaseline": {"fps": "157.68-164.96", "drawCalls": "103-118", "source": "east-05-02-02 shared baseline"},
+  "androidChrome": "pending",
+  "wechat": "pending",
+  "recordings": "pending",
+  "gpuMemoryRelease": "pending"
+}

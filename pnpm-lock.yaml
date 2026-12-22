@@ -51,15 +51,15 @@ importers:
       '@guanglv/ui-hud':
         specifier: workspace:*
         version: link:../../packages/ui-hud
+      '@guanglv/world-baishawan':
+        specifier: workspace:*
+        version: link:../../worlds/world-baishawan
       '@guanglv/world-gulongshan':
         specifier: workspace:*
         version: link:../../worlds/world-gulongshan
       '@guanglv/world-hub-port':
         specifier: workspace:*
         version: link:../../worlds/world-hub-port
-      '@guanglv/world-template':
-        specifier: workspace:*
-        version: link:../../worlds/_template
       react:
         specifier: ^19.0.0
         version: 19.3.1
@@ -164,6 +164,22 @@ importers:
         version: 19.3.1(react@19.3.1)
 
   worlds/_template:
+    dependencies:
+      '@guanglv/engine-core':
+        specifier: workspace:*
+        version: link:../../packages/engine-core
+      '@guanglv/shared-protocol':
+        specifier: workspace:*
+        version: link:../../packages/shared-protocol
+      three:
+        specifier: ^0.174.0
+        version: 0.174.0
+    devDependencies:
+      '@types/three':
+        specifier: ^0.174.0
+        version: 0.174.0
+
+  worlds/world-baishawan:
     dependencies:
       '@guanglv/engine-core':
         specifier: workspace:*

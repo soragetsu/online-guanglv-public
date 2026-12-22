@@ -1,0 +1,12 @@
+{
+  "task": "BSW-RE-05-02-04",
+  "rooms": ["N01", "N03", "N05"],
+  "reserved": ["N02", "N04"],
+  "typecheck": "passed",
+  "build": "passed",
+  "fpsDc": "沿用前置基线，待验收复测",
+  "androidChrome": "pending",
+  "wechat": "pending",
+  "video": "pending",
+  "gpuRelease": "pending"
+}
